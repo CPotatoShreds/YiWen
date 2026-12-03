@@ -87,6 +87,13 @@ class Settings(BaseSettings):
     LLM_PROFILE_PRIVATE_KEY: str = ""
     LLM_PROFILE_STORAGE_KEY: str = ""
 
+    # OpenRouter Decisions API（非 OpenAI Chat Completions）：Jev 主选，Liquid 做 A/B。
+    # 生产钉版本化模型 ID，不要用 ~typesafe/jev-latest（别名随发版漂移会改变答案）。
+    DECISION_API_URL: str = "https://openrouter.ai/api/alpha/decisions"
+    DECISION_API_KEY: str = ""
+    DECISION_MODEL_PRIMARY: str = "typesafe/jev-1.14"
+    DECISION_MODEL_CHALLENGER: str = "liquid/d1.2-ultra"
+
     @property
     def auth_cookie_secure(self) -> bool:
         return not self.DEBUG if self.AUTH_COOKIE_SECURE is None else self.AUTH_COOKIE_SECURE

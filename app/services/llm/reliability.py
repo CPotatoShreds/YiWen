@@ -109,6 +109,11 @@ def _spawn_trace(**kwargs) -> None:
     task.add_done_callback(_trace_tasks.discard)
 
 
+def spawn_trace(**kwargs) -> None:
+    """公开的追踪落库入口：同包内其他 LLM 调用层复用 fire-and-forget 语义。"""
+    _spawn_trace(**kwargs)
+
+
 class ChainFailure(RuntimeError):
     """LLM 调用重试耗尽后抛出：携带操作名与尝试次数，供上层决定降级/中断。"""
 
