@@ -2,6 +2,7 @@
 
 | 文件 | 主题 | 状态 | 创建 |
 |---|---|---|---|
+| [2026-11-19-jev-question-adjudication.md](2026-11-19-jev-question-adjudication.md) | 预推演分支终审 + 结构化推演骨架 + 三段隔离转写 | ✅ 代码与测试完成（2026-11-19） | 2026-11-19 |
 | [2026-10-02-deduction-narration-split.md](2026-10-02-deduction-narration-split.md) | 推演/叙述解耦与全面重命名（三段独立任务 + 术语更替） | ✅ 已完成（2026-10-02） | 2026-10-02 |
 | [2026-10-02-sse-view-resume.md](2026-10-02-sse-view-resume.md) | SSE 叙述内容断线续传（narration_snapshot 补发） | ✅ 已完成（2026-10-02） | 2026-10-02 |
 | [2026-09-15-battle-merge-single-view.md](2026-09-15-battle-merge-single-view.md) | 对战页合并 + 单主视角 + 猜词搁置（含上帝门控） | ✅ 已完成（2026-09-15，含视觉核验） | 2026-09-15 |
