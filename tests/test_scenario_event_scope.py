@@ -1,14 +1,13 @@
-"""SSE 职责验收：推演正文只对解锁者直播、按侧别投递、三站任务（推演→叙述+检定→后到者结算）。
+"""SSE 职责验收：推演正文只对解锁者直播、按侧别投递、新链路（骨架→三路转写→结算）。
 
-不经过 HTTP 缓冲层：直接驱动真实的推演站（`run_scenario_deduction`，链式派发叙述+检定）与
+不经过 HTTP 缓冲层：直接驱动真实的推演站（`run_scenario_deduction`，链式派发转写站）与
 `challenge_stream` 端点生成器（SSE 需要真实流式传输，TestClient 会缓冲整包）。
-不调用真实 LLM：桩掉比对/推演/双侧叙述/检定节点（延迟桩保证订阅先建立）。
+不调用真实 LLM：桩掉结构化骨架、全局转写与双侧叙述节点（延迟桩保证订阅先建立）。
 """
 
 import asyncio
 import json
 from contextlib import ExitStack
-from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -23,12 +22,20 @@ from app.models.scenario_domain import (
     ScenarioRosterProgress,
 )
 from app.models.user import User
+from app.services.nodes.scenario.battle_skeleton import BattleSkeleton
 from app.services.scenario import flows
 from app.services.scenario import stream as stream_module
 
 _GOD_TEXT = "推演真实全文不可出站"
 _CHALLENGER_TEXT = "挑战者侧叙述全文"
 _GUARDIAN_TEXT = "刻印侧叙述全文"
+_SKELETON = BattleSkeleton(
+    outcome="achieved",
+    reason="挑战者达成目标",
+    outline=["挑战者出手", "刻印防御未果", "挑战者达成条件"],
+    challenger_outline=["我出手", "对面光幕碎裂", "我仍站立"],
+    guardian_outline=["对手出手", "我的水幕碎裂", "对手仍站立"],
+)
 
 
 @pytest.fixture(autouse=True)
@@ -49,21 +56,13 @@ class _FakeChain:
         return self._value
 
 
-def _llm_patches() -> list:
+def _llm_patches(skeleton: BattleSkeleton = _SKELETON) -> list:
     return [
-        patch("app.services.scenario.flows.compare_scenario_abilities", lambda *a, **k: _noop_compare()),
-        patch("app.services.scenario.flows.build_scenario_deduction_llm", lambda *a, **k: _FakeChain(_GOD_TEXT)),
+        patch("app.services.scenario.flows.build_scenario_battle_skeleton_llm", lambda *a, **k: _FakeChain(skeleton)),
+        patch("app.services.scenario.flows.build_scenario_narration_global_stream_llm", lambda *a, **k: _FakeChain(_GOD_TEXT)),
         patch("app.services.scenario.flows.build_scenario_narration_challenger_stream_llm", lambda *a, **k: _FakeChain(_CHALLENGER_TEXT)),
         patch("app.services.scenario.flows.build_scenario_narration_guardian_stream_llm", lambda *a, **k: _FakeChain(_GUARDIAN_TEXT)),
-        patch(
-            "app.services.scenario.flows.build_scenario_judge_llm",
-            lambda *a, **k: _FakeChain(SimpleNamespace(achieved=True, reason="达成目标")),
-        ),
     ]
-
-
-async def _noop_compare():
-    return "（测试比对报告）"
 
 
 async def _seed_resolving_challenge(*, roster_abilities: list[dict] | None = None, cracked: list[dict] | None = None,
@@ -167,6 +166,33 @@ async def test_resolve_publishes_shielded_god_and_side_scoped_events():
         assert stored.status == "won"
         assert stored.messages[-1]["omniscient"] == _GOD_TEXT
         assert stored.deduction_text == _GOD_TEXT
+
+
+async def test_settlement_uses_deduction_outcome():
+    """结算以推演骨架 outcome 为准：outcome=guardian 时即使全局正文写达成也判未达成。"""
+    challenge, _, _ = await _seed_resolving_challenge()
+    skeleton = BattleSkeleton(
+        outcome="failed",
+        reason="双方均无有效手段",
+        outline=["双方对峙", "无人倒下", "挑战者未达成条件"],
+        challenger_outline=["我上前", "对面仍在", "我未达成目标"],
+        guardian_outline=["对手上前", "我仍在", "对手未达成目标"],
+    )
+
+    stream = stream_module.get_scenario_stream(challenge.id)
+    challenger_queue, _ = await stream.subscribe(side="challenger")
+    with ExitStack() as stack:
+        for p in _llm_patches(skeleton):
+            stack.enter_context(p)
+        await asyncio.wait_for(flows.run_scenario_deduction(challenge.id), timeout=15)
+        events = await _drain(challenger_queue)
+
+    turn = next(e["turn"] for e in events if e["type"] == "turn")
+    assert turn["achieved"] is False
+    assert turn["reason"] == "双方均无有效手段"
+    async with async_session_factory() as db:
+        stored = await db.get(ScenarioChallengeRun, challenge.id)
+        assert stored.status == "lost"
 
 
 async def test_god_gate_detail_locked_then_unlocked():

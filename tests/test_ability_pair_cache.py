@@ -29,7 +29,11 @@ class _FakeRedis:
 
 def _verdict() -> PairVerdict:
     return PairVerdict(
-        conflict=True, conflict_reason="水火相克", stronger_ability="水", stronger_reason="三相更盛"
+        engages=True,
+        collision="水×火",
+        resolution="火失效",
+        ruling="水浇灭火",
+        basis="L4 专指：水克火",
     )
 
 
@@ -58,7 +62,7 @@ async def test_cache_hit_skips_llm(fake_redis, llm):
     first = await _compare(ABILITY_A, ABILITY_B)
     second = await _compare(ABILITY_A, ABILITY_B)
     assert llm.await_count == 1
-    assert first.stronger_ability == second.stronger_ability == "水"
+    assert first.ruling == second.ruling == "水浇灭火"
     assert len(fake_redis.store) == 1
 
 
@@ -82,7 +86,7 @@ async def test_redis_unavailable_degrades(monkeypatch, llm):
 
     monkeypatch.setattr(pair_comparison, "get_redis", boom)
     verdict = await _compare(ABILITY_A, ABILITY_B)
-    assert verdict.stronger_ability == "水"
+    assert verdict.ruling == "水浇灭火"
     assert llm.await_count == 1
 
 
@@ -92,5 +96,23 @@ async def test_corrupt_cache_value_degrades(fake_redis, llm):
     )
     fake_redis.store[key] = "{ 不是合法 PairVerdict"
     verdict = await _compare(ABILITY_A, ABILITY_B)
-    assert verdict.stronger_ability == "水"
+    assert verdict.ruling == "水浇灭火"
     assert llm.await_count == 1
+
+
+async def test_null_verdict_retries_once(fake_redis, monkeypatch):
+    mock = AsyncMock(side_effect=[None, _verdict()])
+    monkeypatch.setattr(pair_comparison, "ainvoke_with_reliability", mock)
+    verdict = await _compare(ABILITY_A, ABILITY_B)
+    assert verdict.ruling == "水浇灭火"
+    assert mock.await_count == 2
+    assert len(fake_redis.store) == 1
+
+
+async def test_null_verdict_twice_returns_none_without_cache(fake_redis, monkeypatch):
+    mock = AsyncMock(return_value=None)
+    monkeypatch.setattr(pair_comparison, "ainvoke_with_reliability", mock)
+    verdict = await _compare(ABILITY_A, ABILITY_B)
+    assert verdict is None
+    assert mock.await_count == 2
+    assert len(fake_redis.store) == 0

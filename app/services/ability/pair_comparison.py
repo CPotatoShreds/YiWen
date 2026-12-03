@@ -81,8 +81,12 @@ async def compare_pair(
     judge: Runnable,
     semaphore: asyncio.Semaphore,
     challenge_id: UUID,
-) -> PairVerdict:
-    """逐对奇术对比：缓存命中直接返回，未命中在并发闸内调比对节点并回写缓存。"""
+) -> PairVerdict | None:
+    """逐对奇术对比：缓存命中直接返回，未命中在并发闸内调比对节点并回写缓存。
+
+    结构化输出偶尔会返回 None（模型未调用工具），重试一次；仍为空则放弃该对，
+    由战场裁定按“无该对结论”继续，绝不阻断挑战。
+    """
     hash_left = ability_hash(left)
     hash_right = ability_hash(right)
     key = _cache_key(hash_left, hash_right)
@@ -93,12 +97,22 @@ async def compare_pair(
         return cached
 
     first, second = (left, right) if hash_left <= hash_right else (right, left)
+    payload = {"ability_a": render_ability(first), "ability_b": render_ability(second)}
     async with semaphore:
-        verdict: PairVerdict = await ainvoke_with_reliability(
+        verdict: PairVerdict | None = await ainvoke_with_reliability(
             judge,
-            {"ability_a": render_ability(first), "ability_b": render_ability(second)},
+            payload,
             operation=NODE_ID,
             trace_context={"kind": "scenario", "trace_id": str(challenge_id)},
         )
+        if verdict is None:
+            verdict = await ainvoke_with_reliability(
+                judge,
+                payload,
+                operation=NODE_ID,
+                trace_context={"kind": "scenario", "trace_id": str(challenge_id)},
+            )
+    if verdict is None:
+        return None
     await _cache_set(key, verdict)
     return verdict

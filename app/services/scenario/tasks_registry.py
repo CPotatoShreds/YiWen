@@ -13,7 +13,6 @@ _TASK_ATTRS = {
     "scenario_prepare": "prepare_scenario_challenge",
     "scenario_deduction": "run_scenario_deduction",
     "scenario_narration": "run_scenario_narration",
-    "scenario_judgement": "run_scenario_judgement",
     "guess_round": "run_guess_round",
     "guess_verify": "run_guess_verify",
 }

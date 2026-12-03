@@ -135,7 +135,11 @@ class ScenarioChallengeRun(Base):
     verify_in_flight: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     guess_granted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     derived: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    deduction_text: Mapped[str | None] = mapped_column(Text, nullable=True)  # 推演站 checkpoint：推演全文，供叙述/检定读取；终局保留审计
+    deduction_text: Mapped[str | None] = mapped_column(Text, nullable=True)  # 全局推演正文；终局保留审计
+    # 新裁决链路：prepare 落预推演分支问题与 Jev/Liquid 答案；推演站落骨架与 outcome。
+    # 两列都不进 derived，避免 challenge_detail 整体返回时泄露问题/答案/机制。
+    adjudication_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    deduction_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     __table_args__ = (
         Index("ix_scenario_challenge_runs_roster_challenger_created", "roster_id", "challenger_id", text("created_at DESC")),
         Index("ix_scenario_challenge_runs_roster_created", "roster_id", text("created_at DESC")),

@@ -12,23 +12,29 @@ import json
 
 from langchain_core.prompts import ChatPromptTemplate
 
+from app.services.nodes.ability.battle_ruling import SPEC as _BATTLE_RULING
 from app.services.nodes.ability.pair_judge import SPEC as _ABILITY_PAIR
+from app.services.nodes.ability.pre_deduction import SPEC as _PRE_DEDUCTION
 from app.services.nodes.ability.understanding import SPEC as _UNDERSTANDING
 from app.services.nodes.guess.matcher import SPEC_PAIR, SPEC_VERIFY
 from app.services.nodes.registry import NodeSpec, resolve_model_id
+from app.services.nodes.scenario.battle_skeleton import SPEC as _BATTLE_SKELETON
 from app.services.nodes.scenario.deduction import SPEC as _DEDUCTION
-from app.services.nodes.scenario.judge import SPEC as _JUDGE
 from app.services.nodes.scenario.narration_challenger import SPEC as _NARRATION_CHALLENGER
+from app.services.nodes.scenario.narration_global import SPEC as _NARRATION_GLOBAL
 from app.services.nodes.scenario.narration_guardian import SPEC as _NARRATION_GUARDIAN
 
 NODES: dict[str, NodeSpec] = {
     spec.id: spec
     for spec in (
         _DEDUCTION,
-        _JUDGE,
+        _BATTLE_SKELETON,
+        _NARRATION_GLOBAL,
         _NARRATION_CHALLENGER,
         _NARRATION_GUARDIAN,
+        _PRE_DEDUCTION,
         _ABILITY_PAIR,
+        _BATTLE_RULING,
         _UNDERSTANDING,
         SPEC_PAIR,
         SPEC_VERIFY,

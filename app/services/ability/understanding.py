@@ -2,9 +2,9 @@
 
 复用 `Ability.understanding` 字段（曾弃用，现重新启用）。槽位完全忠实于异闻师写下的效果
 与详细解释，把用户描述的启动前置 / 运作机制 / 代价反噬归位到契相 / 显相 / 果相，判定是否「零相
-空想」，作为奇术比对与推演的主要依据。比对节点 `pair_judge._render_pair_ability` 会把
-understanding 作为因果槽位附入对比输入。保存后由路由后台触发，失败静默（不阻塞奇术保存，
-比对时退回原始字段）。节点声明（提示词/schema/构建链）见 `nodes/ability/understanding`。
+空想」。当前逐对比对与战场裁定直接读奇术原文，槽位作为结构化解析留档，不参与裁定。
+保存后由路由后台触发，失败静默（不阻塞奇术保存）。节点声明（提示词/schema/构建链）见
+`nodes/ability/understanding`。
 """
 
 import json

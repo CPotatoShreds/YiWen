@@ -1,6 +1,7 @@
 """启动自愈测试：僵尸挑战清理的阈值与状态边界。"""
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
@@ -58,3 +59,26 @@ async def test_recover_only_stale_preparing_resolving():
             assert (await db2.get(ScenarioChallengeRun, stale.id)).guess_in_flight is False
             assert (await db2.get(ScenarioChallengeRun, fresh.id)).status == "preparing"  # 新挑战不误杀
             assert (await db2.get(ScenarioChallengeRun, done.id)).status == "won"  # 终态不动
+
+
+async def test_recover_resumes_narration_when_skeleton_exists():
+    """resolving 且有 deduction_json：骨架已落，重派转写而不是判失败。"""
+    async with async_session_factory() as db:
+        stale = await _make_challenge(db, status="resolving", age_minutes=60)
+        stale.deduction_json = {
+            "outcome": "achieved",
+            "reason": "已达成",
+            "outline": ["一", "二", "三"],
+            "challenger_outline": ["一", "二", "三"],
+            "guardian_outline": ["一", "二", "三"],
+        }
+        await db.commit()
+
+    mocked = AsyncMock()
+    with patch("app.services.scenario.recovery.dispatch", mocked):
+        failed = await recover_stale_challenges()
+
+    assert failed == 0
+    mocked.assert_awaited_once_with("scenario_narration", stale.id)
+    async with async_session_factory() as db:
+        assert (await db.get(ScenarioChallengeRun, stale.id)).status == "resolving"

@@ -1,14 +1,15 @@
-"""小天下集挑战的后台编排：奇术比对、推演/叙述/检定三站、猜词配对与主动检定。
+"""小天下集挑战的后台编排：预推演分支裁决、推演骨架、三段隔离转写、猜词配对与主动检定。
 
 由 `app.core.tasks.dispatch`（inline 模式）或 arq worker 经 `tasks_registry` 按名调用；
 与 HTTP 壳（api/routes/scenario_domain）只通过 dispatch/注册表衔接，不反向依赖路由层。
-三站解耦（docs/plans/2026-10-02-deduction-narration-split.md）：推演站产全文落
-`deduction_text`（站间 checkpoint）后扇出叙述+检定两站，段间只经 DB 传递数据；
-叙述/检定各自完成置 derived 标志，后到者执行终局结算（_settle_if_ready）。
+
+新链路：prepare 预演战斗、列分支问题并交 Jev/Liquid 终审，落 `adjudication_json`；
+action 后 deduction 产结构化骨架，落 `deduction_json`；narration 三路并发转写
+（全局全知 + 双侧隔离），落 `deduction_text` / `narration_texts` 后直接结算。
+旧逐对裁定/战场裁定代码保留用于回滚，不在主链路调用。
 """
 
 import asyncio
-import json
 from collections.abc import Awaitable
 from datetime import UTC, datetime
 from uuid import UUID
@@ -18,16 +19,22 @@ from sqlalchemy import select
 from app.core.tasks import dispatch
 from app.db.base import async_session_factory
 from app.models.scenario_domain import ScenarioChallengeRun, ScenarioRoster, ScenarioRosterProgress
+from app.services.ability.adjudication import build_adjudication, render_battle_context
+from app.services.ability.battle_ruling import arbitrate_battle
 from app.services.ability.pair_comparison import compare_pair
 from app.services.guess.pipeline import run_guess_matching, run_guess_split, run_guess_verification
 from app.services.llm.reliability import ainvoke_with_reliability, astream_with_reliability
 from app.services.nodes.ability.pair_judge import build_pair_judge_chain, render_pair_report
 from app.services.nodes.scenario import (
-    build_scenario_deduction_llm,
-    build_scenario_judge_llm,
+    BattleSkeleton,
+    build_scenario_battle_skeleton_llm,
     build_scenario_narration_challenger_stream_llm,
+    build_scenario_narration_global_stream_llm,
     build_scenario_narration_guardian_stream_llm,
+    render_outline,
+    render_skeleton,
 )
+from app.services.scenario.narration_guard import narration_info, redact_ability_names
 from app.services.scenario.stream import get_scenario_stream
 from app.services.scenario.views import (
     guess_cards,
@@ -41,11 +48,42 @@ def now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
-async def compare_scenario_abilities(challenger: list[dict], guardian: list[dict], challenge_id: UUID) -> str:
-    """逐对奇术比对：Redis 缓存优先，未命中在并发闸内调比对节点。"""
-    pairs = [(left, right) for left in challenger for right in guardian]
-    if not pairs:
+def _action_fact(name: str, strategy: str) -> str:
+    """挑战者策略输入：空策略必须显式标为“未填写”，否则模型会把它当成“不行动”。"""
+    if not strategy.strip():
+        return f"挑战者奇人“{name}”未填写策略；请按其实力与胜利目标推演最直接的行动。"
+    return f"挑战者奇人“{name}”执行行动意图：\n“{strategy}”"
+
+
+def _battle_context(*, scenario: dict, roster: dict, challenger: dict, action: str) -> dict:
+    """战场裁定节点的输入：与推演共享的开场/规则/胜利条件/双方策略。"""
+    return {
+        "volume": scenario.get("name", "小天下集卷"),
+        "opening": scenario.get("background", ""),
+        "rules": "\n".join(f"- {rule}" for rule in scenario.get("rules", [])) or "（无额外规则）",
+        "victory_condition": scenario.get("victory_condition", ""),
+        "judgement_rules": "\n".join(f"- {rule}" for rule in scenario.get("judgement_rules", [])) or "（无补充判定）",
+        "challengers": [challenger],
+        "action": action,
+        "defenders": [roster],
+        "brief": roster.get("guidance", ""),
+    }
+
+
+async def compare_scenario_abilities(
+    challenger: list[dict],
+    guardian: list[dict],
+    challenge_id: UUID,
+    *,
+    context: dict | None = None,
+) -> str:
+    """逐对奇术比对后收束为战场裁定书；Redis 缓存优先，未命中在并发闸内调比对节点。
+
+    `context` 为空（单测/无开场信息）时只返回逐对裁定，不调战场裁定节点。
+    """
+    if not challenger and not guardian:
         return ""
+    pairs = [(left, right) for left in challenger for right in guardian]
     judge = build_pair_judge_chain()
     semaphore = asyncio.Semaphore(16)
 
@@ -58,25 +96,38 @@ async def compare_scenario_abilities(challenger: list[dict], guardian: list[dict
             return None
 
     verdicts = [item for item in await asyncio.gather(*(compare(left, right) for left, right in pairs)) if item is not None]
-    return render_pair_report(verdicts)
+    report = render_pair_report(verdicts)
+    if context is None:
+        return report
+    # 无直接碰撞也走一次战场裁定：推演需要唯一时间线，叙述需要不含对手机制的旁观者记录
+    return await arbitrate_battle(
+        context=context,
+        comparison_report=report or "（无直接碰撞，所有奇术按原文生效）",
+        challenge_id=challenge_id,
+    )
 
 
 async def prepare_scenario_challenge(challenge_id: UUID) -> None:
-    """创建挑战后自动完成奇术比对；期间不占用请求数据库连接。"""
+    """创建挑战后预演战斗分支并交 Jev/Liquid 终审；期间不占用请求数据库连接。"""
     stream = get_scenario_stream(challenge_id)
     try:
         async with async_session_factory() as db:
             challenge = await db.get(ScenarioChallengeRun, challenge_id)
             if challenge is None or challenge.status != "preparing":
                 return
-            challenger_abilities = list(challenge.challenger_snapshot.get("abilities", []))
-            guardian_abilities = list(challenge.roster_snapshot.get("abilities", []))
-        report = await compare_scenario_abilities(challenger_abilities, guardian_abilities, challenge_id)
+            scenario = dict(challenge.scenario_snapshot)
+            roster = dict(challenge.roster_snapshot)
+            challenger = dict(challenge.challenger_snapshot)
+            messages = list(challenge.messages)
+            strategy = str(messages[-1].get("text", "")) if messages else ""
+            action = _action_fact(challenger.get("character_name", "挑战者奇人"), strategy)
+            context = _battle_context(scenario=scenario, roster=roster, challenger=challenger, action=action)
+        adjudication = await build_adjudication(context, challenge_id)
         async with async_session_factory() as db:
             challenge = await db.get(ScenarioChallengeRun, challenge_id)
             if challenge is None or challenge.status != "preparing":
                 return
-            challenge.derived = {**(challenge.derived or {}), "comparison_report": report}
+            challenge.adjudication_json = adjudication
             challenge.status = "active"
             await db.commit()
     except Exception:  # noqa: BLE001 - 后台失败需要向挑战者明确交代
@@ -85,10 +136,12 @@ async def prepare_scenario_challenge(challenge_id: UUID) -> None:
             if challenge is not None and challenge.status == "preparing":
                 challenge.status = "failed"
                 await db.commit()
-        await stream.publish({"type": "error", "status": "failed", "message": "奇术比对未能完成，请重新开始挑战。"})
+        await stream.publish(
+            {"type": "error", "status": "failed", "message": "预推演分支裁定未能完成，请重新开始挑战。"}
+        )
 
 
-async def stream_narration(*, stream, side: str, chain, kwargs: dict, challenge_id: UUID) -> str:
+async def _collect_narration(chain, kwargs: dict, *, side: str, challenge_id: UUID) -> str:
     parts: list[str] = []
     async for chunk in astream_with_reliability(
         chain,
@@ -97,10 +150,50 @@ async def stream_narration(*, stream, side: str, chain, kwargs: dict, challenge_
         max_retries=1,
         trace_context={"kind": "scenario", "trace_id": str(challenge_id)},
     ):
+        parts.append(str(chunk))
+    return "".join(parts).strip()
+
+
+async def _stream_global_narration(
+    *,
+    stream,
+    chain,
+    kwargs: dict,
+    challenge_id: UUID,
+    god_live: bool,
+) -> str:
+    """全局转写：全知正文；仅对该局已解锁者实时发 deduction_chunk。"""
+    parts: list[str] = []
+    async for chunk in astream_with_reliability(
+        chain,
+        kwargs,
+        operation="scenario_narration_global",
+        max_retries=1,
+        trace_context={"kind": "scenario", "trace_id": str(challenge_id)},
+    ):
         text = str(chunk)
         parts.append(text)
-        await stream.publish({"type": "narration_chunk", "side": side, "text": text}, replay=False)
+        if god_live:
+            await stream.publish(
+                {"type": "deduction_chunk", "side": "challenger", "text": text}, replay=False
+            )
     return "".join(parts).strip()
+
+
+async def stream_narration(
+    *,
+    stream,
+    side: str,
+    chain,
+    kwargs: dict,
+    challenge_id: UUID,
+) -> str:
+    """生成叙述并下发；知识边界由侧视角大纲与转写提示词约束，主链路不再接 guard 检测/重写。"""
+    text = await _collect_narration(chain, kwargs, side=side, challenge_id=challenge_id)
+    if not text:
+        text = "我亲历了这场对决，最终结果已经分明。"
+    await stream.publish({"type": "narration_chunk", "side": side, "text": text}, replay=False)
+    return text
 
 
 def _failed_challenge(challenge_id: UUID, message: str, *, keep: bool = False) -> Awaitable[None]:
@@ -116,180 +209,212 @@ def _failed_challenge(challenge_id: UUID, message: str, *, keep: bool = False) -
 
 
 async def run_scenario_deduction(challenge_id: UUID) -> None:
-    """推演站：全知推演全文流式生成，落 deduction_text 站间 checkpoint 后扇出叙述+检定。
-
-    正文只在「本就该看见全篇」的局里直播（挑战者就是刻印作者 / 已看破全部奇术），其余局推演期一条事件
-    都不发，占位由前端自演——可见性判定与 _settle_if_ready 同一判据，避免两处口径漂移。
-    """
-    stream = get_scenario_stream(challenge_id)
+    """推演站：读预推演分支终审，产结构化战斗骨架，落 deduction_json 后扇出转写站。"""
     try:
         async with async_session_factory() as db:
             challenge = await db.get(ScenarioChallengeRun, challenge_id)
-            if challenge is None or challenge.status != "resolving" or (challenge.deduction_text or "").strip():
-                return  # 状态不符或已有 checkpoint（幂等：重派/续跑不重推）
+            if (
+                challenge is None
+                or challenge.status != "resolving"
+                or challenge.deduction_json
+            ):
+                return  # 状态不符或已有骨架（幂等：重派/续跑不重推）
             scenario = dict(challenge.scenario_snapshot)
             roster = dict(challenge.roster_snapshot)
             challenger = dict(challenge.challenger_snapshot)
             messages = list(challenge.messages)
-            comparison_report = str((challenge.derived or {}).get("comparison_report", ""))
-            action = str(messages[-1].get("text", "")) if messages else ""
-            # 知识状态判据：挑战者本人就是刻印作者时恒可读，否则看全破进度。
-            # 与 is_trial（只决定这一局算不算统计）无关，两者都不得互相替代。
+            adjudication = dict(challenge.adjudication_json or {})
+            strategy = str(messages[-1].get("text", "")) if messages else ""
+            action = _action_fact(challenger.get("character_name", "挑战者奇人"), strategy)
+            context = _battle_context(
+                scenario=scenario, roster=roster, challenger=challenger, action=action
+            )
+
+        kwargs = {
+            "battle_context": render_battle_context(context),
+            "adjudication": str(adjudication.get("rendered", "")),
+        }
+        skeleton: BattleSkeleton | None = None
+        for _ in range(2):
+            try:
+                result = await ainvoke_with_reliability(
+                    build_scenario_battle_skeleton_llm(),
+                    kwargs,
+                    operation="scenario_battle_skeleton",
+                    max_retries=0,
+                    trace_context={"kind": "scenario", "trace_id": str(challenge_id)},
+                )
+            except Exception:  # noqa: BLE001 - 首次失败重试一次，二次仍失败整场失败
+                result = None
+            if isinstance(result, BattleSkeleton):
+                skeleton = result
+                break
+        if skeleton is None:
+            raise RuntimeError("battle skeleton invalid")
+
+        async with async_session_factory() as db:
+            challenge = (
+                await db.execute(
+                    select(ScenarioChallengeRun)
+                    .where(ScenarioChallengeRun.id == challenge_id)
+                    .with_for_update()
+                )
+            ).scalar_one_or_none()
+            if (
+                challenge is None
+                or challenge.status != "resolving"
+                or challenge.deduction_json
+            ):
+                return  # 行锁下复核，防并发双推
+            challenge.deduction_json = skeleton.model_dump()
+            await db.commit()
+        await dispatch("scenario_narration", challenge_id)
+    except Exception:  # noqa: BLE001 - 推演站失败整场失败（骨架未落）
+        await _failed_challenge(challenge_id, "本次推演未能完成，请重新开始挑战。")
+
+
+async def run_scenario_narration(challenge_id: UUID) -> None:
+    """转写站：全局 + 挑战者 + 刻印三路并发；全局可全知，双侧输入严格隔离。"""
+    stream = get_scenario_stream(challenge_id)
+    try:
+        async with async_session_factory() as db:
+            challenge = await db.get(ScenarioChallengeRun, challenge_id)
+            if challenge is None or challenge.status != "resolving":
+                return
+            if (challenge.derived or {}).get("narration_done"):
+                await _settle_if_ready(challenge_id, stream)  # 恢复路径：正文已齐，直接结算
+                return
+            deduction_data = dict(challenge.deduction_json or {})
+            if not deduction_data:
+                return  # 骨架 checkpoint 未就绪（时序异常/误派）
+            adjudication = dict(challenge.adjudication_json or {})
+            scenario = dict(challenge.scenario_snapshot)
+            roster = dict(challenge.roster_snapshot)
+            challenger = dict(challenge.challenger_snapshot)
+            messages = list(challenge.messages)
+            strategy = str(messages[-1].get("text", "")) if messages else ""
+            action = _action_fact(challenger.get("character_name", "挑战者奇人"), strategy)
+            context = _battle_context(
+                scenario=scenario, roster=roster, challenger=challenger, action=action
+            )
             progress = await db.get(
                 ScenarioRosterProgress,
                 {"roster_id": challenge.roster_id, "challenger_id": challenge.challenger_id},
             )
             roster_row = await db.get(ScenarioRoster, challenge.roster_id)
             owner_view = roster_row is not None and roster_row.owner_id == challenge.challenger_id
-            god_live = sees_all(progress, list(roster.get("abilities", [])), owner_view=owner_view)
+            god_live = sees_all(
+                progress, list(roster.get("abilities", [])), owner_view=owner_view
+            )
 
-        action_fact = f"挑战者奇人“{challenger.get('character_name', '挑战者奇人')}”执行行动意图：\n“{action}”"
-        god_kwargs = {
-            "volume": scenario.get("name", "小天下集卷"),
-            "subtitle": scenario.get("subtitle", ""),
-            "introduction": scenario.get("introduction", ""),
-            "rules": "\n".join(f"- {rule}" for rule in scenario.get("rules", [])),
-            "judgement_rules": "\n".join(f"- {rule}" for rule in scenario.get("judgement_rules", [])),
-            "victory_condition": scenario.get("victory_condition", ""),
-            "tianji": "（当前卷未配置额外天机）",
-            "opening": scenario.get("background", ""),
-            "brief": roster.get("guidance", ""),
-            "defenders": [roster],
-            "challengers": [challenger],
-            "comparison_report": comparison_report or "（无直接冲突的奇术比对结论）",
-            "action": action_fact,
-        }
-        # 推演流式：解锁者实时读正文（与结算后 turn.omniscient 同源，切换零跳动）；
-        # 未解锁者一条事件都不收。必须带 side——侧别过滤在 _fanout 里，刻印侧结构上收不到。
-        deduction_parts: list[str] = []
-        async for chunk in astream_with_reliability(
-            build_scenario_deduction_llm(),
-            god_kwargs,
-            operation="scenario_deduction",
-            max_retries=1,
-            trace_context={"kind": "scenario", "trace_id": str(challenge_id)},
-        ):
-            text = str(chunk)
-            deduction_parts.append(text)
-            if god_live:
-                await stream.publish({"type": "deduction_chunk", "side": "challenger", "text": text}, replay=False)
-        deduction = "".join(deduction_parts).strip()
+        challenger_outline_items = [
+            str(item).strip()
+            for item in deduction_data.get("challenger_outline", [])
+            if str(item).strip()
+        ]
+        guardian_outline_items = [
+            str(item).strip()
+            for item in deduction_data.get("guardian_outline", [])
+            if str(item).strip()
+        ]
+        if not challenger_outline_items or not guardian_outline_items:
+            raise RuntimeError("deduction 视角大纲为空，拒绝侧转写回退到主大纲")
+        challenger_outline = render_outline(challenger_outline_items)
+        guardian_outline = render_outline(guardian_outline_items)
 
-        async with async_session_factory() as db:
-            challenge = (await db.execute(select(ScenarioChallengeRun).where(ScenarioChallengeRun.id == challenge_id).with_for_update())).scalar_one_or_none()
-            if challenge is None or challenge.status != "resolving" or (challenge.deduction_text or "").strip():
-                return  # 行锁下复核，防并发双推
-            challenge.deduction_text = deduction
-            await db.commit()
-        await dispatch("scenario_narration", challenge_id)
-        await dispatch("scenario_judgement", challenge_id)
-    except Exception:  # noqa: BLE001 - 推演站失败整场失败（checkpoint 未落，天然为空）
-        await _failed_challenge(challenge_id, "本次推演未能完成，请重新开始挑战。")
-
-
-async def run_scenario_narration(challenge_id: UUID) -> None:
-    """叙述站：读推演 checkpoint，并发产出双侧叙述流式转写；置完成标志，双齐则结算。"""
-    stream = get_scenario_stream(challenge_id)
-    try:
-        async with async_session_factory() as db:
-            challenge = await db.get(ScenarioChallengeRun, challenge_id)
-            if challenge is None or challenge.status != "resolving":
-                return
-            deduction = challenge.deduction_text or ""
-            if not deduction.strip():
-                return  # 推演 checkpoint 未就绪（时序异常/误派），无输入可跑
-            scenario = dict(challenge.scenario_snapshot)
-            roster = dict(challenge.roster_snapshot)
-            challenger = dict(challenge.challenger_snapshot)
-
-        info = json.dumps({"scenario": scenario, "roster": roster, "challenger": challenger}, ensure_ascii=False)
-        common = {
+        challenger_ability_names = [
+            str(item.get("name", "")) for item in challenger.get("abilities", [])
+        ]
+        guardian_ability_names = [
+            str(item.get("name", "")) for item in roster.get("abilities", [])
+        ]
+        challenger_kwargs = {
             "challenger_name": challenger.get("character_name", "挑战者奇人"),
             "guardian_name": roster.get("character_name", "刻印奇人"),
-            "opening": scenario.get("background", ""),
-            "god": deduction,  # key 为提示词占位符（冻结区文本），不可改名
-            "info": info,
+            "info": narration_info(scenario=scenario, self_side=challenger, opponent_side=roster),
+            "outline": redact_ability_names(challenger_outline, guardian_ability_names),
+            "repair": "",
         }
-        challenger_view, guardian_view = await asyncio.gather(
-            stream_narration(stream=stream, side="challenger", chain=build_scenario_narration_challenger_stream_llm(), kwargs=common, challenge_id=challenge_id),
-            stream_narration(stream=stream, side="guardian", chain=build_scenario_narration_guardian_stream_llm(), kwargs=common, challenge_id=challenge_id),
+        guardian_kwargs = {
+            "challenger_name": challenger.get("character_name", "挑战者奇人"),
+            "guardian_name": roster.get("character_name", "刻印奇人"),
+            "info": narration_info(scenario=scenario, self_side=roster, opponent_side=challenger),
+            "outline": redact_ability_names(guardian_outline, challenger_ability_names),
+            "repair": "",
+        }
+        global_kwargs = {
+            "battle_context": render_battle_context(context),
+            "adjudication": str(adjudication.get("rendered", "")),
+            "skeleton": render_skeleton(deduction_data),
+        }
+        global_view, challenger_view, guardian_view = await asyncio.gather(
+            _stream_global_narration(
+                stream=stream,
+                chain=build_scenario_narration_global_stream_llm(),
+                kwargs=global_kwargs,
+                challenge_id=challenge_id,
+                god_live=god_live,
+            ),
+            stream_narration(
+                stream=stream,
+                side="challenger",
+                chain=build_scenario_narration_challenger_stream_llm(),
+                kwargs=challenger_kwargs,
+                challenge_id=challenge_id,
+            ),
+            stream_narration(
+                stream=stream,
+                side="guardian",
+                chain=build_scenario_narration_guardian_stream_llm(),
+                kwargs=guardian_kwargs,
+                challenge_id=challenge_id,
+            ),
         )
         async with async_session_factory() as db:
-            challenge = (await db.execute(select(ScenarioChallengeRun).where(ScenarioChallengeRun.id == challenge_id).with_for_update())).scalar_one_or_none()
+            challenge = (
+                await db.execute(
+                    select(ScenarioChallengeRun)
+                    .where(ScenarioChallengeRun.id == challenge_id)
+                    .with_for_update()
+                )
+            ).scalar_one_or_none()
             if challenge is None or challenge.status != "resolving":
                 return
             if (challenge.derived or {}).get("narration_done"):
                 return  # 已完成（重入）
+            challenge.deduction_text = global_view
             challenge.derived = {
                 **(challenge.derived or {}),
-                "narration_texts": {"challenger": challenger_view, "guardian": guardian_view},
+                "narration_texts": {
+                    "challenger": challenger_view,
+                    "guardian": guardian_view,
+                },
                 "narration_done": True,
             }
             await db.commit()
         await _settle_if_ready(challenge_id, stream)
-    except Exception:  # noqa: BLE001 - 叙述站失败整场失败（推演 checkpoint 保留审计）
-        await _failed_challenge(challenge_id, "本次推演未能完成，请重新开始挑战。")
-
-
-async def run_scenario_judgement(challenge_id: UUID) -> None:
-    """检定站：读推演 checkpoint 与卷规则，结构化判定胜负；置完成标志，双齐则结算。"""
-    stream = get_scenario_stream(challenge_id)
-    try:
-        async with async_session_factory() as db:
-            challenge = await db.get(ScenarioChallengeRun, challenge_id)
-            if challenge is None or challenge.status != "resolving":
-                return
-            deduction = challenge.deduction_text or ""
-            if not deduction.strip():
-                return  # 推演 checkpoint 未就绪
-            scenario = dict(challenge.scenario_snapshot)
-
-        judge_kwargs = {
-            "volume": scenario.get("name", "小天下集卷"),
-            "rules": "\n".join(f"- {rule}" for rule in scenario.get("rules", [])),
-            "victory_condition": scenario.get("victory_condition", ""),
-            "judgement_rules": "\n".join(f"- {rule}" for rule in scenario.get("judgement_rules", [])),
-            "opening": scenario.get("background", ""),
-            "history": deduction,
-        }
-        judgement = await ainvoke_with_reliability(
-            build_scenario_judge_llm(),
-            judge_kwargs,
-            operation="scenario_goal_judgement",
-            trace_context={"kind": "scenario", "trace_id": str(challenge_id)},
-        )
-        async with async_session_factory() as db:
-            challenge = (await db.execute(select(ScenarioChallengeRun).where(ScenarioChallengeRun.id == challenge_id).with_for_update())).scalar_one_or_none()
-            if challenge is None or challenge.status != "resolving":
-                return
-            if (challenge.derived or {}).get("judgement_done"):
-                return  # 已完成（重入）
-            challenge.derived = {
-                **(challenge.derived or {}),
-                "judgement_result": {"achieved": bool(judgement.achieved), "reason": judgement.reason},
-                "judgement_done": True,
-            }
-            await db.commit()
-        await _settle_if_ready(challenge_id, stream)
-    except Exception:  # noqa: BLE001 - 检定站失败整场失败（推演 checkpoint 保留审计）
+    except Exception:  # noqa: BLE001 - 转写站失败整场失败（骨架 checkpoint 保留审计）
         await _failed_challenge(challenge_id, "本次推演未能完成，请重新开始挑战。")
 
 
 async def _settle_if_ready(challenge_id: UUID, stream) -> None:
-    """后到者结算：行锁下叙述/检定双标志齐则一次事务写 turn、定胜负，随后广播门控后的终局事件。"""
+    """结算：行锁下确认转写完成，按 deduction_json.outcome 写 turn、定胜负并广播。"""
     async with async_session_factory() as db:
         challenge = (await db.execute(select(ScenarioChallengeRun).where(ScenarioChallengeRun.id == challenge_id).with_for_update())).scalar_one_or_none()
         if challenge is None or challenge.status != "resolving":
             return
         derived = challenge.derived or {}
-        if not (derived.get("narration_done") and derived.get("judgement_done")):
-            return  # 先到者：标志已落，等对方触发结算
+        if not derived.get("narration_done"):
+            return
         narration = derived.get("narration_texts") or {}
-        judge = derived.get("judgement_result") or {}
         challenger_view = str(narration.get("challenger", ""))
         guardian_view = str(narration.get("guardian", ""))
-        achieved = bool(judge.get("achieved"))
-        reason = str(judge.get("reason", ""))
+        deduction_data = dict(challenge.deduction_json or {})
+        outcome = str(deduction_data.get("outcome", ""))
+        if outcome not in {"achieved", "failed"}:
+            raise RuntimeError("deduction_json.outcome 非法，拒绝结算")
+        achieved = outcome == "achieved"
+        reason = str(deduction_data.get("reason", ""))
         deduction = challenge.deduction_text or ""
         turn = {
             "role": "views",
@@ -306,7 +431,7 @@ async def _settle_if_ready(challenge_id: UUID, stream) -> None:
         challenge.derived = {
             key: value
             for key, value in {**derived, "achieved": achieved, "reason": reason}.items()
-            if key not in {"narration_done", "judgement_done", "narration_texts", "judgement_result"}
+            if key not in {"narration_done", "narration_texts"}
         }
         challenge.status = "won" if achieved else "lost"
         if not challenge.is_trial and not challenge.guess_granted:
