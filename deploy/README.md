@@ -31,8 +31,8 @@ ssh user@server-ip
 nano ~/ynfight/deploy/.env.production
 #    POSTGRES_PASSWORD   改为强随机值
 #    LLM_API_KEY         填入 LLM Key
+#    DECISION_API_KEY    填入 OpenRouter Decisions API Key（Jev 和 Liquid 共用）
 #    AUTH_COOKIE_SECURE  服务器无 HTTPS 必须 false；配好 HTTPS 后改 true
-#    PUBLIC_FRONTEND_URL 邮件链接指向：无域名填 http://<服务器IP>:8102
 #    EMAIL_* / SMTP_*    要真发邮件（找回密码）时按 .env.production.example 指引配 SMTP
 #    LOG_JSON=true       生产建议开启（结构化日志，供日志采集）
 #    其余新增项从 .env.production.example 拷贝补齐
@@ -44,6 +44,8 @@ SERVER=user@server-ip ./deploy/deploy.sh
 `SECRET_KEY` 不需要填：`entrypoint.sh` 首次启动自动生成并持久化到卷 `appdata` 的 `/app/data/secret_key`，重部署不覆盖（已签发 JWT 不失效）。容器启动时自动执行 `alembic upgrade head`。
 
 ## 升级
+
+升级既有部署时，先在 `deploy/.env.production` 补上 `DECISION_API_KEY`，再重新部署。生产容器使用 `/api/ready` 检查数据库与密钥配置，缺少决策密钥时返回 `503`，探针不会调用上游模型。
 
 ```bash
 SERVER=user@server-ip ./deploy/deploy.sh   # 服务器 git pull 最新代码 + --build 重建 + 迁移
@@ -80,7 +82,7 @@ docker run --rm -v ynfight_appdata:/appdata -v "$PWD":/backup alpine \
 
 ## HTTPS / 域名（待办）
 
-拿到域名后：CVM 前叠 nginx（或腾讯云 CLB）+ 证书 → `AUTH_COOKIE_SECURE=true`、`PUBLIC_FRONTEND_URL=https://域名`、`CORS_ORIGINS` 视情况 → 重跑 deploy.sh。nginx 必须 `proxy_buffering off`（SSE）。
+拿到域名后：CVM 前叠 nginx（或腾讯云 CLB）+ 证书 → `AUTH_COOKIE_SECURE=true`、`CORS_ORIGINS` 视情况 → 重跑 deploy.sh。nginx 必须 `proxy_buffering off`（SSE）。
 
 ## 排障
 
@@ -89,7 +91,10 @@ docker run --rm -v ynfight_appdata:/appdata -v "$PWD":/backup alpine \
 | 登录后刷新即登出 | `AUTH_COOKIE_SECURE` 与服务器协议不匹配：无 HTTPS 必须 `false` |
 | `/api/health` 返回 503 | postgres 未就绪；`docker compose logs postgres` 查看，或检查 `POSTGRES_PASSWORD` 是否已改但 `pgdata` 卷用了旧口令（重建卷：`docker compose down -v`，注意会清数据） |
 | health 里 redis=fail | `docker compose logs redis`；Redis 挂不影响主流程（降级），但事件总线退化为单实例语义 |
-| 找回密码收不到邮件 | `EMAIL_PROVIDER` 还是 `console`（链接在容器日志里）；或 SMTP 授权码/发件邮箱与 `SMTP_USERNAME` 不一致 |
+| 忘记密码 | 联系管理员核验身份，由管理员重置密码 |
 | app 启动失败报 SECRET_KEY | 非 DEBUG 下密钥不得为开发默认值；确认 `appdata` 卷可写（entrypoint 会自动生成） |
 | 首次构建慢 | 服务器拉取 python/node 基础镜像 + npm ci，属正常；后续 `--build` 走缓存 |
 | 前端白屏但 API 正常 | 浏览器强刷缓存；或 `docker compose up -d --build app` 确保 `static/` 为最新构建 |
+
+
+独立教程使用 Compose 的 `tutorial-redis`，该服务关闭 RDB 和 AOF，教程任务在应用进程运行。首次升级至 `10df8c9932de` 会清理开发版「山道遇匪」及其关联对局和进度，已有用户需重新登录。
