@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { SealStamp } from "../components/Ornaments";
 import { BookIcon, ChevronRightIcon } from "../components/icons";
-import { ScenarioManuscript } from "../components/ScenarioNarrative";
+import { ScenarioManuscript, type NarrationStatus } from "../components/ScenarioNarrative";
 import { BackButton } from "../components/PageShell";
 import { isInProgress, type ScenarioHistoryItem } from "../scenarioModel";
 import { formatShortDateTime } from "../datetime";
@@ -19,6 +19,7 @@ type Challenge = {
   won: boolean | null;
   viewer_role?: "challenger" | "owner" | "both";
   derived?: { achieved?: boolean; reason?: string };
+  narration_status?: NarrationStatus;
 };
 type RosterContext = {
   scenario: { name: string; subtitle: string; slug: string };
@@ -50,7 +51,7 @@ export default function ScenarioRecords() {
   useEffect(() => {
     if (!scenarioSlug || !rosterId) return;
     let alive = true;
-    api<RosterContext>(`/scenarios/${scenarioSlug}/rosters/${rosterId}`)
+    api<RosterContext>(`/scenarios/${scenarioSlug}/rosters/${rosterId}?member_view=true`)
       .then((data) => alive && setContext(data))
       .catch((cause: Error) => alive && setError(cause.message));
     return () => {
@@ -80,6 +81,30 @@ export default function ScenarioRecords() {
       alive = false;
     };
   }, [activeId]);
+
+  const refreshingDetail = detail?.id === activeId && (
+    detail?.status === "resolving" || detail?.status === "preparing" ||
+    Object.values(detail?.narration_status ?? {}).includes("retrying")
+  );
+  useEffect(() => {
+    if (!activeId || !refreshingDetail) return;
+    let alive = true;
+    let timer: number | undefined;
+    const refresh = async () => {
+      try {
+        const data = await api<Challenge>(`/scenario-challenges/${activeId}`);
+        if (alive) setDetail(data);
+      } catch {
+        // 下一轮继续刷新补写状态。
+      }
+      if (alive) timer = window.setTimeout(() => void refresh(), 2000);
+    };
+    timer = window.setTimeout(() => void refresh(), 2000);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [activeId, refreshingDetail]);
 
   if (!context)
     return error ? <p className="err">{error}</p> : <div className="skeleton" style={{ height: 320 }} />;
@@ -112,7 +137,7 @@ export default function ScenarioRecords() {
         <div className="records-ledger" role="list">
           {[...items].reverse().map((item) => {
             const open = item.id === activeId;
-            const verdict = verdictOf(item);
+            const verdict = verdictOf(detail?.id === item.id ? { ...item, status: detail.status, won: detail.won } : item);
             return (
               <div className={`records-row${open ? " is-open" : ""}`} role="listitem" key={item.id}>
                 <button
@@ -151,9 +176,10 @@ export default function ScenarioRecords() {
                           own={own}
                           ownLabel={ownLabel}
                           guardianLabel={detail.roster.character_name}
+                          narrationStatus={detail.narration_status}
                           title="本场推演"
                           note={detail.won === null ? "尚未成卷" : "本场结局已记录"}
-                          emptyText="奇术比对完成后，整场推演将一次成卷。"
+                          emptyText="本场推演仍在生成。"
                         />
                         {detail.won !== null && (
                           <div className={`records-verdict ${detail.won ? "is-won" : "is-lost"}`}>

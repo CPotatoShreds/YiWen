@@ -1,12 +1,14 @@
 import json
 import os
-from unittest.mock import patch
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import psycopg
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.services.scenario import flows
 
 
 def _user(client: TestClient, prefix: str) -> tuple[str, dict]:
@@ -105,6 +107,57 @@ def test_challenge_prepares_before_actions_and_accepts_action_asynchronously():
         detail = client.get(f"/api/scenario-challenges/{challenge['id']}", headers=author).json()
         assert detail["status"] == "resolving"
         assert detail["messages"][-1]["text"] == "翻墙越过城门"
+
+
+def test_start_commits_strategy_once_and_passes_it_to_adjudication():
+    adjudicate = AsyncMock(return_value={"rendered": "裁定结果"})
+    skeleton = flows.BattleSkeleton(
+        outcome="achieved", reason="内部理由", outline=["一", "二", "三"],
+        challenger_outline=["一", "二", "三"], guardian_outline=["一", "二", "三"],
+    )
+    with (
+        TestClient(app) as client,
+        patch.object(flows, "dispatch", AsyncMock()) as enqueue,
+    ):
+        admin_name, admin = _user(client, "startadm")
+        _promote(admin_name)
+        scenario = client.post("/api/admin/scenarios", headers=admin, json=_scenario_payload("一次提交卷")).json()
+        assert client.post(f"/api/admin/scenarios/{scenario['id']}/publish", headers=admin).status_code == 200
+        _, author = _user(client, "startowner")
+        _, challenger = _user(client, "startplayer")
+        guardian = _character(client, author, "守卷")
+        character = _character(client, challenger, "逐影")
+        roster = client.post(f"/api/creator/scenarios/{scenario['id']}/rosters", headers=author, json={"character_id": guardian, "guidance": "等人靠近"}).json()
+        context_url = f"/api/scenarios/{scenario['id']}/rosters/{roster['id']}"
+        context = client.get(context_url, headers=challenger).json()
+        assert context["my_challenges"] == [] and context["roster"]["challenge_count"] == 0
+        enqueue.assert_not_awaited()
+
+        request_id = uuid4()
+        payload = {"character_id": character, "strategy": "  绕桥后伏击  ", "request_id": str(request_id)}
+        start_url = f"/api/scenario-rosters/{roster['id']}/challenges"
+        with ThreadPoolExecutor(max_workers=2) as requests:
+            responses = list(requests.map(lambda _: client.post(start_url, headers=challenger, json=payload), range(2)))
+        assert all(response.status_code == 201 for response in responses), [r.text for r in responses]
+        assert {response.json()["id"] for response in responses} == {str(request_id)}
+        assert responses[0].json()["status"] == "resolving"
+        conflict = client.post(start_url, headers=challenger, json={**payload, "strategy": "正面强攻"})
+        assert conflict.status_code == 409
+        enqueue.assert_awaited_once_with("scenario_deduction", request_id)
+        context = client.get(context_url, headers=challenger).json()
+        assert context["my_progress"]["attempts"] == context["roster"]["challenge_count"] == 1
+        assert context["my_challenges"][0]["strategy"] == "绕桥后伏击"
+
+        with (
+            patch.object(flows, "build_adjudication", adjudicate),
+            patch.object(flows, "build_scenario_battle_skeleton_llm"),
+            patch.object(flows, "ainvoke_with_reliability", AsyncMock(return_value=skeleton)) as invoke,
+            patch.object(flows, "dispatch", AsyncMock()),
+        ):
+            client.portal.call(flows.run_scenario_deduction, request_id)
+        assert "绕桥后伏击" in adjudicate.await_args.args[0]["action"]
+        assert "绕桥后伏击" in invoke.await_args.args[1]["battle_context"]
+        assert invoke.await_args.args[1]["adjudication"] == "裁定结果"
 
 
 def test_roster_detail_scopes_history_and_progress_to_viewer():
@@ -323,3 +376,41 @@ def test_roster_snapshot_accepts_legacy_long_ability_name_and_detail():
             ).fetchall()
         assert snapshot == [(long_name, long_detail)]
         assert revision == [(long_name, long_detail)]
+
+
+def test_guest_roster_projection_and_member_export_follow_visibility():
+    with TestClient(app) as client, TestClient(app) as anonymous, \
+            patch("app.services.scenario.flows.prepare_scenario_challenge", _no_background_work), \
+            patch("app.api.routes.creator.ensure_ability_understanding", AsyncMock()):
+        admin_name, admin = _user(client, "viewadm")
+        _promote(admin_name)
+        scenario = client.post("/api/admin/scenarios", headers=admin, json=_scenario_payload("公开视图")).json()
+        assert client.post(f"/api/admin/scenarios/{scenario['id']}/publish", headers=admin).status_code == 200
+        _, author = _user(client, "viewauthor")
+        character = _character(client, author, "藏锋")
+        roster = client.post(f"/api/creator/scenarios/{scenario['id']}/rosters", headers=author,
+                             json={"character_id": character, "guidance": "作者私有策略"}).json()
+        nested = f"/api/scenarios/{scenario['slug']}/rosters/{roster['id']}"
+        alias = f"/api/scenario-rosters/{roster['id']}"
+        public = anonymous.get(nested)
+        assert public.json()["viewer_role"] == "guest"
+        assert public.json()["my_progress"] is None and public.json()["my_challenges"] == []
+        assert "作者私有策略" not in public.text and "owner_id" not in public.json()["roster"]
+        assert anonymous.get(nested + "?member_view=true").status_code == 401
+        _, challenger = _user(client, "viewchall")
+        other_character = _character(client, challenger, "听风")
+        payload = {"character_id": other_character}
+        assert anonymous.post(alias + "/challenges", json=payload).status_code == 401
+        run = client.post(alias + "/challenges", headers=challenger, json=payload).json()["id"]
+        messages = [{"role": "views", "challenger_text": "己方行迹", "guardian_text": "对侧叙述", "omniscient": "全局密文"}]
+        with psycopg.connect(os.environ["DATABASE_URL"].replace("+asyncpg", "")) as db:
+            db.execute("UPDATE scenario_challenge_runs SET messages=%s WHERE id=%s", (json.dumps(messages), run))
+        detail = client.get(f"/api/scenario-challenges/{run}", headers=challenger).json()
+        export = client.get("/api/auth/me/export", headers=challenger)
+        assert export.status_code == 200
+        assert export.json()["challenges"][0]["messages"] == detail["messages"]
+        assert "对侧叙述" not in export.text and "全局密文" not in export.text
+        assert client.post(f"/api/admin/scenarios/{scenario['id']}/delete", headers=admin).status_code == 200
+        assert anonymous.get(nested).status_code == 404
+        assert anonymous.get(alias).status_code == 404
+        assert client.post(alias + "/challenges", headers=challenger, json=payload).status_code == 404

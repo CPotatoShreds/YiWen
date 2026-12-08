@@ -5,6 +5,7 @@
 预设任何凭证裁定或绝对词降级理论。
 """
 
+import json
 from uuid import UUID
 
 from app.core.logger import get_logger
@@ -66,8 +67,14 @@ def render_battle_context(context: dict) -> str:
     )
 
 
+def battle_trace(challenge_id: UUID | None) -> dict:
+    if challenge_id is None:
+        return {"kind": "tutorial"}
+    return {"kind": "scenario", "trace_id": str(challenge_id)}
+
+
 async def generate_pre_deduction_questions(
-    battle_context: str, challenge_id: UUID
+    battle_context: str, challenge_id: UUID | None
 ) -> PreDeductionQuestionSet | None:
     """预演并列出分支问题；失败重试一次，仍失败返回 None。"""
     kwargs = {"battle_context": battle_context}
@@ -78,11 +85,11 @@ async def generate_pre_deduction_questions(
                 kwargs,
                 operation="scenario_pre_deduction",
                 max_retries=0,
-                trace_context={"kind": "scenario", "trace_id": str(challenge_id)},
+                trace_context=battle_trace(challenge_id),
             )
         except Exception as exc:  # noqa: BLE001 - 问题生成失败降级为空问题集
             logger.warning(
-                "pre_deduction_fail attempt=%d err=%.200s", attempt, str(exc)
+                "pre_deduction_fail attempt=%d err=%.200s", attempt, str(exc) if challenge_id is not None else type(exc).__name__
             )
             result = None
         if isinstance(result, PreDeductionQuestionSet):
@@ -118,16 +125,14 @@ def _resolve_one(
         "branch": None,
         "confidence": None,
         "resolved_by": "unresolved",
-        "raw": answer.model_dump() if answer is not None else None,
+        "raw": json.loads(answer.model_dump_json()) if answer is not None else None,
     }
-    if answer is None or answer.type == "refusal":
+    if answer is None or answer.type != "choice":
         return item
 
-    probabilities = {
-        key: float(value)
-        for key, value in (answer.probabilities or {}).items()
-        if key in question.options
-    }
+    probabilities = answer.probabilities or {}
+    if any(not 0 <= value <= 1 for value in probabilities.values()):
+        return item
     if probabilities:
         chosen = max(probabilities, key=probabilities.get)
         confidence = probabilities[chosen]
@@ -176,7 +181,7 @@ def _render_adjudication(
 async def _decide_batch(
     battle_context: str,
     questions: list[PreDeductionQuestion],
-    challenge_id: UUID,
+    challenge_id: UUID | None,
     *,
     model: str,
     operation: str,
@@ -191,27 +196,27 @@ async def _decide_batch(
             _to_decision_questions(questions),
             model=model,
             operation=operation,
-            trace_context={"kind": "scenario", "trace_id": str(challenge_id)},
+            trace_context=battle_trace(challenge_id),
         )
     except (DecisionConfigError, DecisionError) as exc:
         logger.warning(
             "decision_fail model=%s questions=%d err=%.200s",
             model,
             len(questions),
-            str(exc),
+            str(exc) if challenge_id is not None else type(exc).__name__,
         )
     except Exception as exc:  # noqa: BLE001 - 决策层失败降级为未决，不阻断挑战
         logger.warning(
             "decision_unexpected model=%s questions=%d err=%.200s",
             model,
             len(questions),
-            str(exc),
+            str(exc) if challenge_id is not None else type(exc).__name__,
         )
     return None
 
 
 async def resolve_branches(
-    question_set: PreDeductionQuestionSet, battle_context: str, challenge_id: UUID
+    question_set: PreDeductionQuestionSet, battle_context: str, challenge_id: UUID | None
 ) -> dict:
     """先问 Jev；未决题再问 Liquid；仍失败标 unresolved。"""
     questions = question_set.questions
@@ -220,7 +225,7 @@ async def resolve_branches(
         questions,
         challenge_id,
         model="primary",
-        operation="scenario_pre_deduction_decision",
+        operation="scenario_jev_decision",
     )
 
     results: dict[str, dict] = {}
@@ -241,7 +246,7 @@ async def resolve_branches(
             unresolved_questions,
             challenge_id,
             model="challenger",
-            operation="scenario_pre_deduction_decision_liquid",
+            operation="scenario_liquid_decision",
         )
         for question in unresolved_questions:
             answer = liquid.answers.get(question.key) if liquid is not None else None
@@ -274,7 +279,7 @@ async def resolve_branches(
     }
 
 
-async def build_adjudication(context: dict, challenge_id: UUID) -> dict:
+async def build_adjudication(context: dict, challenge_id: UUID | None) -> dict:
     """prepare 站入口：预演战斗、列分支、交 Jev/Liquid 终审，产可落库的字典。"""
     battle_context = render_battle_context(context)
     question_set = await generate_pre_deduction_questions(battle_context, challenge_id)

@@ -28,8 +28,12 @@ const pathOf = (kind: Kind, id?: string | null) => (id ? `/yiwenlu/${SEGMENT[kin
  */
 export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
   const { id: urlId } = useParams();
-  const navigate = useNavigate();
+  const route = useNavigate();
   const [params] = useSearchParams();
+  const level = params.get("level");
+  const navigate = (url: string) => route(level
+    ? url + (url.includes("?") ? "&" : "?") + new URLSearchParams({ level })
+    : url);
 
   const [abilities, setAbilities] = useState<Ability[]>([]);
   const [characters, setCharacters] = useState<Character[]>([]);
@@ -223,7 +227,7 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
   };
 
   /* ---------- 整册皆空 ---------- */
-  if (ready && !characters.length && !abilities.length) {
+  if (ready && !editing && !characters.length && !abilities.length) {
     return (
       <section className="codex codex--virgin">
         <div className="codex__virgin">
@@ -252,7 +256,7 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
       title="异闻录"
       icon={<BookIcon size={19} />}
       subtitle={<span>奇人 <b>{characters.length}</b> 位 · 奇术 <b>{abilities.length}</b> 门</span>}
-      back={{ to: "/home", label: "返回首页" }}
+      back={level ? { onClick: () => guarded(() => route(`/levels/${level}`)), label: "返回关卡" } : { to: "/home", label: "返回首页" }}
     >
       <div className="codex__body">
         {/* ---------- 左：名册 ---------- */}
@@ -522,7 +526,7 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
                       </div>
                       <p className="codex__hint">
                         {equipped.length === 0
-                          ? "尚未装配。点右上铅笔补上——奇术在小天下集里就是这位奇人的手段。"
+                          ? "尚未装配。点右上铅笔补上——装上的奇术就是这位奇人的手段。"
                           : equipped.length < SLOTS
                             ? "点任一门可跳到奇术卷看详述。"
                             : "四门已满。"}

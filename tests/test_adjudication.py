@@ -97,6 +97,11 @@ def test_invalid_branch_and_refusal_are_unresolved():
     refused = DecisionAnswer(type="refusal")
     assert adjudication._resolve_one(question, invalid)["decision"] is None
     assert adjudication._resolve_one(question, refused)["decision"] is None
+    wrong_type = DecisionAnswer(type="score", choice="blocked")
+    assert adjudication._resolve_one(question, wrong_type)["decision"] is None
+    nonfinite = DecisionAnswer(type="choice", probabilities={"blocked": float("nan")})
+    item = adjudication._resolve_one(question, nonfinite)
+    assert item["decision"] is None and item["raw"]["probabilities"] == {"blocked": None}
 
 
 async def test_resolve_branches_retries_only_unresolved_with_liquid():
@@ -108,7 +113,7 @@ async def test_resolve_branches_retries_only_unresolved_with_liquid():
                 type="choice", choice="blocked",
                 probabilities={"blocked": 0.9, "breaks": 0.1},
             ),
-            "branch_two": DecisionAnswer(type="refusal"),
+            "branch_two": DecisionAnswer(type="choice", probabilities={"impossible": 0.99, "blocked": 0.01}),
         }
     )
     liquid = _result(
@@ -130,6 +135,9 @@ async def test_resolve_branches_retries_only_unresolved_with_liquid():
     assert result["source"] == "jev+liquid"
     assert result["unresolved"] == []
     assert mocked.await_count == 2
+    assert [call.kwargs["operation"] for call in mocked.await_args_list] == [
+        "scenario_jev_decision", "scenario_liquid_decision",
+    ]
     retried = mocked.await_args_list[1].args[1]
     assert set(retried) == {"branch_two"}
     assert "水幕挡下" in result["rendered"]

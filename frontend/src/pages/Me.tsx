@@ -21,10 +21,6 @@ export default function Me() {
               <dt>用户名</dt>
               <dd>{user.username}</dd>
             </div>
-            <div>
-              <dt>邮箱</dt>
-              <dd>{user.email || "未绑定"}</dd>
-            </div>
           </dl>
           <div className="me-card__actions">
             <Link className="btn btn-primary" to="/settings">

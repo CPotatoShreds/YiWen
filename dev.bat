@@ -23,7 +23,7 @@ if errorlevel 1 (
 )
 
 echo === 启动任务队列（Redis）===
-docker compose up -d redis >nul 2>&1
+docker compose up -d redis tutorial-redis >nul 2>&1
 if errorlevel 1 (
     echo [错误] Redis 启动失败，请确认 Docker Desktop 正在运行。
     exit /b 1

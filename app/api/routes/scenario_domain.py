@@ -4,16 +4,16 @@ import json
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
-from sqlalchemy import desc, func, select
+from sqlalchemy import desc, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import audit
 from app.core.config import settings
 from app.core.ratelimit import limiter
-from app.core.security import get_current_admin, get_current_user
+from app.core.security import get_current_admin, get_current_user, get_optional_user
 from app.core.tasks import dispatch
 from app.db.base import async_session_factory, get_db
 from app.models.ability import Ability
@@ -33,6 +33,8 @@ from app.models.user import User
 from app.schemas.scenario_domain import (
     ChallengeIn,
     ChallengeOut,
+    PublicRosterOut,
+    PublicScenarioOut,
     RosterIn,
     RosterOut,
     ScenarioChallengeHistoryOut,
@@ -41,14 +43,29 @@ from app.schemas.scenario_domain import (
     ScenarioRosterDetailOut,
     ScenarioRosterProgressOut,
 )
+from app.services.scenario.flows import DEDUCTION_JOB, enqueue_scenario_job
 from app.services.scenario.flows import now as _now
 from app.services.scenario.normalization import normalize_title, slugify_title
 from app.services.scenario.stream import get_scenario_stream
 from app.services.scenario.views import (
     guess_cards as _guess_cards,
+)
+from app.services.scenario.views import (
     public_cards as _public_cards,
+)
+from app.services.scenario.views import (
+    challenger_visibility,
+    public_derived,
+    public_narration_status,
+    public_roster_snapshot,
+)
+from app.services.scenario.views import (
     public_guess_rounds as _public_guess_rounds,
+)
+from app.services.scenario.views import (
     sees_all as _sees_all,
+)
+from app.services.scenario.views import (
     visible_turn as _visible_turn,
 )
 
@@ -120,6 +137,8 @@ async def _character_snapshot(db: AsyncSession, character_id: UUID, owner_id: in
 
 def _scenario_snapshot(scenario: Scenario) -> dict:
     return {
+        **({"level_number": scenario.level_number, "ability_revision": scenario.ability_revision}
+           if scenario.level_number is not None else {}),
         "id": str(scenario.id),
         "slug": scenario.slug,
         "name": scenario.name,
@@ -149,7 +168,7 @@ async def _roster_out(db: AsyncSession, roster: ScenarioRoster) -> RosterOut:
         id=roster.id,
         scenario_id=roster.scenario_id,
         owner_id=roster.owner_id,
-        owner_name=owner.username if owner else "已离席",
+        owner_name=("已注销" if owner.deleted_at else owner.username) if owner else "已离席",
         name=roster.name,
         character_name=character_name,
         character_bio=character_bio,
@@ -205,7 +224,7 @@ async def _challenge_history_out(db: AsyncSession, challenge: ScenarioChallengeR
 
 @admin_router.get("", response_model=list[ScenarioOut])
 async def admin_list_scenarios(_: Annotated[User, Depends(get_current_admin)], db: Annotated[AsyncSession, Depends(get_db)], state: str | None = Query(None, alias="status")):
-    query = select(Scenario).order_by(Scenario.created_at.desc())
+    query = select(Scenario).where(Scenario.level_number.is_(None)).order_by(Scenario.created_at.desc())
     if state:
         query = query.where(Scenario.status == state)
     return list((await db.execute(query)).scalars())
@@ -242,7 +261,7 @@ async def admin_create_scenario(body: ScenarioIn, admin: Annotated[User, Depends
 @admin_router.get("/{scenario_id}", response_model=ScenarioOut)
 async def admin_get_scenario(scenario_id: UUID, _: Annotated[User, Depends(get_current_admin)], db: Annotated[AsyncSession, Depends(get_db)]):
     scenario = await db.get(Scenario, scenario_id)
-    if scenario is None:
+    if scenario is None or scenario.level_number is not None:
         raise HTTPException(404, "卷不存在")
     return scenario
 
@@ -250,7 +269,7 @@ async def admin_get_scenario(scenario_id: UUID, _: Annotated[User, Depends(get_c
 @admin_router.put("/{scenario_id}", response_model=ScenarioOut)
 async def admin_update_scenario(scenario_id: UUID, body: ScenarioIn, admin: Annotated[User, Depends(get_current_admin)], db: Annotated[AsyncSession, Depends(get_db)]):
     scenario = await db.get(Scenario, scenario_id)
-    if scenario is None:
+    if scenario is None or scenario.level_number is not None:
         raise HTTPException(404, "卷不存在")
     if scenario.status != ScenarioState.DRAFT:
         raise HTTPException(409, "已发布卷不可编辑")
@@ -276,7 +295,7 @@ async def admin_update_scenario(scenario_id: UUID, body: ScenarioIn, admin: Anno
 @admin_router.post("/{scenario_id}/publish", response_model=ScenarioOut)
 async def admin_publish_scenario(scenario_id: UUID, admin: Annotated[User, Depends(get_current_admin)], db: Annotated[AsyncSession, Depends(get_db)]):
     scenario = await db.get(Scenario, scenario_id)
-    if scenario is None:
+    if scenario is None or scenario.level_number is not None:
         raise HTTPException(404, "卷不存在")
     scenario.status, scenario.published_at = ScenarioState.PUBLISHED, _now()
     await audit(db, admin.id, "scenario.publish", target_type="scenario", target_id=scenario.id, detail={"name": scenario.name})
@@ -288,7 +307,7 @@ async def admin_publish_scenario(scenario_id: UUID, admin: Annotated[User, Depen
 @admin_router.post("/{scenario_id}/delete", response_model=ScenarioOut)
 async def admin_delete_scenario(scenario_id: UUID, admin: Annotated[User, Depends(get_current_admin)], db: Annotated[AsyncSession, Depends(get_db)]):
     scenario = await db.get(Scenario, scenario_id)
-    if scenario is None:
+    if scenario is None or scenario.level_number is not None:
         raise HTTPException(404, "卷不存在")
     scenario.status, scenario.deleted_at = ScenarioState.DELETED, _now()
     await audit(db, admin.id, "scenario.delete", target_type="scenario", target_id=scenario.id, detail={"name": scenario.name})
@@ -299,7 +318,7 @@ async def admin_delete_scenario(scenario_id: UUID, admin: Annotated[User, Depend
 
 @admin_router.get("/{scenario_id}/rosters", response_model=list[RosterOut])
 async def admin_rosters(scenario_id: UUID, _: Annotated[User, Depends(get_current_admin)], db: Annotated[AsyncSession, Depends(get_db)]):
-    rows = (await db.execute(select(ScenarioRoster).where(ScenarioRoster.scenario_id == scenario_id).order_by(ScenarioRoster.created_at))).scalars().all()
+    rows = (await db.execute(select(ScenarioRoster).where(ScenarioRoster.scenario_id == scenario_id, ScenarioRoster.owner_id.is_not(None)).order_by(ScenarioRoster.created_at))).scalars().all()
     return [await _roster_out(db, row) for row in rows]
 
 
@@ -312,7 +331,7 @@ async def creator_rosters(scenario_id: UUID, current: Annotated[User, Depends(ge
 @creator_router.post("/{scenario_id}/rosters", response_model=RosterOut, status_code=201)
 async def creator_create_roster(scenario_id: UUID, body: RosterIn, current: Annotated[User, Depends(get_current_user)], db: Annotated[AsyncSession, Depends(get_db)]):
     scenario = await db.get(Scenario, scenario_id)
-    if scenario is None or scenario.status != ScenarioState.PUBLISHED or scenario.deleted_at is not None:
+    if scenario is None or scenario.level_number is not None or scenario.status != ScenarioState.PUBLISHED or scenario.deleted_at is not None:
         raise HTTPException(404, "小天下集卷不存在")
     name, bio, abilities = await _character_snapshot(db, body.character_id, current.id)
     roster = ScenarioRoster(
@@ -396,24 +415,39 @@ async def creator_delete_roster_alias(roster_id: UUID, current: Annotated[User, 
     return await creator_delete_roster(roster_id, current, db)
 
 
-@public_router.get("", response_model=list[ScenarioOut])
+def _published(scenario: Scenario | None, roster: ScenarioRoster | None = None) -> bool:
+    return bool(scenario and scenario.status == ScenarioState.PUBLISHED and scenario.deleted_at is None
+                and (roster is None or (roster.scenario_id == scenario.id and roster.state == RosterState.PUBLISHED
+                                        and roster.deleted_at is None)))
+
+
+@public_router.get("", response_model=list[PublicScenarioOut])
 async def public_scenarios(db: Annotated[AsyncSession, Depends(get_db)]):
-    return list((await db.execute(select(Scenario).where(Scenario.status == ScenarioState.PUBLISHED, Scenario.deleted_at.is_(None)).order_by(Scenario.published_at.desc()))).scalars())
+    return list((await db.execute(select(Scenario).where(Scenario.level_number.is_(None), Scenario.status == ScenarioState.PUBLISHED, Scenario.deleted_at.is_(None)).order_by(Scenario.published_at.desc()))).scalars())
 
 
 @public_router.get("/{scenario_ref}/rosters/{roster_id}", response_model=ScenarioRosterDetailOut)
 async def public_roster_detail(
     scenario_ref: str,
     roster_id: UUID,
-    current: Annotated[User, Depends(get_current_user)],
+    response: Response,
+    current: Annotated[User | None, Depends(get_optional_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    member_view: bool = False,
 ):
+    if member_view and current is None:
+        raise HTTPException(401, "请先登录")
     scenario = await _scenario_by_ref(db, scenario_ref)
     roster = await db.get(ScenarioRoster, roster_id)
-    if scenario is None or scenario.status != ScenarioState.PUBLISHED or scenario.deleted_at is not None:
+    if not _published(scenario) or scenario.level_number is not None:
         raise HTTPException(404, "小天下集卷不存在")
-    if roster is None or roster.scenario_id != scenario.id or roster.state != RosterState.PUBLISHED or roster.deleted_at is not None:
+    if roster is None or roster.owner_id is None or not _published(scenario, roster):
         raise HTTPException(404, "刻印不存在")
+
+    response.headers["Cache-Control"] = "private, no-store"
+    if current is None:
+        return ScenarioRosterDetailOut(scenario=PublicScenarioOut.model_validate(scenario),
+                                       roster=await _roster_out(db, roster), viewer_role="guest")
 
     progress = await db.get(ScenarioRosterProgress, {"roster_id": roster.id, "challenger_id": current.id})
     my_query = select(ScenarioChallengeRun).where(ScenarioChallengeRun.roster_id == roster.id, ScenarioChallengeRun.challenger_id == current.id).order_by(desc(ScenarioChallengeRun.created_at), desc(ScenarioChallengeRun.id)).limit(100)
@@ -450,7 +484,7 @@ async def public_roster_detail(
             updated_at=progress.updated_at,
         )
     return ScenarioRosterDetailOut(
-        scenario=ScenarioOut.model_validate(scenario),
+        scenario=PublicScenarioOut.model_validate(scenario),
         roster=await _roster_out(db, roster),
         viewer_role="owner" if owner_view else "challenger",
         my_progress=progress_out,
@@ -458,34 +492,56 @@ async def public_roster_detail(
     )
 
 
-@public_router.get("/{scenario_ref}", response_model=ScenarioOut)
+@public_router.get("/{scenario_ref}", response_model=PublicScenarioOut)
 async def public_scenario(scenario_ref: str, db: Annotated[AsyncSession, Depends(get_db)]):
     scenario = await _scenario_by_ref(db, scenario_ref)
-    if scenario is None or scenario.status != ScenarioState.PUBLISHED or scenario.deleted_at is not None:
+    if not _published(scenario) or scenario.level_number is not None:
         raise HTTPException(404, "小天下集卷不存在")
     return scenario
 
 
-@public_router.get("/{scenario_ref}/rosters", response_model=list[RosterOut])
+@public_router.get("/{scenario_ref}/rosters", response_model=list[PublicRosterOut])
 async def public_rosters(scenario_ref: str, db: Annotated[AsyncSession, Depends(get_db)]):
     scenario = await _scenario_by_ref(db, scenario_ref)
-    if scenario is None or scenario.status != ScenarioState.PUBLISHED or scenario.deleted_at is not None:
+    if not _published(scenario) or scenario.level_number is not None:
         raise HTTPException(404, "小天下集卷不存在")
-    rows = (await db.execute(select(ScenarioRoster).where(ScenarioRoster.scenario_id == scenario.id, ScenarioRoster.state == RosterState.PUBLISHED, ScenarioRoster.deleted_at.is_(None)).order_by(ScenarioRoster.created_at))).scalars().all()
+    rows = (await db.execute(select(ScenarioRoster).where(ScenarioRoster.scenario_id == scenario.id, ScenarioRoster.owner_id.is_not(None), ScenarioRoster.state == RosterState.PUBLISHED, ScenarioRoster.deleted_at.is_(None)).order_by(ScenarioRoster.created_at))).scalars().all()
     return [await _roster_out(db, row) for row in rows]
 
 
-@public_router.get("/rosters/{roster_id}", response_model=RosterOut)
+@public_router.get("/rosters/{roster_id}", response_model=PublicRosterOut)
 async def public_roster(roster_id: UUID, db: Annotated[AsyncSession, Depends(get_db)]):
     roster = await db.get(ScenarioRoster, roster_id)
-    if roster is None or roster.state != RosterState.PUBLISHED or roster.deleted_at is not None:
+    scenario = await db.get(Scenario, roster.scenario_id) if roster else None
+    if roster is None or roster.owner_id is None or not _published(scenario, roster) or scenario.level_number is not None:
         raise HTTPException(404, "刻印不存在")
     return await _roster_out(db, roster)
 
 
-@public_roster_router.get("/{roster_id}", response_model=RosterOut)
+@public_roster_router.get("/{roster_id}", response_model=PublicRosterOut)
 async def public_roster_alias(roster_id: UUID, db: Annotated[AsyncSession, Depends(get_db)]):
     return await public_roster(roster_id, db)
+
+
+def _challenge_out(challenge: ScenarioChallengeRun) -> ChallengeOut:
+    return ChallengeOut(
+        id=challenge.id, roster_id=challenge.roster_id,
+        scenario_id=challenge.scenario_snapshot["id"], status=challenge.status,
+        is_trial=challenge.is_trial, created_at=challenge.created_at,
+    )
+
+
+def _replayed_challenge(
+    challenge: ScenarioChallengeRun, roster_id: UUID, user_id: int, character_id: UUID, strategy: str
+) -> ChallengeOut:
+    original = next((m for m in challenge.messages if m.get("role") == "challenger"), {})
+    if (
+        challenge.roster_id != roster_id or challenge.challenger_id != user_id
+        or challenge.challenger_snapshot.get("character_id") != str(character_id)
+        or original.get("text") != strategy
+    ):
+        raise HTTPException(409, "请求标识已用于另一场挑战")
+    return _challenge_out(challenge)
 
 
 @challenge_router.post("/scenario-rosters/{roster_id}/challenges", response_model=ChallengeOut, status_code=201)
@@ -493,23 +549,47 @@ async def public_roster_alias(roster_id: UUID, db: Annotated[AsyncSession, Depen
 async def create_challenge(roster_id: UUID, request: Request, body: ChallengeIn, current: Annotated[User, Depends(get_current_user)], db: Annotated[AsyncSession, Depends(get_db)]):
     roster = await db.get(ScenarioRoster, roster_id)
     scenario = await db.get(Scenario, roster.scenario_id) if roster else None
-    if roster is None or scenario is None or roster.state != RosterState.PUBLISHED:
+    if roster is None or roster.owner_id is None or not _published(scenario, roster) or scenario.level_number is not None:
+        raise HTTPException(404, "刻印不存在")
+    return await start_challenge(roster_id, body, current, db)
+
+
+async def start_challenge(roster_id, body, current, db):
+    start_now = body.strategy is not None
+    if start_now != (body.request_id is not None):
+        raise HTTPException(422, "开始推演时须同时提交策略和请求标识，策略可留空")
+    strategy = (body.strategy or "").strip()
+    user_id = current.id
+    if body.request_id is not None:
+        existing = await db.get(ScenarioChallengeRun, body.request_id)
+        if existing is not None:
+            return _replayed_challenge(existing, roster_id, user_id, body.character_id, strategy)
+    roster = await db.get(ScenarioRoster, roster_id)
+    scenario = await db.get(Scenario, roster.scenario_id) if roster else None
+    if roster is None or not _published(scenario, roster):
         raise HTTPException(404, "刻印不存在")
     # 试炼局：发起人就是刻印作者。该标记**只管统计口径**（不计次数、胜负与猜词次数），
     # 不参与任何可见性判断——视角一律由下面读取时的关系推导（见 services/scenario/views.py）。
-    is_trial = roster.owner_id == current.id
-    challenger_name, challenger_bio, challenger_abilities = await _character_snapshot(db, body.character_id, current.id)
+    is_trial = roster.owner_id == user_id
     # 进度行加锁：并发下两个请求顺序读到递增后的 attempts，不会拿同一个序号，
     # 配合 uq_scenario_challenge_runs_number 兜住漏网的撞号。
-    progress = await _lock_or_create_progress(db, roster.id, current.id)
+    progress = await _lock_or_create_progress(db, roster_id, user_id)
+    if body.request_id is not None:
+        existing = await db.get(ScenarioChallengeRun, body.request_id)
+        if existing is not None:
+            return _replayed_challenge(existing, roster_id, user_id, body.character_id, strategy)
+    challenger_name, challenger_bio, challenger_abilities = await _character_snapshot(db, body.character_id, user_id)
     if not is_trial:
         progress.attempts += 1
     roster_abilities = await _roster_abilities(db, roster)
     challenge = ScenarioChallengeRun(
-        roster_id=roster.id,
-        challenger_id=current.id,
+        id=body.request_id or uuid4(),
+        roster_id=roster_id,
+        challenger_id=user_id,
         is_trial=is_trial,
-        status="preparing",
+        status="resolving" if start_now else "preparing",
+        derived={"scenario_job": {"name": DEDUCTION_JOB}} if start_now else None,
+        messages=[{"role": "challenger", "text": strategy, "skipped": not strategy, "created_at": _now().isoformat()}] if start_now else [],
         # 内部序号（不下发）：正式局 = 递增后的 attempts，试炼局恒 1（partial index 已排除）
         challenge_number=progress.attempts if not is_trial else 1,
         scenario_snapshot=_scenario_snapshot(scenario),
@@ -526,13 +606,28 @@ async def create_challenge(roster_id: UUID, request: Request, body: ChallengeIn,
             "abilities": challenger_abilities,
         },
     )
+    if not is_trial and scenario.level_number is None:
+        await db.execute(update(ScenarioRoster).where(ScenarioRoster.id == roster_id).values(
+            challenge_count=ScenarioRoster.challenge_count + 1,
+        ))
+    if scenario.level_number is not None:
+        challenge.text_unlocked = _sees_all(progress, challenge.roster_snapshot["abilities"])
     db.add(challenge)
-    if not is_trial:
-        roster.challenge_count += 1
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        if body.request_id is not None:
+            existing = await db.get(ScenarioChallengeRun, body.request_id)
+            if existing is not None:
+                return _replayed_challenge(existing, roster_id, user_id, body.character_id, strategy)
+        raise
     await db.refresh(challenge)
-    await dispatch("scenario_prepare", challenge.id)
-    return ChallengeOut(id=challenge.id, roster_id=roster.id, scenario_id=scenario.id, status=challenge.status, is_trial=challenge.is_trial, created_at=challenge.created_at)
+    if start_now:
+        await enqueue_scenario_job(DEDUCTION_JOB, challenge.id)
+    else:
+        await dispatch("scenario_prepare", challenge.id)
+    return _challenge_out(challenge)
 
 
 @challenge_router.get("/scenario-challenges/{challenge_id}")
@@ -547,10 +642,15 @@ async def challenge_detail(challenge_id: UUID, current: Annotated[User, Depends(
         # 两条互相独立的判据：知识状态（作者恒已知 / 否则看全破进度）与侧别（这一局你是谁）。
         # 二者都由关系现算，不看 is_trial——那个标记只管这一局算不算统计。
         owner_view = roster is not None and roster.owner_id == current.id
-        side = "both" if owner_view else "challenger"
+        side, unlocked = await challenger_visibility(db, challenge)
         cards = _guess_cards(progress, abilities, owner_view=owner_view)
-        unlocked = _sees_all(progress, abilities, owner_view=owner_view)
-        messages = [_visible_turn(message, side=side, unlocked=unlocked) for message in (challenge.messages or [])]
+        if roster is not None and roster.owner_id is None:
+            from app.services.scenario import inquiries
+            cards = inquiries.aligned(progress.cracked_cards if progress else [], await inquiries.abilities(db, roster.id))
+        messages = [
+            visible for message in challenge.messages or []
+            if (visible := _visible_turn(message, side=side, unlocked=unlocked))
+        ]
         return {
             "id": challenge.id,
             "roster_id": challenge.roster_id,
@@ -561,7 +661,7 @@ async def challenge_detail(challenge_id: UUID, current: Annotated[User, Depends(
             # 挑战者恰好就是刻印作者（试炼局）：两边都是己方，推演与双方正文全部下发。
             "viewer_role": side,
             "scenario": challenge.scenario_snapshot,
-            "roster": challenge.roster_snapshot,
+            "roster": public_roster_snapshot(challenge.roster_snapshot, owner_view=owner_view),
             "challenger": challenge.challenger_snapshot,
             "messages": messages,
             "god_unlocked": unlocked,  # API 契约字段名保持英文稳定；仅函数/术语换新
@@ -573,16 +673,17 @@ async def challenge_detail(challenge_id: UUID, current: Annotated[User, Depends(
             "guess_in_flight": challenge.guess_in_flight,
             "verify_in_flight": challenge.verify_in_flight,
             "won": challenge.won,
-            "derived": challenge.derived,
+            "derived": public_derived(challenge.won),
+            "narration_status": public_narration_status(challenge.derived, side=side, unlocked=unlocked),
         }
     if roster is None or roster.owner_id != current.id:
         raise HTTPException(404, "挑战不存在")
     # 刻印作者看**别人的**对局：只有刻印正文。挑战者正文、猜词原文和私有资产快照均不出站。
     # 作者的自家试炼不会走到这里——那时 challenger_id 就是他本人，上面那条分支已返回。
-    guardian_messages = []
-    for message in challenge.messages or []:
-        if message.get("role") == "views" and message.get("guardian_text"):
-            guardian_messages.append({"role": "guardian", "text": message["guardian_text"], "created_at": message.get("created_at")})
+    guardian_messages = [
+        _visible_turn(message, side="guardian", unlocked=False)
+        for message in challenge.messages or [] if message.get("role") == "views"
+    ]
     challenger = await db.get(User, challenge.challenger_id)
     return {
         "id": challenge.id,
@@ -593,7 +694,7 @@ async def challenge_detail(challenge_id: UUID, current: Annotated[User, Depends(
         "created_at": challenge.created_at,
         "viewer_role": "owner",
         "scenario": challenge.scenario_snapshot,
-        "roster": challenge.roster_snapshot,
+        "roster": public_roster_snapshot(challenge.roster_snapshot, owner_view=True),
         "challenger": {
             "character_name": challenge.challenger_snapshot.get("character_name", "挑战者"),
             "username": challenger.username if challenger else "已离席",
@@ -602,10 +703,8 @@ async def challenge_detail(challenge_id: UUID, current: Annotated[User, Depends(
         "messages": guardian_messages,
         "guesses": [],
         "won": challenge.won,
-        "derived": {
-            "achieved": (challenge.derived or {}).get("achieved"),
-            "reason": (challenge.derived or {}).get("reason", ""),
-        },
+        "derived": public_derived(challenge.won),
+        "narration_status": public_narration_status(challenge.derived, side="guardian", unlocked=False),
     }
 
 
@@ -639,6 +738,8 @@ async def challenge_stream(challenge_id: UUID, current: Annotated[User, Depends(
         try:
             for event in snapshot:
                 yield encode(event)
+                if event["type"] in {"done", "error"}:
+                    return
             while True:
                 try:
                     event = await asyncio.wait_for(queue.get(), timeout=15)
@@ -646,6 +747,8 @@ async def challenge_stream(challenge_id: UUID, current: Annotated[User, Depends(
                     yield ": keepalive\n\n"
                     continue
                 yield encode(event)
+                if event["type"] in {"done", "error"}:
+                    return
         finally:
             stream.unsubscribe(queue)
 
@@ -654,7 +757,7 @@ async def challenge_stream(challenge_id: UUID, current: Annotated[User, Depends(
 
 @challenge_router.post("/scenario-challenges/{challenge_id}/actions", status_code=202)
 async def challenge_action(challenge_id: UUID, payload: dict, current: Annotated[User, Depends(get_current_user)], db: Annotated[AsyncSession, Depends(get_db)]):
-    challenge = await db.get(ScenarioChallengeRun, challenge_id)
+    challenge = await db.get(ScenarioChallengeRun, challenge_id, with_for_update=True)
     if challenge is None or challenge.challenger_id != current.id:
         raise HTTPException(404, "挑战不存在")
     if challenge.won is True:
@@ -666,8 +769,9 @@ async def challenge_action(challenge_id: UUID, payload: dict, current: Annotated
         raise HTTPException(400, "行动不能为空")
     challenge.messages = [*challenge.messages, {"role": "challenger", "text": text, "created_at": _now().isoformat()}]
     challenge.status = "resolving"
+    challenge.derived = {**(challenge.derived or {}), "scenario_job": {"name": DEDUCTION_JOB}}
     await db.commit()
-    await dispatch("scenario_deduction", challenge.id)
+    await enqueue_scenario_job(DEDUCTION_JOB, challenge.id)
     return {"challenge_id": challenge.id, "status": challenge.status, "text": text}
 
 
@@ -676,6 +780,9 @@ async def challenge_guess(challenge_id: UUID, payload: dict, current: Annotated[
     challenge = await db.get(ScenarioChallengeRun, challenge_id)
     if challenge is None or challenge.challenger_id != current.id:
         raise HTTPException(404, "挑战不存在")
+    roster = await db.get(ScenarioRoster, challenge.roster_id)
+    if roster is not None and roster.owner_id is None:
+        raise HTTPException(409, "请在关卡中询问")
     if challenge.status == "failed":
         raise HTTPException(409, "挑战已失败，请重新开始")
     if challenge.guess_in_flight:
@@ -714,6 +821,9 @@ async def challenge_verify(challenge_id: UUID, current: Annotated[User, Depends(
     challenge = await db.get(ScenarioChallengeRun, challenge_id)
     if challenge is None or challenge.challenger_id != current.id:
         raise HTTPException(404, "挑战不存在")
+    roster = await db.get(ScenarioRoster, challenge.roster_id)
+    if roster is not None and roster.owner_id is None:
+        raise HTTPException(409, "请在关卡中询问")
     if challenge.status == "failed":
         raise HTTPException(409, "挑战已失败，请重新开始")
     if challenge.guess_in_flight:
@@ -731,7 +841,7 @@ async def challenge_verify(challenge_id: UUID, current: Annotated[User, Depends(
 
 @challenge_router.post("/scenario-challenges/{challenge_id}/derive", status_code=202)
 async def challenge_derive(challenge_id: UUID, payload: dict, current: Annotated[User, Depends(get_current_user)], db: Annotated[AsyncSession, Depends(get_db)]):
-    challenge = await db.get(ScenarioChallengeRun, challenge_id)
+    challenge = await db.get(ScenarioChallengeRun, challenge_id, with_for_update=True)
     if challenge is None or challenge.challenger_id != current.id:
         raise HTTPException(404, "挑战不存在")
     if challenge.status != "active" or challenge.won is not None:
@@ -739,8 +849,9 @@ async def challenge_derive(challenge_id: UUID, payload: dict, current: Annotated
     strategy = str(payload.get("strategy", "")).strip()
     challenge.messages = [{"role": "challenger", "text": strategy, "skipped": not bool(strategy), "created_at": _now().isoformat()}]
     challenge.status = "resolving"
+    challenge.derived = {**(challenge.derived or {}), "scenario_job": {"name": DEDUCTION_JOB}}
     await db.commit()
-    await dispatch("scenario_deduction", challenge.id)
+    await enqueue_scenario_job(DEDUCTION_JOB, challenge.id)
     return {"status": challenge.status, "challenge_id": challenge.id}
 
 

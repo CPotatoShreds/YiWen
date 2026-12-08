@@ -1,72 +1,112 @@
-// 认证上下文：token 管理 + 当前用户
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { api, clearApiCache } from "./api";
+import { ApiError, api, clearApiCache, withSessionLock } from "./api";
 
 export interface User {
   id: number;
   username: string;
-  email: string | null;
   is_admin: boolean;
 }
 
 interface AuthCtx {
   user: User | null;
   initializing: boolean;
-  login: (u: string, p: string) => Promise<void>;
-  register: (u: string, p: string, email: string) => Promise<void>;
-  logout: () => void;
+  authError: string;
+  login: (username: string, password: string) => Promise<void>;
+  register: (username: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
   refresh: () => Promise<void>;
+  endSession: () => void;
 }
 
 const Ctx = createContext<AuthCtx>(null!);
+const SESSION_SIGNAL = "ynfight-session-change";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  // 挂载时用 localStorage 里的 token 恢复会话（刷新不登出）；恢复完成前不发任何路由跳转
   const [initializing, setInitializing] = useState(true);
-
-  useEffect(() => {
-    // Cookie 会话由浏览器自动携带，刷新时直接验证当前会话。
-    api<User>("/auth/me")
-      .then(setUser)
-      .catch(() => setUser(null))
-      .finally(() => setInitializing(false));
-  }, []);
+  const [authError, setAuthError] = useState("");
+  const version = useRef(0);
 
   const refresh = useCallback(async () => {
+    const current = ++version.current;
     try {
-      setUser(await api<User>("/auth/me"));
-    } catch {
-      setUser(null);
+      const member = await api<User>("/auth/me", { cache: "no-store" });
+      if (version.current === current) {
+        setUser(member);
+        setAuthError("");
+      }
+    } catch (error) {
+      if (version.current !== current) return;
+      if (error instanceof ApiError && error.status === 401) {
+        setUser(null);
+        setAuthError("");
+      } else {
+        setAuthError("暂时无法确认登录状态，请重试。");
+      }
+    } finally {
+      if (version.current === current) setInitializing(false);
     }
   }, []);
 
-  async function login(username: string, password: string) {
-    await api("/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ username, password }),
-    });
-    await refresh();
+  useEffect(() => {
+    void refresh();
+    const changed = (event: StorageEvent) => {
+      if (event.key !== SESSION_SIGNAL) return;
+      clearApiCache();
+      setUser(null);
+      setInitializing(true);
+      void refresh();
+    };
+    const cancelRestore = () => { version.current++; };
+    window.addEventListener("storage", changed);
+    return () => {
+      cancelRestore();
+      window.removeEventListener("storage", changed);
+    };
+  }, [refresh]);
+
+  function announceChange() {
+    localStorage.removeItem("quietLevels");
+    localStorage.setItem(SESSION_SIGNAL, String(Date.now()) + ":" + crypto.getRandomValues(new Uint32Array(1))[0]);
   }
 
-  async function register(username: string, password: string, email: string) {
-    await api("/auth/register", { method: "POST", body: JSON.stringify({ username, email, password }) });
-    await login(username, password);
+  function endSession() {
+    version.current++;
+    clearApiCache();
+    setUser(null);
+    setAuthError("");
+    setInitializing(false);
+    announceChange();
+  }
+
+  async function login(username: string, password: string) {
+    await withSessionLock(() => api("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }));
+    clearApiCache();
+    await refresh();
+    announceChange();
+  }
+
+  async function register(username: string, password: string) {
+    const member = await withSessionLock(() => api<User>("/auth/register", { method: "POST", body: JSON.stringify({ username, password }) }));
+    version.current++;
+    clearApiCache();
+    setUser(member);
+    setAuthError("");
+    setInitializing(false);
+    announceChange();
   }
 
   async function logout() {
     try {
-      await api("/auth/logout", { method: "POST" });
-    } finally {
-      clearApiCache(); // 换账号/登出后清空 GET 缓存，避免下个会话读到旧数据
-      setUser(null);
+      await withSessionLock(() => api("/auth/logout", { method: "POST" }));
+      endSession();
+    } catch {
+      setAuthError("退出登录失败，请重试。");
     }
   }
 
-  return (
-    <Ctx.Provider value={{ user, initializing, login, register, logout, refresh }}>{children}</Ctx.Provider>
-  );
+  return <Ctx.Provider value={{ user, initializing, authError, login, register, logout, refresh, endSession }}>{children}</Ctx.Provider>;
 }
 
 export const useAuth = () => useContext(Ctx);

@@ -133,12 +133,19 @@ class _UsageCaptureCallback(BaseCallbackHandler):
     def __init__(self) -> None:
         self.tokens_input: int = 0
         self.tokens_output: int = 0
+        self.finish_reason: str | None = None
 
     def on_llm_end(self, response, **kwargs) -> None:
         try:
             token_usage = (getattr(response, "llm_output", None) or {}).get("token_usage") or {}
-            self.tokens_input = int(token_usage.get("prompt_tokens", 0) or 0)
-            self.tokens_output = int(token_usage.get("completion_tokens", 0) or 0)
+            generation = next((item for batch in getattr(response, "generations", []) for item in batch), None)
+            message = getattr(generation, "message", None)
+            metadata = getattr(message, "response_metadata", None) or {}
+            info = getattr(generation, "generation_info", None) or {}
+            self.finish_reason = info.get("finish_reason") or metadata.get("finish_reason")
+            usage = getattr(message, "usage_metadata", None) or {}
+            self.tokens_input = int(token_usage.get("prompt_tokens") or usage.get("input_tokens") or 0)
+            self.tokens_output = int(token_usage.get("completion_tokens") or usage.get("output_tokens") or 0)
         except Exception:  # noqa: BLE001 - 用量捕获失败保持 0，绝不外抛
             self.tokens_input = 0
             self.tokens_output = 0
@@ -179,7 +186,7 @@ async def ainvoke_with_reliability(
             latency = int((time.monotonic() - start) * 1000)
             logger.info("llm_ok op=%s attempt=%d dur=%.2fs", operation, attempt, latency / 1000)
             record_llm_call(operation, "ok")
-            if trace_context:
+            if trace_context and kind != "tutorial":
                 trace_context.update(
                     {
                         "latency_ms": latency,
@@ -208,10 +215,10 @@ async def ainvoke_with_reliability(
                 attempt,
                 latency / 1000,
                 type(e).__name__,
-                str(e),
+                str(e) if kind != "tutorial" else "",
             )
             record_llm_call(operation, "fail")
-            if trace_context:
+            if trace_context and kind != "tutorial":
                 _spawn_trace(
                     kind=kind,
                     operation=operation,
@@ -238,6 +245,7 @@ async def astream_with_reliability(
     max_retries: int = 0,
     base_delay: float = 1.0,
     trace_context: dict | None = None,
+    require_text: bool = False,
 ) -> AsyncIterator[object]:
     """流式调用 LLM 链：超时保护 + 仅零产出时重试 + 日志埋点，逐块产出。
 
@@ -272,15 +280,23 @@ async def astream_with_reliability(
                         emitted += 1
                         collected.append(chunk)
                         yield chunk
+            if require_text and not any(isinstance(part, str) and part.strip() for part in collected):
+                raise ValueError(
+                    f"empty narration (finish_reason={capture.finish_reason or 'unknown'}, "
+                    f"output_tokens={capture.tokens_output}, visible_chars=0)"
+                )
             latency = int((time.monotonic() - start) * 1000)
             logger.info(
-                "llm_ok op=%s attempt=%d dur=%.2fs chunks=%d",
+                "llm_ok op=%s attempt=%d dur=%.2fs chunks=%d finish_reason=%s output_tokens=%d visible_chars=%d",
                 operation,
                 attempt,
                 latency / 1000,
                 emitted,
+                capture.finish_reason,
+                capture.tokens_output,
+                sum(len(part) for part in collected if isinstance(part, str)),
             )
-            if trace_context:
+            if trace_context and kind != "tutorial":
                 trace_context.update(
                     {
                         "latency_ms": latency,
@@ -313,10 +329,10 @@ async def astream_with_reliability(
                 attempt,
                 latency / 1000,
                 type(e).__name__,
-                str(e),
+                str(e) if kind != "tutorial" else "",
             )
             record_llm_call(operation, "fail")
-            if trace_context:
+            if trace_context and kind != "tutorial":
                 _spawn_trace(
                     kind=kind,
                     operation=operation,
@@ -326,6 +342,8 @@ async def astream_with_reliability(
                     response_json=None,
                     error=str(e)[:500],
                     latency_ms=latency,
+                    tokens_input=capture.tokens_input,
+                    tokens_output=capture.tokens_output,
                 )
             if emitted == 0 and attempt < max_retries:
                 delay = base_delay * (2**attempt)

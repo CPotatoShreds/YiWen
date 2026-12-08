@@ -34,6 +34,7 @@ from app.schemas.admin import (
     TrafficOut,
 )
 from app.schemas.creator import AbilityOut
+from app.services import accounts
 from app.services.ability.understanding import ensure_ability_understanding
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -48,7 +49,7 @@ def _schedule(aid: str) -> None:
 
 @router.get("/stats", response_model=StatsOut)
 async def stats(admin: Annotated[User, Depends(get_current_admin)], db: Annotated[AsyncSession, Depends(get_db)]):
-    return StatsOut(total_users=await db.scalar(select(func.count()).select_from(User)), total_abilities=await db.scalar(select(func.count()).select_from(Ability)))
+    return StatsOut(total_users=await db.scalar(select(func.count()).select_from(User).where(User.deleted_at.is_(None))), total_abilities=await db.scalar(select(func.count()).select_from(Ability)))
 
 
 @router.get("/users", response_model=list[AdminUserOut])
@@ -59,7 +60,7 @@ async def users(
     limit: int | None = Query(default=None, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
 ):
-    q = select(User).order_by(User.id)
+    q = select(User).where(User.deleted_at.is_(None)).order_by(User.id)
     if search:
         q = q.where(User.username.contains(search))
     if offset:
@@ -76,35 +77,41 @@ async def create_user(body: AdminUserCreate, admin: Annotated[User, Depends(get_
     user = User(username=body.username, password_hash=await hash_password(body.password), role=ROLE_ADMIN if body.is_admin else ROLE_USER)
     db.add(user)
     try:
+        await db.flush()
+        await audit(db, admin.id, "user.create", target_type="user", target_id=user.id,
+                    detail={"username": user.username, "role": user.role})
         await db.commit()
     except IntegrityError:
         await db.rollback()
-        raise HTTPException(400, "用户名已被占用")
+        raise HTTPException(400, "用户名已被占用") from None
     await db.refresh(user)
-    await audit(db, admin.id, "user.create", target_type="user", target_id=user.id, detail={"username": user.username, "role": user.role})
-    await db.commit()
     return AdminUserOut(id=user.id, username=user.username, is_admin=user.is_admin, created_at=user.created_at)
 
 
 @router.put("/users/{user_id}", response_model=AdminUserOut)
 async def update_user(user_id: int, body: AdminUserUpdate, admin: Annotated[User, Depends(get_current_admin)], db: Annotated[AsyncSession, Depends(get_db)]):
-    user = await db.get(User, user_id)
-    if user is None:
+    user = await accounts.lock_user(db, user_id)
+    if user is None or user.deleted_at is not None:
         raise HTTPException(404, "异闻师不存在")
     if body.is_admin is False and user_id == admin.id:
         raise HTTPException(400, "不能取消自己的管理员权限")
-    changes: dict = {}
-    if body.username is not None and body.username != user.username:
-        user.username = body.username
-        changes["username"] = True
-    if body.password is not None:
-        user.password_hash = await hash_password(body.password)
-        changes["password_reset"] = True
-    if body.is_admin is not None:
-        user.role = ROLE_ADMIN if body.is_admin else ROLE_USER
-        changes["role"] = user.role
-    await audit(db, admin.id, "user.update", target_type="user", target_id=user_id, detail=changes)
-    await db.commit()
+    try:
+        changes: dict = {}
+        if body.username is not None and body.username != user.username:
+            user.username = body.username
+            changes["username"] = True
+        if body.password is not None:
+            user.password_hash = await hash_password(body.password)
+            await accounts.revoke_sessions(db, user.id)
+            changes["password_reset"] = True
+        if body.is_admin is not None:
+            user.role = ROLE_ADMIN if body.is_admin else ROLE_USER
+            changes["role"] = user.role
+        await audit(db, admin.id, "user.update", target_type="user", target_id=user_id, detail=changes)
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(400, "用户名已被占用") from None
     await db.refresh(user)
     return AdminUserOut(id=user.id, username=user.username, is_admin=user.is_admin, created_at=user.created_at)
 
@@ -113,12 +120,12 @@ async def update_user(user_id: int, body: AdminUserUpdate, admin: Annotated[User
 async def delete_user(user_id: int, admin: Annotated[User, Depends(get_current_admin)], db: Annotated[AsyncSession, Depends(get_db)]):
     if user_id == admin.id:
         raise HTTPException(400, "不能删除自己的账号")
-    user = await db.get(User, user_id)
-    if user is None:
+    user = await accounts.lock_user(db, user_id)
+    if user is None or user.deleted_at is not None:
         raise HTTPException(404, "异闻师不存在")
     await db.execute(update(RequestLog).where(RequestLog.user_id == user_id).values(user_id=None))
-    await db.delete(user)
-    await audit(db, admin.id, "user.delete", target_type="user", target_id=user_id, detail={"username": user.username})
+    await accounts.anonymize(db, user)
+    await audit(db, admin.id, "user.delete", target_type="user", target_id=user_id)
     await db.commit()
 
 

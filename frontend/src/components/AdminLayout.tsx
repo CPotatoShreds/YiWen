@@ -5,6 +5,7 @@ import { BarChart3Icon, BookIcon, ScrollIcon, TargetIcon, UsersIcon } from "./ic
 const links = [
   { to: "/admin", label: "仪表盘", icon: TargetIcon, end: true },
   { to: "/admin/users", label: "异闻师", icon: UsersIcon },
+  { to: "/admin/levels", label: "关卡管理", icon: TargetIcon },
   { to: "/admin/scenarios", label: "小天下集审核", icon: ScrollIcon },
   { to: "/admin/abilities", label: "奇术", icon: BookIcon },
   { to: "/admin/traffic", label: "流量", icon: BarChart3Icon },

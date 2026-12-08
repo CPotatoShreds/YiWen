@@ -5,6 +5,7 @@ import type { Message } from "../scenarioModel";
 
 /** 全破局书页的三页签：推演全文、挑战者正文、刻印正文各占一页。 */
 type Pane = "deduction" | "challenger" | "guardian";
+export type NarrationStatus = Partial<Record<"global" | "challenger" | "guardian", "ready" | "retrying" | "unavailable">>;
 const PANES: { key: Pane; label: string }[] = [
   { key: "deduction", label: "推演" },
   { key: "challenger", label: "挑战者视角" },
@@ -71,6 +72,7 @@ export function ScenarioManuscript({
   folio,
   pending = false,
   unlocked = false,
+  narrationStatus,
 }: {
   messages: Message[];
   // both = 自己打自己的刻印：书页分成推演/挑战者/刻印三页，记录页依次堆叠
@@ -91,6 +93,7 @@ export function ScenarioManuscript({
   pending?: boolean;
   /** 本局推演全文是否已对读者解锁（后端 `god_unlocked`）：决定书页是否多出「推演」一页。 */
   unlocked?: boolean;
+  narrationStatus?: NarrationStatus;
 }) {
   const bare = variant === "book";
   // 书页上会同时出现不止一段时才分页签：全知者读得到推演，自己打自己的刻印两侧正文都在。
@@ -181,6 +184,11 @@ export function ScenarioManuscript({
     guardian: liveGuardian,
   };
   const filled = (key: Pane) => groups[key].length > 0 || liveOf[key] !== "";
+  const missingText = (key: Pane) => {
+    const status = narrationStatus?.[key === "deduction" ? "global" : key];
+    return status === "retrying" ? "正文正在补写。" : status === "unavailable" ? "正文暂缺。" : "";
+  };
+  const missingPanes = PANES.filter(({ key }) => missingText(key));
 
   return (
     <section
@@ -242,7 +250,7 @@ export function ScenarioManuscript({
             )}
             {/* 这一页的正文还没到：照旧演笔墨，别让读者对着空纸等 */}
             {!filled(active) &&
-              (pending ? <InkWriting /> : <p className="scenario-pane__empty">此页未留正文。</p>)}
+              (pending ? <InkWriting /> : <p className="scenario-pane__empty">{missingText(active) || "此页未留正文。"}</p>)}
           </>
         ) : (
           <>
@@ -268,7 +276,10 @@ export function ScenarioManuscript({
                 <Prose text={liveGuardian} />
               </article>
             )}
-            {!bare && !entries.length && !liveText && !liveGuardian && !liveGod && !placeholder && (
+            {missingPanes.map(({ key, label }) => (
+              <p className="scenario-pane__empty" key={key}>{!bare && `${label} · `}{missingText(key)}</p>
+            ))}
+            {!bare && !entries.length && !liveText && !liveGuardian && !liveGod && !placeholder && !missingPanes.length && (
               <div className="scenario-opening">
                 <EmptyScroll size={132} />
                 <span>{emptyText}</span>

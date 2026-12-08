@@ -239,7 +239,7 @@ async def decide(
                         result.usage.output_tokens,
                     )
                     record_llm_call(operation, "ok")
-                    if trace_context:
+                    if trace_context and kind != "tutorial":
                         trace_context.update(
                             {
                                 "latency_ms": latency,
@@ -253,7 +253,7 @@ async def decide(
                             status="ok",
                             trace_id=trace_id,
                             request_json=body,
-                            response_json=result.model_dump(),
+                            response_json=json.loads(result.model_dump_json()),
                             error=None,
                             latency_ms=latency,
                             tokens_input=result.usage.input_tokens,
@@ -276,10 +276,10 @@ async def decide(
             latency / 1000,
             last_status,
             type(last_error).__name__,
-            str(last_error),
+            str(last_error) if kind != "tutorial" else "",
         )
         record_llm_call(operation, "fail")
-        if trace_context:
+        if trace_context and kind != "tutorial":
             spawn_trace(
                 kind=kind,
                 operation=operation,

@@ -1,7 +1,9 @@
 """测试环境：隔离 PostgreSQL 测试库并提供 LLM 密钥。"""
 import os
+from unittest.mock import AsyncMock
 
 import psycopg
+import pytest
 from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -23,3 +25,9 @@ try:
     admin_conn.close()
 except psycopg.Error as exc:
     raise RuntimeError("测试需要本地 Docker PostgreSQL") from exc
+
+
+@pytest.fixture(autouse=True)
+def _isolate_scenario_recovery_loop(monkeypatch):
+    """测试显式驱动恢复扫描，避免 HTTP 测试中的暂停对局被周期任务送到真实模型。"""
+    monkeypatch.setattr("app.main._scenario_recovery_loop", AsyncMock())

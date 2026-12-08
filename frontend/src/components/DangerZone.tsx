@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth";
-import { api, clearApiCache } from "../api";
+import { api, fetchWithSession } from "../api";
 
 /** 危险区（P3）：个人数据导出 + 账号注销（软删匿名化，不可恢复）。 */
 export default function DangerZone() {
-  const { user, refresh } = useAuth();
+  const { user, endSession } = useAuth();
   const nav = useNavigate();
   const confirmRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -15,9 +15,7 @@ export default function DangerZone() {
     setBusy(true);
     setErr("");
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_BASE || "/api"}/auth/me/export`, {
-        credentials: "include",
-      });
+      const res = await fetchWithSession("/auth/me/export", { cache: "no-store" });
       if (!res.ok) throw new Error(`导出失败 HTTP ${res.status}`);
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -42,8 +40,7 @@ export default function DangerZone() {
     setErr("");
     try {
       await api("/auth/me", { method: "DELETE", body: JSON.stringify({ password }) });
-      clearApiCache();
-      await refresh();
+      endSession();
       nav("/login");
     } catch (e2: any) {
       setErr(e2.message);
@@ -58,7 +55,7 @@ export default function DangerZone() {
       <p className="muted">导出你的创作与推演数据（JSON）。</p>
       <button className="btn" onClick={exportData} disabled={busy}>导出我的数据</button>
       <p className="muted" style={{ marginTop: 16 }}>
-        注销账号：名号与邮箱将被匿名化且不可恢复，已登录会话全部失效；你创作的奇术、奇人与刻印会保留但归属显示为已注销。
+        注销账号：名号将被匿名化且不可恢复，已登录会话全部失效；你创作的奇术、奇人与刻印会保留但归属显示为已注销。
       </p>
       <form onSubmit={deleteAccount} className="inline-form">
         <input

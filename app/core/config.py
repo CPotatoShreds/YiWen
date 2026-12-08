@@ -33,6 +33,9 @@ class Settings(BaseSettings):
 
     # Redis（缓存：奇术逐对比对结果；LRU 淘汰，见 docker-compose.yml）
     REDIS_URL: str = "redis://localhost:6380/0"
+    TUTORIAL_REDIS_URL: str = "redis://127.0.0.1:6381/0"
+    TUTORIAL_SOURCE_DAILY_LIMIT: int = 30
+    TUTORIAL_GLOBAL_DAILY_LIMIT: int = 300
 
     # 安全 / JWT
     SECRET_KEY: str = DEV_DEFAULT_SECRET
@@ -50,15 +53,6 @@ class Settings(BaseSettings):
 
     # 日志：LOG_JSON=true 输出结构化 JSON（生产日志采集用），默认人类可读文本
     LOG_JSON: bool = False
-
-    # 邮件（密码找回/邮箱验证）：console=写日志（开发/测试零配置），smtp=真实发送
-    EMAIL_PROVIDER: Literal["console", "smtp"] = "console"
-    EMAIL_FROM: str = "异闻录 <no-reply@example.com>"
-    SMTP_HOST: str = "smtpdm.aliyun.com"  # 阿里云邮件推送 SMTP 端点
-    SMTP_PORT: int = 465
-    SMTP_USERNAME: str = ""
-    SMTP_PASSWORD: str = ""
-    PUBLIC_FRONTEND_URL: str = "http://localhost:5174"  # 邮件里的重置/验证链接指向前端
 
     # Metrics（/metrics 根路径；生产建议网络层限制来源）
     METRICS_ENABLED: bool = True
@@ -102,6 +96,8 @@ class Settings(BaseSettings):
     def validate_security(self) -> "Settings":
         if not self.DEBUG and self.SECRET_KEY == DEV_DEFAULT_SECRET:
             raise ValueError("生产环境必须设置 SECRET_KEY")
+        if min(self.TUTORIAL_SOURCE_DAILY_LIMIT, self.TUTORIAL_GLOBAL_DAILY_LIMIT) < 1:
+            raise ValueError("教程限流必须大于 0")
         if self.ACCESS_TOKEN_EXPIRE_MINUTES <= 0:
             raise ValueError("ACCESS_TOKEN_EXPIRE_MINUTES 必须大于 0")
         return self

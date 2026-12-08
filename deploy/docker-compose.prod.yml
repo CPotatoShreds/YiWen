@@ -1,4 +1,4 @@
-# 服务器端生产编排 — 3 容器：postgres + redis + app（app 托管前端静态文件）
+# 服务器端生产编排 — postgres + redis + tutorial-redis + app（app 托管前端静态文件）
 # 用法：cd deploy && docker compose --env-file .env.production -f docker-compose.prod.yml up -d
 # （deploy.sh 已封装：同步代码 + 远端构建启动）
 
@@ -34,6 +34,16 @@ services:
       timeout: 3s
       retries: 10
 
+  tutorial-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   app:
     build:
       context: ..
@@ -48,16 +58,19 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      tutorial-redis:
+        condition: service_healthy
     env_file:
       - .env.production
     environment:
       # 容器内走服务名；口令由 --env-file 插值
       DATABASE_URL: postgresql+asyncpg://ynfight:${POSTGRES_PASSWORD}@postgres:5432/ynfight
       REDIS_URL: redis://redis:6379/0
+      TUTORIAL_REDIS_URL: redis://tutorial-redis:6379/0
     volumes:
       - appdata:/app/data
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8102/api/health')"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8102/api/ready')"]
       interval: 10s
       timeout: 3s
       retries: 5

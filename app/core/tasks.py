@@ -22,8 +22,9 @@ logger = get_logger("tasks")
 _pools: dict[int, "ArqRedis"] = {}  # arq pool 按事件循环缓存（连接绑定 loop）
 
 
-async def dispatch(task_name: str, *args) -> None:
-    if settings.TASK_QUEUE_MODE != "arq":
+async def dispatch(task_name: str, *args, ephemeral: bool = False) -> None:
+    # 临时练习的标识也不写入持久队列，进程退出后由练习自己的超时回到重试状态。
+    if ephemeral or settings.TASK_QUEUE_MODE != "arq":
         from app.services.scenario.tasks_registry import resolve
 
         asyncio.create_task(resolve(task_name, *args))

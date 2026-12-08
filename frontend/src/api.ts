@@ -34,10 +34,7 @@ function ttlFor(path: string): number {
 }
 
 function cachePolicyFor(path: string): "cache" | "skip" {
-  if (path.includes("?")) return "skip"; // 带查询参数的结果随条件变化，不缓存
-  if (path.startsWith("/admin/")) return "skip"; // 管理工具要实时
-  if (path.startsWith("/scenario-challenges/")) return "skip"; // 小天下集进行中推演，SSE 实时驱动
-  return "cache";
+  return /^\/scenarios(?:\/[^/?]+(?:\/rosters)?)?$/.test(path) ? "cache" : "skip";
 }
 
 // 变更请求成功后按前缀失效缓存：同一资源的 POST/DELETE 后，缓存数据已过期
@@ -54,8 +51,13 @@ function invalidateCache(): void {
   }
 }
 
+let sessionGeneration = 0;
+
 export function clearApiCache(): void {
+  sessionGeneration++;
   cacheStore.clear();
+  inflight.clear();
+  refreshing.clear();
 }
 
 function detailMessage(detail: unknown, status: number): string {
@@ -79,28 +81,48 @@ function detailMessage(detail: unknown, status: number): string {
 // ── 401 自动续签：access 过期时先调 /auth/refresh（refresh cookie 限路径自动携带），成功则重放原请求 ──
 let refreshingSession: Promise<boolean> | null = null;
 
+export function withSessionLock<T>(action: () => Promise<T>): Promise<T> {
+  return navigator.locks ? navigator.locks.request("ynfight-auth", action) : action();
+}
+
 function tryRefreshSession(): Promise<boolean> {
   if (!refreshingSession) {
-    refreshingSession = rawFetch<void>("/auth/refresh", { method: "POST" }, CONNECT_TIMEOUT_MS, "POST")
-      .then(() => true)
-      .catch(() => false)
-      .finally(() => {
-        refreshingSession = null;
-      });
+    const generation = sessionGeneration;
+    refreshingSession = withSessionLock(async () => {
+      if (generation !== sessionGeneration) return false;
+      const session = await fetch(`${API_BASE}/auth/me`, { credentials: "include", cache: "no-store",
+        signal: AbortSignal.timeout(CONNECT_TIMEOUT_MS) });
+      if (session.ok) return true;
+      if (session.status !== 401) throw new ApiError(session.status, "暂时无法确认登录状态");
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const result = await fetch(`${API_BASE}/auth/refresh`, { method: "POST", credentials: "include",
+          signal: AbortSignal.timeout(CONNECT_TIMEOUT_MS) });
+        if (result.ok) return true;
+        if (result.status === 401) return false;
+        if (result.status !== 409) throw new ApiError(result.status, "暂时无法续签，请稍后重试");
+        await new Promise(resolve => setTimeout(resolve, 180));
+      }
+      throw new ApiError(409, "正在恢复登录状态，请稍后重试");
+    }).finally(() => { refreshingSession = null; });
   }
   return refreshingSession;
 }
 
-async function fetchWithAuth<T>(path: string, fetchOpts: RequestInit, connectTimeout: number, method: string): Promise<T> {
-  try {
-    return await rawFetch<T>(path, fetchOpts, connectTimeout, method);
-  } catch (error) {
-    // /auth/* 自身的 401 就是"该重新登录了"，不进入续签循环
-    if (error instanceof ApiError && error.status === 401 && !path.startsWith("/auth/") && (await tryRefreshSession())) {
-      return rawFetch<T>(path, fetchOpts, connectTimeout, method);
-    }
-    throw error;
+export async function fetchWithSession(path: string, opts: RequestInit): Promise<Response> {
+  const generation = sessionGeneration;
+  const send = () => fetch(`${API_BASE}${path}`, {
+    cache: cachePolicyFor(path) === "skip" ? "no-store" : "default", ...opts, credentials: "include",
+  });
+  let response = await send();
+  const allowRefresh = !/^\/auth\/(?:login|register|refresh|logout)(?:$|\?)/.test(path);
+  if (response.status === 401 && allowRefresh && generation === sessionGeneration && !opts.signal?.aborted) {
+    if (await tryRefreshSession() && generation === sessionGeneration && !opts.signal?.aborted) response = await send();
   }
+  if (generation !== sessionGeneration && cachePolicyFor(path) === "skip") {
+    await response.body?.cancel();
+    throw new ApiError(0, "会话已变更");
+  }
+  return response;
 }
 
 async function rawFetch<T>(path: string, fetchOpts: RequestInit, connectTimeout: number, method: string): Promise<T> {  const maxAttempts = method === "GET" ? GET_RETRIES + 1 : 1;
@@ -110,7 +132,8 @@ async function rawFetch<T>(path: string, fetchOpts: RequestInit, connectTimeout:
     try {
       const headers = new Headers(fetchOpts.headers);
       if (fetchOpts.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-      const res = await fetch(`${API_BASE}${path}`, { ...fetchOpts, headers, credentials: "include", signal: ctrl.signal });
+      const signal = fetchOpts.signal ? AbortSignal.any([fetchOpts.signal, ctrl.signal]) : ctrl.signal;
+      const res = await fetchWithSession(path, { ...fetchOpts, headers, signal });
       if (!res.ok) {
         let detail: unknown;
         try {
@@ -123,7 +146,7 @@ async function rawFetch<T>(path: string, fetchOpts: RequestInit, connectTimeout:
       if (res.status === 204 || res.status === 205) return null as T;
       return res.json() as Promise<T>;
     } catch (error) {
-      const retryable = method === "GET" && attempt < maxAttempts - 1 && !(error instanceof ApiError);
+      const retryable = method === "GET" && attempt < maxAttempts - 1 && !fetchOpts.signal?.aborted && !(error instanceof ApiError);
       if (retryable) {
         await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
         continue;
@@ -143,14 +166,15 @@ async function rawFetch<T>(path: string, fetchOpts: RequestInit, connectTimeout:
 function scheduleRefetch(path: string): void {
   if (refreshing.has(path)) return;
   refreshing.add(path);
+  const generation = sessionGeneration;
   rawFetch<unknown>(path, {}, CONNECT_TIMEOUT_MS, "GET")
     .then((data) => {
-      if (data != null) cacheStore.set(path, { data, at: Date.now() });
+      if (data != null && generation === sessionGeneration) cacheStore.set(path, { data, at: Date.now() });
     })
     .catch(() => {
       // 静默：旧值继续可用，下轮再刷
     })
-    .finally(() => refreshing.delete(path));
+    .finally(() => { if (generation === sessionGeneration) refreshing.delete(path); });
 }
 
 export async function api<T>(path: string, opts: RequestInit & { timeout?: number } = {}): Promise<T> {
@@ -158,7 +182,7 @@ export async function api<T>(path: string, opts: RequestInit & { timeout?: numbe
   const connectTimeout = timeout ?? CONNECT_TIMEOUT_MS;
   const method = (fetchOpts.method || "GET").toUpperCase();
 
-  if (method === "GET" && cachePolicyFor(path) === "cache") {
+  if (method === "GET" && fetchOpts.cache !== "no-store" && cachePolicyFor(path) === "cache") {
     const hit = cacheStore.get(path);
     if (hit) {
       if (Date.now() - hit.at < ttlFor(path)) return hit.data as T; // TTL 内：直接命中
@@ -167,19 +191,24 @@ export async function api<T>(path: string, opts: RequestInit & { timeout?: numbe
     }
     const inFlight = inflight.get(path);
     if (inFlight) return inFlight as Promise<T>;
-    const p = fetchWithAuth<T>(path, fetchOpts, connectTimeout, method).then((data) => {
-      if (data != null) cacheStore.set(path, { data, at: Date.now() });
+    const generation = sessionGeneration;
+    const p = rawFetch<T>(path, fetchOpts, connectTimeout, method).then((data) => {
+      if (data != null && generation === sessionGeneration) cacheStore.set(path, { data, at: Date.now() });
       return data;
     });
     inflight.set(path, p);
     try {
       return await p;
     } finally {
-      inflight.delete(path);
+      if (inflight.get(path) === p) inflight.delete(path);
     }
   }
 
-  const data = await fetchWithAuth<T>(path, fetchOpts, connectTimeout, method);
+  const generation = sessionGeneration;
+  const data = await rawFetch<T>(path, fetchOpts, connectTimeout, method);
+  if (generation !== sessionGeneration && cachePolicyFor(path) === "skip") {
+    throw new ApiError(0, "会话已变更");
+  }
   if (method !== "GET") invalidateCache();
   return data;
 }

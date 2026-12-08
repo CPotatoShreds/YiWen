@@ -7,13 +7,17 @@ from app.api.routes import (
     creator,
     health,
     llm_profiles,
+    levels,
     scenario_domain,
+    tutorial,
 )
 
 api_router = APIRouter()
 api_router.include_router(health.router, tags=["health"])
 api_router.include_router(auth.router)
 api_router.include_router(creator.router)
+api_router.include_router(levels.router)
+api_router.include_router(tutorial.router)
 api_router.include_router(scenario_domain.admin_router)
 api_router.include_router(scenario_domain.creator_router)
 api_router.include_router(scenario_domain.creator_roster_router)

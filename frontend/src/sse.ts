@@ -1,5 +1,5 @@
 // SSE 客户端：fetch + ReadableStream 解析 text/event-stream（Cookie 会话）
-import { API_BASE } from "./api";
+import { fetchWithSession } from "./api";
 
 export interface SseHandlers {
   onEvent?: (ev: { type: string; [k: string]: unknown }) => void;
@@ -22,18 +22,15 @@ export async function streamEvents(
   const onExternalAbort = () => ctrl.abort();
   signal?.addEventListener("abort", onExternalAbort);
   const timeout = window.setTimeout(() => ctrl.abort(), CONNECT_TIMEOUT_MS);
-  let res: Response;
+  if (signal?.aborted) ctrl.abort();
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   try {
-    res = await fetch(`${API_BASE}${path}`, { headers, credentials: "include", signal: ctrl.signal });
-  } finally {
+    const res = await fetchWithSession(path, { headers, signal: ctrl.signal });
     window.clearTimeout(timeout);
-    signal?.removeEventListener("abort", onExternalAbort);
-  }
-  if (!res.ok || !res.body) throw new Error(`SSE 连接失败 HTTP ${res.status}`);
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buf = "";
-  try {
+    if (!res.ok || !res.body) throw new Error(`SSE 连接失败 HTTP ${res.status}`);
+    reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -59,6 +56,8 @@ export async function streamEvents(
     }
     handlers.onClose?.();
   } finally {
-    reader.releaseLock();
+    window.clearTimeout(timeout);
+    signal?.removeEventListener("abort", onExternalAbort);
+    reader?.releaseLock();
   }
 }

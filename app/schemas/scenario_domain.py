@@ -15,15 +15,18 @@ class ScenarioIn(BaseModel):
     judgement_rules: list[Annotated[str, Field(min_length=1, max_length=500)]] = Field(min_length=1, max_length=20)
 
 
-class ScenarioOut(ScenarioIn):
+class PublicScenarioOut(ScenarioIn):
     id: UUID
     slug: str
     status: str
-    created_by: int
     published_at: datetime | None = None
     created_at: datetime | None = None
 
     model_config = {"from_attributes": True}
+
+
+class ScenarioOut(PublicScenarioOut):
+    created_by: int
 
 
 class RosterIn(BaseModel):
@@ -31,15 +34,13 @@ class RosterIn(BaseModel):
     guidance: str = Field(default="", max_length=1000)
 
 
-class RosterOut(BaseModel):
+class PublicRosterOut(BaseModel):
     id: UUID
     scenario_id: UUID
-    owner_id: int
     owner_name: str
     name: str
     character_name: str
     character_bio: str
-    guidance: str
     ability_count: int
     challenge_count: int
     challenger_win_rate: float | None = None
@@ -48,8 +49,15 @@ class RosterOut(BaseModel):
     published_at: datetime | None = None
 
 
+class RosterOut(PublicRosterOut):
+    owner_id: int
+    guidance: str
+
+
 class ChallengeIn(BaseModel):
     character_id: UUID
+    strategy: str | None = Field(default=None, max_length=1000)
+    request_id: UUID | None = None
 
 
 class ChallengeOut(BaseModel):
@@ -87,8 +95,8 @@ class ScenarioChallengeHistoryOut(BaseModel):
 
 
 class ScenarioRosterDetailOut(BaseModel):
-    scenario: ScenarioOut
-    roster: RosterOut
+    scenario: PublicScenarioOut
+    roster: PublicRosterOut
     viewer_role: str
     my_progress: ScenarioRosterProgressOut | None = None
     my_challenges: list[ScenarioChallengeHistoryOut] = Field(default_factory=list)

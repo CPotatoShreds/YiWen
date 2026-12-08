@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
 import { GearIcon, LogoutIcon, ShieldIcon, UserRoundIcon } from "./icons";
 
 /** 右上角悬浮用户入口：头像字+名号按钮，展开纸面下拉（信息 / 设置 / 后台 / 退出）。 */
 export default function UserMenu() {
-  const { user, logout } = useAuth();
+  const { user, initializing, authError, logout } = useAuth();
+  const location = useLocation();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -25,7 +26,10 @@ export default function UserMenu() {
     };
   }, [open]);
 
-  if (!user) return null;
+  if (initializing || ["/login", "/register"].includes(location.pathname)) return null;
+  if (!user) return <div className="user-menu">
+    <Link className="btn btn-ghost" to="/login" state={{ from: location }}>登录</Link>
+  </div>;
   return (
     <div className="user-menu" ref={rootRef}>
       <button
@@ -40,6 +44,7 @@ export default function UserMenu() {
         </span>
         <span className="user-menu__name">{user.username}</span>
       </button>
+      {authError && <p className="err" role="alert">{authError}</p>}
       {open && (
         <div className="user-menu__panel" role="menu">
           <div className="user-menu__identity">
@@ -48,7 +53,7 @@ export default function UserMenu() {
             </span>
             <div className="user-menu__who">
               <strong>{user.username}</strong>
-              <span>{user.email || "未绑定邮箱"}</span>
+              <span>{user.is_admin ? "管理员" : "异闻师"}</span>
             </div>
           </div>
           <Link role="menuitem" className="user-menu__item" to="/me" onClick={() => setOpen(false)}>

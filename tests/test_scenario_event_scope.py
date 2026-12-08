@@ -8,7 +8,7 @@
 import asyncio
 import json
 from contextlib import ExitStack
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
@@ -53,11 +53,14 @@ class _FakeChain:
 
     async def ainvoke(self, kwargs):
         await asyncio.sleep(self._delay)
+        if isinstance(self._value, Exception):
+            raise self._value
         return self._value
 
 
 def _llm_patches(skeleton: BattleSkeleton = _SKELETON) -> list:
     return [
+        patch.object(flows, "build_adjudication", AsyncMock(return_value={"rendered": "分支终审"})),
         patch("app.services.scenario.flows.build_scenario_battle_skeleton_llm", lambda *a, **k: _FakeChain(skeleton)),
         patch("app.services.scenario.flows.build_scenario_narration_global_stream_llm", lambda *a, **k: _FakeChain(_GOD_TEXT)),
         patch("app.services.scenario.flows.build_scenario_narration_challenger_stream_llm", lambda *a, **k: _FakeChain(_CHALLENGER_TEXT)),
@@ -164,6 +167,7 @@ async def test_resolve_publishes_shielded_god_and_side_scoped_events():
     async with async_session_factory() as db:
         stored = await db.get(ScenarioChallengeRun, challenge.id)
         assert stored.status == "won"
+        assert stored.adjudication_json["strategy"] == "正面突进"
         assert stored.messages[-1]["omniscient"] == _GOD_TEXT
         assert stored.deduction_text == _GOD_TEXT
 
@@ -189,17 +193,18 @@ async def test_settlement_uses_deduction_outcome():
 
     turn = next(e["turn"] for e in events if e["type"] == "turn")
     assert turn["achieved"] is False
-    assert turn["reason"] == "双方均无有效手段"
+    assert turn["reason"] == "挑战者未达成卷面胜利条件。"
     async with async_session_factory() as db:
         stored = await db.get(ScenarioChallengeRun, challenge.id)
         assert stored.status == "lost"
+        assert stored.deduction_json["reason"] == "双方均无有效手段"
 
 
 async def test_god_gate_detail_locked_then_unlocked():
     """看破门控（详情接口）：未全破无推演/刻印正文；全破后附推演全文；刻印始终只见自己。"""
     abilities = [{"name": "术一", "effect": "e1"}, {"name": "术二", "effect": "e2"}]
     turn = {"role": "views", "challenger_text": _CHALLENGER_TEXT, "guardian_text": _GUARDIAN_TEXT,
-            "omniscient": _GOD_TEXT, "achieved": True, "reason": "达成", "created_at": "seed"}
+            "omniscient": _GOD_TEXT, "achieved": True, "reason": "内部理由", "created_at": "seed"}
     challenge, challenger, owner = await _seed_resolving_challenge(
         roster_abilities=abilities, status="won",
         messages=[{"role": "challenger", "text": "突进"}, turn],
@@ -207,11 +212,21 @@ async def test_god_gate_detail_locked_then_unlocked():
     )
 
     async with async_session_factory() as db:
+        stored = await db.get(ScenarioChallengeRun, challenge.id)
+        stored.won = True
+        stored.derived = {"reason": "内部理由", "narration_texts": {"guardian": _GUARDIAN_TEXT},
+                          "narration_status": {"global": "retrying", "guardian": "repairing"}}
+        await db.commit()
         detail = await scenario_domain.challenge_detail(challenge.id, current=challenger, db=db)
     assert detail["god_unlocked"] is False
     view = detail["messages"][-1]
     assert view["challenger_text"] == _CHALLENGER_TEXT
     assert "omniscient" not in view and "guardian_text" not in view
+    assert view["reason"] == "挑战者达成卷面胜利条件。"
+    assert detail["roster"] == {"character_name": "守风"}
+    assert detail["derived"] == {"achieved": True, "reason": view["reason"]}
+    assert detail["narration_status"] == {}
+    assert "name" not in detail["guess_cards"][1]
 
     # 全破 → 永久解锁（附推演全文；刻印正文仍不给）
     async with async_session_factory() as db:
@@ -221,6 +236,7 @@ async def test_god_gate_detail_locked_then_unlocked():
     async with async_session_factory() as db:
         detail = await scenario_domain.challenge_detail(challenge.id, current=challenger, db=db)
     assert detail["god_unlocked"] is True
+    assert detail["narration_status"] == {"global": "retrying"}
     view = detail["messages"][-1]
     assert view["omniscient"] == _GOD_TEXT and "guardian_text" not in view
 
@@ -228,8 +244,52 @@ async def test_god_gate_detail_locked_then_unlocked():
     async with async_session_factory() as db:
         owner_detail = await scenario_domain.challenge_detail(challenge.id, current=owner, db=db)
     assert owner_detail["viewer_role"] == "owner"
+    assert owner_detail["narration_status"] == {"guardian": "retrying"}
     assert owner_detail["messages"] == [{"role": "guardian", "text": _GUARDIAN_TEXT, "created_at": "seed"}]
     assert _GOD_TEXT not in json.dumps(owner_detail, ensure_ascii=False, default=str)
+    async with async_session_factory() as db:
+        stored = await db.get(ScenarioChallengeRun, challenge.id)
+        stored.derived = None
+        await db.commit()
+
+
+@pytest.mark.parametrize(("first_result", "repair_text"), [
+    (" \n", "补全的推演正文"), (RuntimeError("模拟上游异常"), " "),
+])
+async def test_missing_global_still_settles_and_only_missing_lane_is_retried(first_result, repair_text):
+    challenge, challenger, _ = await _seed_resolving_challenge(cracked=[])
+    async with async_session_factory() as db:
+        stored = await db.get(ScenarioChallengeRun, challenge.id)
+        stored.deduction_json = _SKELETON.model_dump()
+        await db.commit()
+
+    dispatched = AsyncMock()
+    stream = stream_module.get_scenario_stream(challenge.id)
+    queue, _ = await stream.subscribe(side="challenger")
+    with ExitStack() as stack:
+        for item in _llm_patches():
+            stack.enter_context(item)
+        stack.enter_context(patch.object(flows, "build_scenario_narration_global_stream_llm", return_value=_FakeChain(first_result)))
+        stack.enter_context(patch.object(flows, "dispatch", dispatched))
+        await flows.run_scenario_narration(challenge.id)
+        events = await _drain(queue)
+    assert events[-1]["type"] == "done"
+    assert "error" not in {event["type"] for event in events}
+    dispatched.assert_awaited_once_with("scenario_narration_retry", challenge.id, "global")
+
+    with patch.object(flows, "build_scenario_narration_global_stream_llm", return_value=_FakeChain(repair_text)) as builder:
+        await asyncio.gather(*(flows.retry_scenario_narration(challenge.id, "global") for _ in range(2)))
+        builder.assert_called_once_with()
+    async with async_session_factory() as db:
+        stored = await db.get(ScenarioChallengeRun, challenge.id)
+        progress = await db.get(ScenarioRosterProgress, {"roster_id": challenge.roster_id, "challenger_id": challenger.id})
+        assert stored.status == "won" and stored.won
+        assert progress.guess_credits == 3
+        assert len(stored.messages) == 2
+        assert stored.messages[-1]["challenger_text"] == _CHALLENGER_TEXT
+        assert stored.messages[-1]["guardian_text"] == _GUARDIAN_TEXT
+        assert stored.messages[-1]["omniscient"] == (stored.deduction_text or "") == repair_text.strip()
+        assert stored.derived["narration_status"]["global"] == ("ready" if repair_text.strip() else "unavailable")
 
 
 async def test_resolve_turn_carries_god_only_when_unlocked():

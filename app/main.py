@@ -29,10 +29,24 @@ from app.core.middleware import (
 from app.core.ratelimit import limiter
 from app.core.retention import retention_loop
 from app.db.base import Base, engine
-from app.services.scenario.recovery import recover_stale_challenges
+from app.services.scenario.recovery import (
+    recover_narration_repairs,
+    recover_pending_scenario_jobs,
+    recover_stale_challenges,
+)
 from app.services.scenario.stream import start_scenario_event_relay
 
 logger = get_logger("main")
+
+
+async def _scenario_recovery_loop() -> None:
+    while True:
+        try:
+            await recover_pending_scenario_jobs()
+            await recover_narration_repairs()
+        except Exception:
+            logger.exception("scenario_recovery_failed")
+        await asyncio.sleep(60)
 
 
 @asynccontextmanager
@@ -48,11 +62,12 @@ async def lifespan(app: FastAPI):
     await recover_stale_challenges()  # 崩溃/重启遗留的僵尸挑战自愈（30 分钟阈值，多实例安全）
     relay_task = asyncio.create_task(start_scenario_event_relay())  # 跨实例 SSE 事件中转
     retention_task = asyncio.create_task(retention_loop())  # 日志/令牌保留策略（每日清理）
+    scenario_recovery_task = asyncio.create_task(_scenario_recovery_loop())
     logger.info("app_ready pending=%s", settings.APP_NAME)
     yield
-    for task in (relay_task, retention_task):
+    for task in (relay_task, retention_task, scenario_recovery_task):
         task.cancel()
-    await asyncio.gather(relay_task, retention_task, return_exceptions=True)
+    await asyncio.gather(relay_task, retention_task, scenario_recovery_task, return_exceptions=True)
 
 
 app = FastAPI(
