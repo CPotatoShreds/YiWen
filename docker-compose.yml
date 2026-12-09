@@ -40,5 +40,38 @@ services:
       timeout: 3s
       retries: 10
 
+  llm-limit-redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  llm-gateway:
+    build: ./gateway
+    image: ynfight-llm-gateway:local
+    stop_grace_period: 145s
+    env_file:
+      - path: .env.gateway
+        required: false
+    environment:
+      LLM_GATEWAY_DATABASE_URL: postgresql://ynfight:ynfight@db:5432/ynfight
+      LLM_LIMIT_REDIS_URL: redis://llm-limit-redis:6379/0
+      LLM_GATEWAY_TOKEN: ${LLM_GATEWAY_TOKEN:-local-development-llm-gateway}
+    ports:
+      - "127.0.0.1:8110:8110"
+    depends_on:
+      db:
+        condition: service_healthy
+      llm-limit-redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8110/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
 volumes:
   ynfight_pgdata:

@@ -8,6 +8,7 @@ from sqlalchemy import select, update
 
 from app.db.base import async_session_factory
 from app.models.scenario_domain import Scenario, ScenarioChallengeRun, ScenarioRosterAbility, ScenarioRosterProgress
+from app.services.llm.gateway import Billing, billing_scope, stage_settlement
 from app.services.guess.pipeline import VERIFY_FAIL_MISSING, run_guess_matching, run_guess_split, run_guess_verification
 from app.services.scenario.views import public_cards, public_guess_rounds
 
@@ -97,16 +98,19 @@ def new_job(kind, text, revision, count):
                 revision=revision, done=0, total=count, expires=time.time() + 1800)
 
 
-async def fail_job(key, token):
+async def fail_job(key, token, billing=None):
     async with async_session_factory() as db:
         p = await db.get(ScenarioRosterProgress, key, with_for_update=True)
         if p and (p.inquiry_job or {}).get("token") == token:
             p.inquiry_job = {"error": "询问未完成，原结果和次数已保留，请重试。"}
+            if billing is not None:
+                stage_settlement(db, Billing(billing.action, billing.user), finish=True)
             await db.commit()
 
 
 async def run_inquiry(level_id, user_id, token):
     key = (level_id, user_id)
+    billing = None
     try:
         async with async_session_factory() as db:
             p = await db.get(ScenarioRosterProgress, key)
@@ -120,30 +124,33 @@ async def run_inquiry(level_id, user_id, token):
             cards = aligned([] if replay else p.cracked_cards, arts)
             rounds = [] if replay else deepcopy(p.guess_rounds)
 
-        for n, step in enumerate(steps, 1):
-            await apply_operation(step, arts, cards, rounds, {"kind": "scenario", "trace_id": str(level_id)})
-            async with async_session_factory() as db:
-                level = await db.get(Scenario, level_id, with_for_update=True)
-                p = await db.get(ScenarioRosterProgress, key, with_for_update=True)
-                if (p.inquiry_job or {}).get("token") != token:
-                    return
-                if level.ability_revision != job["revision"] or not active(p.inquiry_job):
-                    raise RuntimeError("stale inquiry")
-                if n < len(steps):
-                    p.inquiry_job = {**job, "done": n, "expires": time.time() + 1800}
-                else:
-                    if replay or not p.operations:
-                        p.synced_revision = level.ability_revision
-                    if not replay:
-                        p.operations = [*p.operations, op]
-                        if op["kind"] == "guess":
-                            p.guess_credits -= 1
-                            p.guess_history = [*p.guess_history, op["text"]]
-                    p.cracked_cards = cards
-                    p.guess_rounds = rounds
-                    p.inquiry_job = None
-                    await unlock(db, p, level.ability_revision)
-                await db.commit()
+        with billing_scope(f"inquiry:{token}", user_id) as billing:
+            for n, step in enumerate(steps, 1):
+                billing.prefix = f"step-{n}"
+                await apply_operation(step, arts, cards, rounds, {"kind": "scenario", "trace_id": str(level_id)})
+                async with async_session_factory() as db:
+                    level = await db.get(Scenario, level_id, with_for_update=True)
+                    p = await db.get(ScenarioRosterProgress, key, with_for_update=True)
+                    if (p.inquiry_job or {}).get("token") != token:
+                        return
+                    if level.ability_revision != job["revision"] or not active(p.inquiry_job):
+                        raise RuntimeError("stale inquiry")
+                    if n < len(steps):
+                        p.inquiry_job = {**job, "done": n, "expires": time.time() + 1800}
+                    else:
+                        if replay or not p.operations:
+                            p.synced_revision = level.ability_revision
+                        if not replay:
+                            p.operations = [*p.operations, op]
+                            if op["kind"] == "guess":
+                                p.guess_credits -= 1
+                                p.guess_history = [*p.guess_history, op["text"]]
+                        p.cracked_cards = cards
+                        p.guess_rounds = rounds
+                        p.inquiry_job = None
+                        await unlock(db, p, level.ability_revision)
+                        stage_settlement(db, billing, finish=True)
+                    await db.commit()
     except Exception:
         logging.getLogger(__name__).exception("level inquiry failed")
-        await fail_job(key, token)
+        await fail_job(key, token, billing)

@@ -43,6 +43,7 @@ from app.schemas.scenario_domain import (
     ScenarioRosterDetailOut,
     ScenarioRosterProgressOut,
 )
+from app.services.llm.gateway import action_id
 from app.services.scenario.flows import DEDUCTION_JOB, enqueue_scenario_job
 from app.services.scenario.flows import now as _now
 from app.services.scenario.normalization import normalize_title, slugify_title
@@ -780,7 +781,8 @@ async def challenge_action(challenge_id: UUID, payload: dict, current: Annotated
         raise HTTPException(400, "行动不能为空")
     challenge.messages = [*challenge.messages, {"role": "challenger", "text": text, "created_at": _now().isoformat()}]
     challenge.status = "resolving"
-    challenge.derived = {**(challenge.derived or {}), "scenario_job": {"name": DEDUCTION_JOB}}
+    challenge.derived = {**(challenge.derived or {}), "llm_action": action_id("battle", str(challenge.id)),
+                         "scenario_job": {"name": DEDUCTION_JOB}}
     await db.commit()
     await enqueue_scenario_job(DEDUCTION_JOB, challenge.id)
     return {"challenge_id": challenge.id, "status": challenge.status, "text": text}
@@ -845,8 +847,9 @@ async def challenge_verify(challenge_id: UUID, current: Annotated[User, Depends(
     if progress is None or not progress.guess_rounds:
         raise HTTPException(400, "请先道出猜测")
     challenge.verify_in_flight = True
+    operation_id = action_id("verify", str(challenge.id))
     await db.commit()
-    await dispatch("guess_verify", challenge.id)
+    await dispatch("guess_verify", challenge.id, operation_id)
     return {"status": "accepted", "verify_in_flight": True, "guess_credits": progress.guess_credits}
 
 
@@ -860,7 +863,8 @@ async def challenge_derive(challenge_id: UUID, payload: dict, current: Annotated
     strategy = str(payload.get("strategy", "")).strip()
     challenge.messages = [{"role": "challenger", "text": strategy, "skipped": not bool(strategy), "created_at": _now().isoformat()}]
     challenge.status = "resolving"
-    challenge.derived = {**(challenge.derived or {}), "scenario_job": {"name": DEDUCTION_JOB}}
+    challenge.derived = {**(challenge.derived or {}), "llm_action": action_id("battle", str(challenge.id)),
+                         "scenario_job": {"name": DEDUCTION_JOB}}
     await db.commit()
     await enqueue_scenario_job(DEDUCTION_JOB, challenge.id)
     return {"status": challenge.status, "challenge_id": challenge.id}

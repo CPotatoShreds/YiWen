@@ -46,10 +46,10 @@ NARRATION_GUARDIAN_TEMPLATE = ChatPromptTemplate.from_messages([
 SPEC = NodeSpec(id="scenario_narration_guardian", template=NARRATION_GUARDIAN_TEMPLATE, max_tokens=1200)
 
 
-def build_scenario_narration_guardian_llm(llm_config: dict | None = None) -> Runnable:
-    return build_node(SPEC, llm_config=llm_config)
+def build_scenario_narration_guardian_llm() -> Runnable:
+    return build_node(SPEC)
 
 
-def build_scenario_narration_guardian_stream_llm(llm_config: dict | None = None) -> Runnable:
+def build_scenario_narration_guardian_stream_llm() -> Runnable:
     """与正式视角链相同的纯文本流式入口。"""
-    return build_scenario_narration_guardian_llm(llm_config=llm_config)
+    return build_scenario_narration_guardian_llm()

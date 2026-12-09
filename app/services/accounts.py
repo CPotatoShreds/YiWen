@@ -14,6 +14,7 @@ from app.core.security import create_access_token, hash_password
 from app.models.refresh_token import RefreshToken
 from app.models.user import User
 from app.schemas.user import Token
+from app.services.llm.gateway import stage_account_removal
 
 REFRESH_COOKIE_PATH = "/api/auth"
 
@@ -66,6 +67,7 @@ async def anonymize(db: AsyncSession, user: User) -> None:
     user.password_hash = await hash_password(secrets.token_urlsafe(32))
     user.active_profile_id = None
     user.deleted_at = now()
+    stage_account_removal(db, user.id)
     await revoke_sessions(db, user.id)
 
 

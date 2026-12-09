@@ -104,5 +104,5 @@ SPEC = NodeSpec(
 )
 
 
-def build_pre_deduction_llm(llm_config: dict | None = None) -> Runnable:
-    return build_node(SPEC, llm_config=llm_config)
+def build_pre_deduction_llm() -> Runnable:
+    return build_node(SPEC)

@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -29,6 +31,8 @@ from app.core.middleware import (
 from app.core.ratelimit import limiter
 from app.core.retention import retention_loop
 from app.db.base import Base, engine
+from app.services.llm.client import close_chat_http_client
+from app.services.llm.gateway import settlement_loop
 from app.services.scenario.recovery import (
     recover_narration_repairs,
     recover_pending_scenario_jobs,
@@ -63,11 +67,13 @@ async def lifespan(app: FastAPI):
     relay_task = asyncio.create_task(start_scenario_event_relay())  # 跨实例 SSE 事件中转
     retention_task = asyncio.create_task(retention_loop())  # 日志/令牌保留策略（每日清理）
     scenario_recovery_task = asyncio.create_task(_scenario_recovery_loop())
+    settlement_task = asyncio.create_task(settlement_loop())
     logger.info("app_ready pending=%s", settings.APP_NAME)
     yield
-    for task in (relay_task, retention_task, scenario_recovery_task):
+    for task in (relay_task, retention_task, scenario_recovery_task, settlement_task):
         task.cancel()
-    await asyncio.gather(relay_task, retention_task, scenario_recovery_task, return_exceptions=True)
+    await asyncio.gather(relay_task, retention_task, scenario_recovery_task, settlement_task, return_exceptions=True)
+    await close_chat_http_client()
 
 
 app = FastAPI(
@@ -106,6 +112,14 @@ async def _app_error_handler(request: Request, exc: AppError) -> JSONResponse:
         content={"detail": exc.message, "code": exc.code},
         headers={"X-Error-Code": exc.code},
     )
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    path = request.url.path
+    if request.method in {"POST", "PUT"} and (path == "/api/llm-profiles" or path.startswith("/api/llm-profiles/")):
+        return await _app_error_handler(request, AppError("INVALID_PROFILE", "请检查厂商、模型、方案名称和密钥。", 422))
+    return await request_validation_exception_handler(request, exc)
 
 
 app.include_router(api_router, prefix="/api")

@@ -100,9 +100,9 @@ SPEC = NodeSpec(
 )
 
 
-def build_battle_ruling_chain(llm_config: dict | None = None) -> Runnable:
+def build_battle_ruling_chain() -> Runnable:
     """战场裁定链：结构化输出 BattleRuling（method="function_calling"）。"""
-    return build_node(SPEC, llm_config=llm_config)
+    return build_node(SPEC)
 
 
 def render_battle_ruling(ruling: BattleRuling) -> str:

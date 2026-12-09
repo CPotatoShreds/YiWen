@@ -28,33 +28,27 @@ class NodeSpec:
 
     id: str
     template: ChatPromptTemplate
-    thinking: bool = False
     max_tokens: int | None = None
     temperature: float | None = None
     schema: type[BaseModel] | None = None
     pipes_template: bool = True
 
 
-def resolve_model_id(llm_config: dict | None) -> str:
-    """节点实际使用的模型标识：用户方案覆盖优先，否则回退 env 默认。"""
-    if llm_config and llm_config.get("model"):
-        return str(llm_config["model"])
+def resolve_model_id() -> str:
+    """平台节点的配置模型，用于已有缓存指纹。"""
     return get_settings().LLM_MODEL
 
 
-def build_node(spec: NodeSpec, *, llm_config: dict | None = None) -> Runnable:
+def build_node(spec: NodeSpec) -> Runnable:
     """按 NodeSpec 构建 LLM 链路。
 
     - 结构化输出一律 `method="function_calling"`（DeepSeek 对 json_schema 返回 400），收敛于此一处。
-    - 同时强制 `tool_choice=<schema 名>`：缺省 `auto` 时模型可以不调工具、只回一段自由文本，
-      langchain 解析不出 `tool_calls` 就返回 None，调用方按"无结果"静默丢弃。
+    - 指定 `tool_choice=<schema 名>`，由网关按厂商支持的参数发送，返回值仍须通过 schema 校验。
     - `pipes_template=False` 时只返回模型链，调用方自行 format_messages（保留对 build_chat_model 的桩兼容）。
     """
     tail: Runnable = build_chat_model(
-        thinking=spec.thinking,
         max_tokens=spec.max_tokens,
         temperature=spec.temperature,
-        llm_config=llm_config,
     )
     if spec.schema is not None:
         tail = tail.with_structured_output(

@@ -10,12 +10,17 @@ from arq import func
 from arq.connections import RedisSettings
 
 from app.core.config import get_settings
+from app.services.llm.client import close_chat_http_client
 
 
 async def run_scenario_task(ctx, task_name: str, *args) -> None:
     from app.services.scenario.tasks_registry import resolve
 
     await resolve(task_name, *args)
+
+
+async def shutdown(ctx) -> None:
+    await close_chat_http_client()
 
 
 class WorkerSettings:
@@ -25,3 +30,4 @@ class WorkerSettings:
     job_timeout = 1800  # 秒：LLM 推演链可能较慢
     keep_result = 0
     max_jobs = 8
+    on_shutdown = shutdown

@@ -68,23 +68,13 @@ class Settings(BaseSettings):
     # CORS：允许 React 开发服务器访问（localhost / 127.0.0.1 两种入口）
     CORS_ORIGINS: list[str] = ["http://localhost:5174", "http://127.0.0.1:5174"]
 
-    # LLM 提供商（兼容 OpenAI 协议的任意服务，如 DeepSeek / 通义 / Ollama）
-    LLM_BASE_URL: str | None = "http://127.0.0.1:7863/v1"
-    LLM_API_KEY: str = ""
-    LLM_MODEL: str = "cn:deepseek-v4.1-flash"
-    # 全局在途 LLM 请求并发上限：单 worker 进程内所有 LLM 调用共享，防并发对决累积的
-    # 在途请求打爆服务商 RPM/TPM（此前仅靠逐调用退避，429 风暴下多场同时失败）
-    LLM_MAX_CONCURRENCY: int = 1000
-
-    # LLM 自配方案的传输/落库密钥：不配则首次使用时自动生成到 app/data/llm_profile_keys.json。
-    # 生产与 Docker 部署建议显式配置（换新会导致既有方案密文不可解）；PEM 里的换行可写作字面 \n。
-    LLM_PROFILE_PRIVATE_KEY: str = ""
-    LLM_PROFILE_STORAGE_KEY: str = ""
+    # FastAPI 与 worker 只持有网关服务凭证。模型密钥由 Go 读取。
+    LLM_GATEWAY_URL: str = "http://127.0.0.1:8110"
+    LLM_GATEWAY_TOKEN: str = "local-development-llm-gateway"
+    LLM_MODEL: str = "deepseek-flash"
 
     # OpenRouter Decisions API（非 OpenAI Chat Completions）：Jev 主选，Liquid 做 A/B。
     # 生产钉版本化模型 ID，不要用 ~typesafe/jev-latest（别名随发版漂移会改变答案）。
-    DECISION_API_URL: str = "https://openrouter.ai/api/alpha/decisions"
-    DECISION_API_KEY: str = ""
     DECISION_MODEL_PRIMARY: str = "typesafe/jev-1.14"
     DECISION_MODEL_CHALLENGER: str = "liquid/d1.2-ultra"
 

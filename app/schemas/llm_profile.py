@@ -1,26 +1,33 @@
-"""用户自配 LLM 方案相关 Pydantic 模型。"""
+"""官方厂商模型方案的公开 API。"""
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class LlmProfileCreate(BaseModel):
-    label: str = Field(min_length=1, max_length=50, description="方案名称")
-    provider: str = Field(default="openai", max_length=50, description="预设标签（仅展示/填 base_url）")
-    base_url: str = Field(min_length=1, max_length=500, description="OpenAI 兼容端点")
-    api_key: str = Field(min_length=1, description="API 密钥")
-    model: str = Field(min_length=1, max_length=100, description="默认模型")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    label: str = Field(min_length=1, max_length=50)
+    provider: str = Field(min_length=1, max_length=50)
+    api_key: str = Field(min_length=1, max_length=4096)
+    model: str = Field(min_length=1, max_length=100)
 
 
 class LlmProfileUpdate(BaseModel):
-    label: str | None = Field(default=None, min_length=1, max_length=50)
-    provider: str | None = Field(default=None, max_length=50)
-    base_url: str | None = Field(default=None, min_length=1, max_length=500)
-    api_key: str | None = Field(default=None, description="留空/None 表示保留原值")
-    model: str | None = Field(default=None, min_length=1, max_length=100)
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    model_config = {"extra": "forbid"}  # 别把空 api_key 误当成清除原值
+    label: str | None = Field(default=None, min_length=1, max_length=50)
+    provider: str | None = Field(default=None, min_length=1, max_length=50)
+    model: str | None = Field(default=None, min_length=1, max_length=100)
+    api_key: str | None = Field(default=None, max_length=4096)
+
+    @model_validator(mode="after")
+    def validate_explicit_fields(self):
+        for field in self.model_fields_set & {"label", "provider", "model"}:
+            if getattr(self, field) is None:
+                raise ValueError(f"{field} 不能为空")
+        return self
 
 
 class LlmProfileOut(BaseModel):
@@ -29,6 +36,6 @@ class LlmProfileOut(BaseModel):
     provider: str
     base_url: str
     model: str
-    has_api_key: bool  # 明文永不回传，只给布尔
-    is_active: bool  # 当前是否为本用户激活方案
+    has_api_key: bool
+    is_active: bool
     created_at: datetime

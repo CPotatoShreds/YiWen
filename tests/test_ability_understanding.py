@@ -12,7 +12,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
-from cryptography.fernet import InvalidToken
 from fastapi.testclient import TestClient
 
 from app.db.base import async_session_factory
@@ -94,8 +93,8 @@ def test_ensure_ability_understanding_writes_slot():
         assert "掌心相对接触一息" in user_text
 
 
-def test_ensure_falls_back_to_default_when_profile_key_undecryptable():
-    """方案 api_key 解密失败（InvalidToken）→ 回退默认模型生成，不 abort，槽位照常落库。"""
+def test_ensure_keeps_successful_fallback_result():
+    """首个来源失败后，业务仍保存备用来源返回的解析。"""
     with TestClient(app) as client:
         tok = _mk(client)
         h = {"Authorization": f"Bearer {tok}"}
@@ -109,21 +108,13 @@ def test_ensure_falls_back_to_default_when_profile_key_undecryptable():
             headers=h,
         ).json()["id"]
         chain = MagicMock()
-        chain.ainvoke = AsyncMock(return_value=_slot())
-        with (
-            patch(
-                "app.services.ability.understanding.build_understanding_chain", return_value=chain
-            ),
-            patch(
-                "app.services.ability.understanding.profile_to_llm_config",
-                side_effect=InvalidToken("signature did not match digest"),
-            ),
-        ):
+        chain.ainvoke = AsyncMock(side_effect=[TimeoutError(), _slot()])
+        with patch("app.services.ability.understanding.build_understanding_chain", return_value=chain):
             asyncio.run(ensure_ability_understanding(aid))
 
         parsed = AbilitySlot.model_validate_json(asyncio.run(_read_understanding(aid)))
         assert parsed.mid.present and parsed.mid.text == "释放由混乱灵力构成的微观干扰波"
-        assert chain.ainvoke.await_args.args[0][1].content  # 仍用默认配置调生成链，槽位落库
+        assert chain.ainvoke.await_count == 2
 
 
 def test_create_ability_schedules_understanding():

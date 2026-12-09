@@ -76,30 +76,17 @@ def battle_trace(challenge_id: UUID | None) -> dict:
 async def generate_pre_deduction_questions(
     battle_context: str, challenge_id: UUID | None
 ) -> PreDeductionQuestionSet | None:
-    """预演并列出分支问题；失败重试一次，仍失败返回 None。"""
+    """预演并列出分支问题；失败时退化为空问题集。"""
     kwargs = {"battle_context": battle_context}
-    for attempt in range(2):
-        try:
-            result = await ainvoke_with_reliability(
-                build_pre_deduction_llm(),
-                kwargs,
-                operation="scenario_pre_deduction",
-                max_retries=0,
-                trace_context=battle_trace(challenge_id),
-            )
-        except Exception as exc:  # noqa: BLE001 - 问题生成失败降级为空问题集
-            logger.warning(
-                "pre_deduction_fail attempt=%d err=%.200s", attempt, str(exc) if challenge_id is not None else type(exc).__name__
-            )
-            result = None
-        if isinstance(result, PreDeductionQuestionSet):
-            return result
-        logger.warning(
-            "pre_deduction_invalid attempt=%d result=%s",
-            attempt,
-            type(result).__name__,
+    try:
+        result = await ainvoke_with_reliability(
+            build_pre_deduction_llm(), kwargs, operation="scenario_pre_deduction",
+            trace_context=battle_trace(challenge_id),
         )
-    return None
+    except Exception as exc:
+        logger.warning("pre_deduction_fail type=%s", type(exc).__name__)
+        return None
+    return result if isinstance(result, PreDeductionQuestionSet) else None
 
 
 def _to_decision_questions(

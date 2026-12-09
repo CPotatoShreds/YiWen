@@ -113,10 +113,10 @@ SPEC_PAIR = NodeSpec(id="guess_pair", template=GUESS_PAIR_TEMPLATE, schema=PairM
 SPEC_VERIFY = NodeSpec(id="guess_verify", template=GUESS_VERIFY_TEMPLATE, schema=Verification, pipes_template=False)
 
 
-def build_guess_pair_llm(llm_config: dict | None = None) -> Runnable:
-    return build_node(SPEC_PAIR, llm_config=llm_config)
+def build_guess_pair_llm() -> Runnable:
+    return build_node(SPEC_PAIR)
 
 
-def build_guess_verify_llm(llm_config: dict | None = None) -> Runnable:
+def build_guess_verify_llm() -> Runnable:
     """检定 LLM：结构化输出 Verification。"""
-    return build_node(SPEC_VERIFY, llm_config=llm_config)
+    return build_node(SPEC_VERIFY)

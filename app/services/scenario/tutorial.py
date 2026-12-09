@@ -14,6 +14,8 @@ from app.core.config import settings
 from app.core.errors import AppError
 from app.core.logger import get_logger
 from app.core.redis import get_tutorial_redis
+from app.db.base import async_session_factory
+from app.services.llm.gateway import billing_scope, stage_settlement
 from app.services.ability.adjudication import build_adjudication
 from app.services.scenario.flows import _action_fact, _battle_context, generate_battle_skeleton, narrate_battle
 from app.services.scenario.views import visible_turn
@@ -172,14 +174,15 @@ async def run_battle(run_id: str, attempt_id: str) -> None:
     context = _battle_context(scenario=SCENE, roster=OPPONENT, challenger=challenger,
                               action=_action_fact(challenger["character_name"], strategy))
     try:
-        async with asyncio.timeout(max(0, state["deadline"] - time.time())):
-            adjudication = await build_adjudication(context, None)
-            skeleton = await generate_battle_skeleton(context, adjudication, None)
-            kwargs = dict(scenario=SCENE, roster=OPPONENT, challenger=challenger, deduction=skeleton.model_dump(),
-                          adjudication=adjudication, strategy=strategy, challenge_id=None)
-            async with asyncio.TaskGroup() as group:
-                chapter = group.create_task(narrate_battle(side="challenger", **kwargs))
-                full = group.create_task(narrate_battle(side="global", **kwargs))
+        with billing_scope(f"tutorial:{run_id}:{attempt_id}", None, tutorial=True) as billing:
+            async with asyncio.timeout(max(0, state["deadline"] - time.time())):
+                adjudication = await build_adjudication(context, None)
+                skeleton = await generate_battle_skeleton(context, adjudication, None)
+                kwargs = dict(scenario=SCENE, roster=OPPONENT, challenger=challenger, deduction=skeleton.model_dump(),
+                              adjudication=adjudication, strategy=strategy, challenge_id=None)
+                async with asyncio.TaskGroup() as group:
+                    chapter = group.create_task(narrate_battle(side="challenger", **kwargs))
+                    full = group.create_task(narrate_battle(side="global", **kwargs))
         won = skeleton.outcome == "achieved"
 
         def settle(row: dict) -> bool:
@@ -198,3 +201,8 @@ async def run_battle(run_id: str, attempt_id: str) -> None:
         except AppError as failure:
             if failure.status != 404:
                 raise
+    finally:
+        billing.accepted.clear()
+        async with async_session_factory() as db:
+            stage_settlement(db, billing, finish=True)
+            await db.commit()

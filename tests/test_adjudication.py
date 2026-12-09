@@ -164,9 +164,9 @@ async def test_resolve_branches_degrades_when_both_models_fail():
     assert "推演不得将其作为胜负依据" in result["rendered"]
 
 
-async def test_generate_pre_deduction_questions_retries_once():
+async def test_generate_pre_deduction_questions_preserves_typed_result():
     valid = PreDeductionQuestionSet(questions=[_question()])
-    mocked = AsyncMock(side_effect=[None, valid])
+    mocked = AsyncMock(return_value=valid)
 
     with (
         patch.object(adjudication, "build_pre_deduction_llm", lambda: object()),
@@ -177,10 +177,10 @@ async def test_generate_pre_deduction_questions_retries_once():
         )
 
     assert result is valid
-    assert mocked.await_count == 2
+    assert mocked.await_count == 1
 
 
-async def test_generate_pre_deduction_questions_returns_none_after_two_failures():
+async def test_generate_pre_deduction_questions_does_not_retry_platform():
     mocked = AsyncMock(return_value=None)
 
     with (
@@ -192,7 +192,7 @@ async def test_generate_pre_deduction_questions_returns_none_after_two_failures(
         )
 
     assert result is None
-    assert mocked.await_count == 2
+    assert mocked.await_count == 1
 
 
 async def test_build_adjudication_marks_pre_deduction_failure():

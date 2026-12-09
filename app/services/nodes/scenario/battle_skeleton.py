@@ -92,8 +92,8 @@ SPEC = NodeSpec(
 )
 
 
-def build_scenario_battle_skeleton_llm(llm_config: dict | None = None) -> Runnable:
-    return build_node(SPEC, llm_config=llm_config)
+def build_scenario_battle_skeleton_llm() -> Runnable:
+    return build_node(SPEC)
 
 
 def render_outline(outline: list[str]) -> str:

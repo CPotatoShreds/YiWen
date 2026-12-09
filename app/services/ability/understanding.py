@@ -8,15 +8,10 @@
 """
 
 import json
-from contextlib import suppress
-
-from cryptography.fernet import InvalidToken
 
 from app.db.base import async_session_factory
 from app.models.ability import Ability
-from app.models.llm_profile import LlmProfile
-from app.models.user import User
-from app.services.llm.client import profile_to_llm_config
+from app.services.llm.gateway import action_id, billing_scope, stage_settlement
 from app.services.llm.reliability import ainvoke_with_reliability
 from app.services.nodes.ability.understanding import (
     UNDERSTANDING_TEMPLATE,
@@ -28,25 +23,26 @@ async def ensure_ability_understanding(ability_id: str) -> None:
     """生成并保存奇术因果槽位（紧凑 JSON 字符串）；失败静默（推演时退回原始字段）。"""
     async with async_session_factory() as db:
         ability = await db.get(Ability, ability_id)
-        if ability is None or not (ability.name.strip() and ability.effect.strip()):
+        if ability is None or ability.owner_id is None or not (ability.name.strip() and ability.effect.strip()):
             return
-        owner_id = ability.owner_id
-        owner = await db.get(User, owner_id) if owner_id is not None else None
-        profile = await db.get(LlmProfile, owner.active_profile_id) if owner and owner.active_profile_id else None
-        try:
-            llm_config = profile_to_llm_config(profile)
-        except InvalidToken:  # api_key 解密失败 → 回退默认模型（qwen）
-            llm_config = None
-        with suppress(Exception):  # 槽位生成失败静默（可靠性层已记日志），推演时回退原始字段
-            out = await ainvoke_with_reliability(
-                build_understanding_chain(llm_config=llm_config),
-                UNDERSTANDING_TEMPLATE.format_messages(
-                    name=ability.name,
-                    effect=ability.effect,
-                    detail=ability.detail,
-                ),
-                operation="understanding",
-                trace_context={"kind": "background", "trace_id": str(ability_id)},
-            )
-            ability.understanding = json.dumps(out.model_dump(), ensure_ascii=False)
+        snapshot = ability.name, ability.effect, ability.detail
+        with billing_scope(action_id("ability", ability_id), ability.owner_id) as billing:
+            try:
+                out = await ainvoke_with_reliability(
+                    build_understanding_chain(),
+                    UNDERSTANDING_TEMPLATE.format_messages(
+                        name=snapshot[0], effect=snapshot[1], detail=snapshot[2],
+                    ),
+                    operation="understanding",
+                    trace_context={"kind": "background", "trace_id": str(ability_id)},
+                )
+                await db.refresh(ability, with_for_update=True)
+                if (ability.name, ability.effect, ability.detail) == snapshot:
+                    ability.understanding = json.dumps(out.model_dump(), ensure_ascii=False)
+                else:
+                    billing.accepted.clear()
+            except Exception:
+                # A superseded/deleted ability or an invalid result cannot be billed.
+                billing.accepted.clear()
+            stage_settlement(db, billing, finish=True)
             await db.commit()

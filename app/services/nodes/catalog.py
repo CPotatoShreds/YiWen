@@ -51,16 +51,15 @@ def _template_text(template: ChatPromptTemplate) -> str:
     return "\n".join(parts)
 
 
-def node_fingerprint(node_id: str, llm_config: dict | None = None) -> str:
+def node_fingerprint(node_id: str) -> str:
     """节点版本指纹：提示词 + 模型参数 + schema 名 + 实际模型标识 的 sha256。"""
     spec = NODES[node_id]
     payload = {
         "prompt": _template_text(spec.template),
-        "thinking": spec.thinking,
         "max_tokens": spec.max_tokens,
         "temperature": spec.temperature,
         "schema": spec.schema.__name__ if spec.schema is not None else None,
-        "model": resolve_model_id(llm_config),
+        "model": resolve_model_id(),
     }
     encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
     return hashlib.sha256(encoded).hexdigest()

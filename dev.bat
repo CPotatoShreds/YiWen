@@ -35,6 +35,13 @@ if errorlevel 1 (
     exit /b 1
 )
 
+if exist ".env.gateway" (
+    docker compose up -d --build --wait --wait-timeout 45 llm-gateway
+    if errorlevel 1 exit /b 1
+) else (
+    echo [LLM] Create .env.gateway from .env.gateway.example to enable model calls.
+)
+
 echo === 后台启动 uvicorn :%BACK_PORT% ===
 start "ynfight-backend" /b cmd /c ".venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port %BACK_PORT%"
 rem ===== wait for backend port before starting frontend =====

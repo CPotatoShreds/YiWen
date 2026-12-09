@@ -1,179 +1,97 @@
-"""自配 LLM 方案路由：一用户多套配置，激活一套生效（users.active_profile_id 单指针）。
+"""模型设置的登录入口。上游地址和密钥存储均由网关管理。"""
 
-api_key 全链路加密：前端 jsencrypt(RSA) 传输 → 私钥解密 → Fernet 落库加密；永不回传明文，
-只给 has_api_key 布尔；更新时空 api_key = 保留原值。API 只接受已加密的 api_key（明文会被拒）。
-"""
+from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
-from typing import Annotated
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel
 
-import httpx
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
-
+from app.core.errors import AppError
 from app.core.security import get_current_user
-from app.db.base import get_db
-from app.models.llm_profile import LlmProfile
 from app.models.user import User
 from app.schemas.llm_profile import LlmProfileCreate, LlmProfileOut, LlmProfileUpdate
-from app.services.llm import profile_crypto
+from app.services.llm.gateway import call_gateway
 
-router = APIRouter(prefix="/llm-profiles", tags=["llm-profiles"])
+router = APIRouter(tags=["llm-profiles"])
+Member = Annotated[User, Depends(get_current_user)]
+PROFILES = "/internal/profiles"
 
 
-def _decrypt_transit_api_key(body_api_key: str) -> str:
-    """传输密文 → 明文；解密失败按 400 拒（不接收明文密钥）。"""
+class Preference(BaseModel):
+    preference: Literal["personal", "platform"]
+
+
+def require_secure_key_transport(request: Request) -> None:
+    if request.url.scheme == "https":
+        return
+    loopback = {"localhost", "127.0.0.1", "::1"}
+    origin = request.headers.get("origin")
     try:
-        return profile_crypto.decrypt_transit(body_api_key)
-    except Exception:  # noqa: BLE001 - 密文非法/base64 错误/过长等统一按客户端错误
-        raise HTTPException(status_code=400, detail="api_key 传输加密格式无效")
+        local_origin = origin is None or urlsplit(origin).hostname in loopback
+    except ValueError:
+        local_origin = False
+    if (
+        local_origin and request.url.hostname in loopback and request.client is not None and request.client.host in loopback
+    ):
+        return
+    raise AppError("LLM_KEY_HTTPS_REQUIRED", "请通过 HTTPS 提交模型密钥。", 403)
 
 
-def _out(p: LlmProfile, active_id: int | None) -> LlmProfileOut:
-    return LlmProfileOut(
-        id=p.id,
-        label=p.label,
-        provider=p.provider,
-        base_url=p.base_url,
-        model=p.model,
-        has_api_key=bool(p.api_key),
-        is_active=p.id == active_id,
-        created_at=p.created_at,
-    )
+@router.get("/llm/providers")
+async def providers(current: Member):
+    return await call_gateway("GET", "/internal/providers", user=current.id)
 
 
-async def _get_owned(db: AsyncSession, user_id: int, profile_id: int) -> LlmProfile:
-    profile = await db.get(LlmProfile, profile_id)
-    if profile is None or profile.user_id != user_id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="方案不存在")
-    return profile
+@router.get("/llm/credits")
+async def credits(current: Member):
+    return await call_gateway("GET", "/internal/wallet", user=current.id)
 
 
-@router.get("/public-key")
-async def public_key() -> dict:
-    """前端 jsencrypt 加密 api_key 所需的 RSA 公钥（公开信息，无需登录）。"""
-    return {"public_key": profile_crypto.get_public_key_pem()}
+@router.post("/llm/credits/check-in")
+async def check_in(current: Member):
+    return await call_gateway("POST", "/internal/check-in", user=current.id)
 
 
-@router.get("", response_model=list[LlmProfileOut])
-async def list_profiles(
-    current: Annotated[User, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-) -> list[LlmProfileOut]:
-    rows = await db.execute(
-        select(LlmProfile).where(LlmProfile.user_id == current.id).order_by(LlmProfile.id)
-    )
-    return [_out(p, current.active_profile_id) for p in rows.scalars()]
+@router.put("/llm/preference")
+async def set_preference(body: Preference, current: Member):
+    return await call_gateway("PUT", "/internal/preference", user=current.id, body=body.model_dump())
 
 
-@router.post("", response_model=LlmProfileOut, status_code=status.HTTP_201_CREATED)
-async def create_profile(
-    body: LlmProfileCreate,
-    current: Annotated[User, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-) -> LlmProfileOut:
-    profile = LlmProfile(
-        user_id=current.id,
-        label=body.label,
-        provider=body.provider,
-        base_url=body.base_url,
-        api_key=profile_crypto.encrypt_storage(_decrypt_transit_api_key(body.api_key)),
-        model=body.model,
-    )
-    db.add(profile)
-    await db.flush()
-    count = await db.scalar(select(func.count()).select_from(LlmProfile).where(LlmProfile.user_id == current.id))
-    if count == 1:
-        current.active_profile_id = profile.id  # 首个方案自动激活
-    await db.commit()
-    await db.refresh(profile)
-    return _out(profile, current.active_profile_id)
+@router.get("/llm/usage")
+async def usage(current: Member):
+    return await call_gateway("GET", "/internal/usage", user=current.id)
 
 
-@router.put("/{profile_id}", response_model=LlmProfileOut)
-async def update_profile(
-    profile_id: int,
-    body: LlmProfileUpdate,
-    current: Annotated[User, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-) -> LlmProfileOut:
-    profile = await _get_owned(db, current.id, profile_id)
-    data = body.model_dump(exclude_unset=True)
-    if body.api_key in (None, ""):
-        data.pop("api_key", None)  # 空 api_key 保留原值
-    elif "api_key" in data:
-        data["api_key"] = profile_crypto.encrypt_storage(_decrypt_transit_api_key(body.api_key))
-    for field, value in data.items():
-        setattr(profile, field, value)
-    await db.commit()
-    await db.refresh(profile)
-    return _out(profile, current.active_profile_id)
+@router.get("/llm-profiles", response_model=list[LlmProfileOut])
+async def list_profiles(current: Member):
+    return await call_gateway("GET", PROFILES, user=current.id)
 
 
-@router.delete("/{profile_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_profile(
-    profile_id: int,
-    current: Annotated[User, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-) -> None:
-    profile = await _get_owned(db, current.id, profile_id)
-    if current.active_profile_id == profile.id:
-        current.active_profile_id = None
-    await db.delete(profile)
-    await db.commit()
+@router.post("/llm-profiles", response_model=LlmProfileOut, status_code=201)
+async def create_profile(body: LlmProfileCreate, current: Member, request: Request):
+    require_secure_key_transport(request)
+    return await call_gateway("POST", PROFILES, user=current.id, body=body.model_dump())
 
 
-@router.post("/{profile_id}/activate", response_model=LlmProfileOut)
-async def activate_profile(
-    profile_id: int,
-    current: Annotated[User, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-) -> LlmProfileOut:
-    profile = await _get_owned(db, current.id, profile_id)
-    current.active_profile_id = profile.id  # 单指针，天然互斥
-    await db.commit()
-    return _out(profile, current.active_profile_id)
+@router.put("/llm-profiles/{profile_id}", response_model=LlmProfileOut)
+async def update_profile(profile_id: int, body: LlmProfileUpdate, current: Member, request: Request):
+    if body.api_key:
+        require_secure_key_transport(request)
+    return await call_gateway("PUT", f"{PROFILES}/{profile_id}", user=current.id,
+                              body=body.model_dump(exclude_unset=True, exclude_none=True))
 
 
-@router.post("/{profile_id}/test")
-async def test_profile(
-    profile_id: int,
-    current: Annotated[User, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-) -> dict:
-    """真实调一次 {base_url}/chat/completions（max_tokens=5）验证可用性，返回 ok/detail。
+@router.post("/llm-profiles/{profile_id}/activate", response_model=LlmProfileOut)
+async def activate_profile(profile_id: int, current: Member):
+    return await call_gateway("POST", f"{PROFILES}/{profile_id}/activate", user=current.id)
 
-    只 GET /models 会假阳性：中转站常放行列表、但真推理被拒（403），故必须走真实推理路径。
-    请求头 UA 与 build_chat_model 一致（ynfight/0.2）：个别中转站 WAF 拦 openai SDK 官方 UA，
-    用 python-httpx 默认 UA 会得出与实战不一致的结果。200 响应还会校验是否为有效 JSON 补全
-    （返回网页 HTML 的 200 不算数，常见于 base_url 缺 /v1）。
-    """
-    profile = await _get_owned(db, current.id, profile_id)
-    api_key = profile_crypto.decrypt_storage(profile.api_key) if profile.api_key else ""
-    if not profile.model:
-        return {"ok": False, "detail": "未配置默认模型"}
-    try:
-        async with httpx.AsyncClient(timeout=30) as client:
-            res = await client.post(
-                f"{profile.base_url.rstrip('/')}/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                    "User-Agent": "ynfight/0.2",
-                },
-                json={
-                    "model": profile.model,
-                    "messages": [{"role": "user", "content": "ping"}],
-                    "max_tokens": 5,
-                },
-            )
-        if res.status_code == 200:
-            try:
-                if res.json().get("choices"):
-                    return {"ok": True, "detail": "连接成功"}
-            except ValueError:
-                pass
-            return {"ok": False, "detail": "HTTP 200 但返回的不是有效聊天补全（可能 base_url 缺 /v1，命中网页）"}
-        return {"ok": False, "detail": f"HTTP {res.status_code}: {res.text[:200]}"}
-    except Exception as e:  # noqa: BLE001 - 网络/超时/连接错误统一按失败返回
-        return {"ok": False, "detail": str(e)[:200]}
+
+@router.post("/llm-profiles/{profile_id}/test")
+async def test_profile(profile_id: int, current: Member):
+    return await call_gateway("POST", f"{PROFILES}/{profile_id}/test", user=current.id)
+
+
+@router.delete("/llm-profiles/{profile_id}", status_code=204)
+async def delete_profile(profile_id: int, current: Member):
+    await call_gateway("DELETE", f"{PROFILES}/{profile_id}", user=current.id)
+    return Response(status_code=204)

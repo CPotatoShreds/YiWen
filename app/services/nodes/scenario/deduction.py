@@ -53,5 +53,5 @@ DEDUCTION_TEMPLATE = ChatPromptTemplate.from_messages([
 SPEC = NodeSpec(id="scenario_deduction", template=DEDUCTION_TEMPLATE, max_tokens=2048, temperature=0)
 
 
-def build_scenario_deduction_llm(llm_config: dict | None = None) -> Runnable:
-    return build_node(SPEC, llm_config=llm_config)
+def build_scenario_deduction_llm() -> Runnable:
+    return build_node(SPEC)

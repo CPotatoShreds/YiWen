@@ -4,6 +4,7 @@ from app.models.ability import Ability
 from app.models.admin_audit import AdminAuditLog
 from app.models.character import Character, CharacterAbility
 from app.models.llm_profile import LlmProfile
+from app.models.llm_settlement import LlmSettlement
 from app.models.llm_trace import LlmTrace
 from app.models.refresh_token import RefreshToken
 from app.models.request_log import RequestLog
@@ -24,6 +25,7 @@ __all__ = [
     "Character",
     "CharacterAbility",
     "LlmProfile",
+    "LlmSettlement",
     "LlmTrace",
     "RefreshToken",
     "RequestLog",

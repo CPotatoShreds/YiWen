@@ -1,4 +1,4 @@
-# 服务器端生产编排 — postgres + redis + tutorial-redis + app（app 托管前端静态文件）
+# 服务器端生产编排（app 托管前端静态文件）
 # 用法：cd deploy && docker compose --env-file .env.production -f docker-compose.prod.yml up -d
 # （deploy.sh 已封装：同步代码 + 远端构建启动）
 
@@ -44,6 +44,38 @@ services:
       timeout: 3s
       retries: 10
 
+  llm-limit-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  llm-gateway:
+    build:
+      context: ../gateway
+    image: ynfight-llm-gateway:latest
+    restart: unless-stopped
+    stop_grace_period: 145s
+    env_file:
+      - .env.gateway
+    environment:
+      LLM_GATEWAY_TOKEN: ${LLM_GATEWAY_TOKEN:?需要设置网关服务凭证}
+      LLM_LIMIT_REDIS_URL: redis://llm-limit-redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      llm-limit-redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8110/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
   app:
     build:
       context: ..
@@ -67,6 +99,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://ynfight:${POSTGRES_PASSWORD}@postgres:5432/ynfight
       REDIS_URL: redis://redis:6379/0
       TUTORIAL_REDIS_URL: redis://tutorial-redis:6379/0
+      LLM_GATEWAY_URL: http://llm-gateway:8110
     volumes:
       - appdata:/app/data
     healthcheck:
@@ -92,6 +125,7 @@ services:
   #   environment:
   #     DATABASE_URL: postgresql+asyncpg://ynfight:${POSTGRES_PASSWORD}@postgres:5432/ynfight
   #     REDIS_URL: redis://redis:6379/0
+  #     LLM_GATEWAY_URL: http://llm-gateway:8110
   #   volumes:
   #     - appdata:/app/data
   #   entrypoint: ["arq", "app.worker.WorkerSettings"]

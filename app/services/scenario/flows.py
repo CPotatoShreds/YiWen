@@ -8,8 +8,9 @@
 """
 
 import asyncio
+from time import time_ns
 from datetime import UTC, datetime
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import select, update
 
@@ -22,6 +23,7 @@ from app.services.ability.battle_ruling import arbitrate_battle
 from app.services.ability.pair_comparison import compare_pair
 from app.services.guess.pipeline import run_guess_matching, run_guess_split, run_guess_verification
 from app.services.llm.reliability import ainvoke_with_reliability, astream_with_reliability
+from app.services.llm.gateway import Billing, action_id, billing_scope, current_billing, stage_settlement
 from app.services.nodes.ability.pair_judge import build_pair_judge_chain, render_pair_report
 from app.services.nodes.scenario import (
     BattleSkeleton,
@@ -77,6 +79,16 @@ async def _claim_scenario_job(db, challenge_id: UUID, name: str) -> tuple[Scenar
     challenge.derived = {**derived, "scenario_job": {"name": name, "claimed_at": claim}}
     await db.commit()
     return challenge, claim
+
+
+def battle_billing(challenge: ScenarioChallengeRun) -> str:
+    return (challenge.derived or {}).get("llm_action") or f"battle:{challenge.id}"
+
+
+def finish_battle_billing(db, challenge: ScenarioChallengeRun) -> None:
+    statuses = (challenge.derived or {}).get("narration_status", {})
+    if challenge.status == "failed" or not {"repairing", "retrying"}.intersection(statuses.values()):
+        stage_settlement(db, Billing(battle_billing(challenge), challenge.challenger_id), finish=True)
 
 
 def now() -> datetime:
@@ -153,28 +165,51 @@ async def prepare_scenario_challenge(challenge_id: UUID) -> None:
         await db.commit()
 
 
-async def stream_narration(*, stream, side: str, chain, kwargs: dict, challenge_id: UUID | None) -> str:
+async def stream_narration(
+    *, stream, side: str, chain, kwargs: dict, challenge_id: UUID | None, personal: bool = False,
+) -> str:
     """全局按片段下发，侧别正文写完才下发。补写通过详情交付。"""
-    parts: list[str] = []
-    async for chunk in astream_with_reliability(
-        chain,
-        kwargs,
-        operation=f"scenario_narration_{side}",
-        require_text=True,
-        trace_context=battle_trace(challenge_id),
-    ):
-        text = str(chunk)
-        parts.append(text)
-        if stream is not None and side == "global" and text:
-            await stream.publish(
-                {"type": "deduction_chunk", "side": "challenger", "text": text}, replay=False
-            )
-    text = "".join(parts).strip()
-    if not text:
-        raise ValueError("转写正文为空")
-    if stream is not None and side != "global":
-        await stream.publish({"type": "narration_chunk", "side": side, "text": text}, replay=False)
-    return text
+    channel, audience = ("deduction", "challenger") if side == "global" else ("narration", side)
+    attempts = 2 if personal else 1
+    operation = f"scenario_narration_{side}" + ("_owned" if personal else "")
+    for number in range(attempts):
+        parts: list[str] = []
+        generation = f"{time_ns()}:{uuid4().hex}"
+        sequence = 0
+        if stream is not None:
+            await stream.publish({"type": f"{channel}_reset", "side": audience, "generation": generation,
+                                  "sequence": sequence}, replay=False)
+        try:
+            async for chunk in astream_with_reliability(
+                chain, kwargs, operation=operation, require_text=True,
+                trace_context=battle_trace(challenge_id), number=number,
+            ):
+                text = str(chunk)
+                parts.append(text)
+                if stream is not None and side == "global" and text:
+                    sequence += 1
+                    await stream.publish(
+                        {"type": "deduction_chunk", "side": audience, "text": text, "generation": generation,
+                         "sequence": sequence},
+                        replay=False,
+                    )
+        except Exception:
+            if stream is not None:
+                await stream.publish({"type": f"{channel}_reset", "side": audience,
+                                      "generation": f"{time_ns()}:{uuid4().hex}",
+                                      "sequence": 0}, replay=False)
+            if number + 1 == attempts:
+                raise
+            continue
+        text = "".join(parts).strip()
+        if not text:
+            raise ValueError("转写正文为空")
+        if stream is not None and side != "global":
+            await stream.publish({"type": "narration_chunk", "side": side, "text": text, "generation": generation,
+                                  "sequence": sequence + 1},
+                                 replay=False)
+        return text
+    raise AssertionError("at least one attempt is required")
 
 
 async def _failed_challenge(challenge_id: UUID, message: str, claim: str) -> None:
@@ -182,9 +217,12 @@ async def _failed_challenge(challenge_id: UUID, message: str, claim: str) -> Non
         result = await db.execute(update(ScenarioChallengeRun).where(
             ScenarioChallengeRun.id == challenge_id, ScenarioChallengeRun.status == "resolving",
             ScenarioChallengeRun.derived["scenario_job"]["claimed_at"].as_string() == claim,
-        ).values(status="failed"))
+        ).values(status="failed").returning(ScenarioChallengeRun))
+        failed = result.scalar_one_or_none()
+        if failed is not None:
+            finish_battle_billing(db, failed)
         await db.commit()
-    if result.rowcount:
+    if failed is not None:
         await get_scenario_stream(challenge_id).publish({"type": "error", "status": "failed", "message": message})
 
 
@@ -198,24 +236,13 @@ async def generate_battle_skeleton(context: dict, adjudication: dict, challenge_
         "battle_context": render_battle_context(context),
         "adjudication": str(adjudication.get("rendered", "")),
     }
-    skeleton: BattleSkeleton | None = None
-    for _ in range(2):
-        try:
-            result = await ainvoke_with_reliability(
-                build_scenario_battle_skeleton_llm(),
-                kwargs,
-                operation="scenario_battle_skeleton",
-                max_retries=0,
-                trace_context=battle_trace(challenge_id),
-            )
-        except Exception:  # noqa: BLE001 - 首次失败重试一次，二次仍失败整场失败
-            result = None
-        if isinstance(result, BattleSkeleton):
-            skeleton = result
-            break
-    if skeleton is None:
+    result = await ainvoke_with_reliability(
+        build_scenario_battle_skeleton_llm(), kwargs, operation="scenario_battle_skeleton",
+        trace_context=battle_trace(challenge_id),
+    )
+    if not isinstance(result, BattleSkeleton):
         raise RuntimeError("battle skeleton invalid")
-    return skeleton
+    return result
 
 
 async def run_scenario_deduction(challenge_id: UUID) -> None:
@@ -234,21 +261,25 @@ async def run_scenario_deduction(challenge_id: UUID) -> None:
                                   challenger=challenger, action=action)
 
         if adjudication.get("strategy") != strategy:
-            adjudication = {**await build_adjudication(context, challenge_id), "strategy": strategy}
+            with billing_scope(battle_billing(challenge), challenge.challenger_id) as billing:
+                adjudication = {**await build_adjudication(context, challenge_id), "strategy": strategy}
             async with async_session_factory() as db:
                 challenge = await db.get(ScenarioChallengeRun, challenge_id, with_for_update=True)
                 if not _owns_scenario_job(challenge, claim):
                     return
                 challenge.adjudication_json = adjudication
+                stage_settlement(db, billing)
                 await db.commit()
 
-        skeleton = await generate_battle_skeleton(context, adjudication, challenge_id)
+        with billing_scope(battle_billing(challenge), challenge.challenger_id) as billing:
+            skeleton = await generate_battle_skeleton(context, adjudication, challenge_id)
 
         async with async_session_factory() as db:
             challenge = await db.get(ScenarioChallengeRun, challenge_id, with_for_update=True)
             if not _owns_scenario_job(challenge, claim):
                 return
             challenge.deduction_json = skeleton.model_dump()
+            stage_settlement(db, billing)
             challenge.derived = {**challenge.derived, "scenario_job": {"name": NARRATION_JOB}}
             await db.commit()
     except Exception:
@@ -258,18 +289,18 @@ async def run_scenario_deduction(challenge_id: UUID) -> None:
     await enqueue_scenario_job(NARRATION_JOB, challenge_id)
 
 
-async def _narrate(challenge: ScenarioChallengeRun, side: str, *, stream=None) -> str:
+async def _narrate(challenge: ScenarioChallengeRun, side: str, *, stream=None, personal: bool = False) -> str:
     return await narrate_battle(
         scenario=challenge.scenario_snapshot, roster=challenge.roster_snapshot,
         challenger=challenge.challenger_snapshot, deduction=challenge.deduction_json or {},
         adjudication=challenge.adjudication_json or {}, strategy=_committed_strategy(challenge),
-        side=side, stream=stream, challenge_id=challenge.id,
+        side=side, stream=stream, challenge_id=challenge.id, personal=personal,
     )
 
 
 async def narrate_battle(*, scenario: dict, roster: dict, challenger: dict, deduction: dict,
                          adjudication: dict, strategy: str, side: str,
-                         challenge_id: UUID | None, stream=None) -> str:
+                         challenge_id: UUID | None, stream=None, personal: bool = False) -> str:
     if side == "global":
         action = _action_fact(challenger.get("character_name", "挑战者奇人"), strategy)
         context = _battle_context(scenario=scenario, roster=roster, challenger=challenger, action=action)
@@ -297,7 +328,8 @@ async def narrate_battle(*, scenario: dict, roster: dict, challenger: dict, dedu
             "outline": redact_ability_names(render_outline(items), names),
             "repair": "",
         }
-    return await stream_narration(stream=stream, side=side, chain=chain, kwargs=kwargs, challenge_id=challenge_id)
+    return await stream_narration(stream=stream, side=side, chain=chain, kwargs=kwargs,
+                                  challenge_id=challenge_id, personal=personal and side != "global")
 
 
 async def run_scenario_narration(challenge_id: UUID) -> None:
@@ -324,7 +356,8 @@ async def run_scenario_narration(challenge_id: UUID) -> None:
 
             async def save_lane(side: str) -> None:
                 output_stream = stream if side != "global" or god_live else None
-                text = await _narrate(challenge, side, stream=output_stream)
+                with billing_scope(battle_billing(challenge), challenge.challenger_id) as billing:
+                    text = await _narrate(challenge, side, stream=output_stream, personal=owner_view)
                 async with async_session_factory() as db:
                     row = await db.get(ScenarioChallengeRun, challenge_id, with_for_update=True)
                     if not _owns_scenario_job(row, claim):
@@ -334,6 +367,7 @@ async def run_scenario_narration(challenge_id: UUID) -> None:
                     else:
                         checkpoint = row.derived.get("narration_texts", {})
                         row.derived = {**row.derived, "narration_texts": {**checkpoint, side: text}}
+                    stage_settlement(db, billing)
                     await db.commit()
 
             results = await asyncio.gather(*(save_lane(side) for side in missing), return_exceptions=True)
@@ -379,10 +413,12 @@ async def retry_scenario_narration(challenge_id: UUID, side: str) -> None:
         await db.commit()
 
     text = ""
-    try:
-        text = (await _narrate(challenge, side)).strip()
-    except Exception:
-        logger.warning("scenario_narration_retry_failed id=%s side=%s", challenge_id, side, exc_info=True)
+    with billing_scope(battle_billing(challenge), challenge.challenger_id) as billing:
+        billing.prefix = "repair"
+        try:
+            text = (await _narrate(challenge, side)).strip()
+        except Exception:
+            logger.warning("scenario_narration_retry_failed id=%s side=%s", challenge_id, side, exc_info=True)
 
     async with async_session_factory() as db:
         challenge = await db.get(ScenarioChallengeRun, challenge_id, with_for_update=True)
@@ -406,6 +442,9 @@ async def retry_scenario_narration(challenge_id: UUID, side: str) -> None:
             "narration_status": {**derived["narration_status"], side: "ready" if text else "unavailable"},
             "narration_claims": claims,
         }
+        if text:
+            stage_settlement(db, billing)
+        finish_battle_billing(db, challenge)
         await db.commit()
 
 
@@ -466,6 +505,7 @@ async def _settle_if_ready(challenge_id: UUID, stream, claim: str) -> None:
                     roster_row.completed_count = len(values)
         roster_abilities = list(challenge.roster_snapshot.get("abilities", []))
         roster_id, challenger_id = challenge.roster_id, challenge.challenger_id
+        finish_battle_billing(db, challenge)
         await db.commit()
 
     # turn 按侧别拆分并施推演门控：挑战者侧只含己方正文；推演全文仅在该观看者已知全部奇术后携带
@@ -556,10 +596,14 @@ async def save_guess_match(challenge_id: UUID, round_id: str, match: dict) -> No
         if progress:
             progress.cracked_cards = cards
             progress.guess_rounds = [update(item) for item in progress.guess_rounds]
+        billing = current_billing.get()
+        if billing is not None and match["status"] == "complete":
+            stage_settlement(db, billing, step=f'pair:{match["atom_index"]}:{match["card_index"]}')
         await db.commit()
 
 
 async def run_guess_round(challenge_id: UUID, round_id: str, text: str) -> None:
+    billing = None
     try:
         async with async_session_factory() as db:
             challenge = await db.get(ScenarioChallengeRun, challenge_id)
@@ -570,13 +614,14 @@ async def run_guess_round(challenge_id: UUID, round_id: str, text: str) -> None:
             cards = guess_cards(progress, abilities)
         items = await run_guess_split(text)
         await save_guess_split(challenge_id, round_id, items)
-        await run_guess_matching(
-            items=items,
-            abilities=abilities,
-            cards=cards,
-            trace_context={"kind": "scenario", "trace_id": str(challenge_id)},
-            on_match=lambda match: save_guess_match(challenge_id, round_id, match),
-        )
+        with billing_scope(f"guess:{challenge_id}:{round_id}", challenge.challenger_id) as billing:
+            await run_guess_matching(
+                items=items,
+                abilities=abilities,
+                cards=cards,
+                trace_context={"kind": "scenario", "trace_id": str(challenge_id)},
+                on_match=lambda match: save_guess_match(challenge_id, round_id, match),
+            )
         async with async_session_factory() as db:
             challenge = await db.get(ScenarioChallengeRun, challenge_id)
             progress = await db.get(ScenarioRosterProgress, {"roster_id": challenge.roster_id, "challenger_id": challenge.challenger_id}) if challenge else None
@@ -587,6 +632,9 @@ async def run_guess_round(challenge_id: UUID, round_id: str, text: str) -> None:
                 progress.cracked_cards = guess_cards(progress, list(challenge.roster_snapshot.get("abilities", [])))
             if challenge:
                 challenge.guess_in_flight = False
+            if billing is not None:
+                billing.accepted.clear()
+                stage_settlement(db, billing, finish=True)
             await db.commit()
     except Exception:  # noqa: BLE001 - 流式节点失败后留下可恢复的挑战状态
         async with async_session_factory() as db:
@@ -598,6 +646,9 @@ async def run_guess_round(challenge_id: UUID, round_id: str, text: str) -> None:
                 if progress:
                     progress.guess_credits += 1
                     progress.guess_rounds = [{**item, "status": "failed"} if item.get("id") == round_id else item for item in progress.guess_rounds]
+                if billing is not None:
+                    billing.accepted.clear()
+                    stage_settlement(db, billing, finish=True)
                 await db.commit()
 
 
@@ -619,10 +670,14 @@ async def save_verify_result(challenge_id: UUID, card_index: int, verdict: dict)
         else:
             card["missing"] = verdict["missing"]
         progress.cracked_cards = cards
+        billing = current_billing.get()
+        if billing is not None:
+            stage_settlement(db, billing, step=f"verify:{card_index}")
         await db.commit()
 
 
-async def run_guess_verify(challenge_id: UUID) -> None:
+async def run_guess_verify(challenge_id: UUID, operation_id: str | None = None) -> None:
+    billing = None
     try:
         async with async_session_factory() as db:
             challenge = await db.get(ScenarioChallengeRun, challenge_id)
@@ -636,18 +691,22 @@ async def run_guess_verify(challenge_id: UUID) -> None:
             rounds = list(progress.guess_rounds or [])
             history = [item.get("text", "") for item in rounds]
             comments = [item.get("comments", []) for item in rounds]
-        await run_guess_verification(
-            history=history,
-            comments=comments,
-            abilities=abilities,
-            cards=cards,
-            round_no=len(rounds),
-            trace_context={"kind": "scenario", "trace_id": str(challenge_id)},
-            on_result=lambda index, verdict: save_verify_result(challenge_id, index, verdict),
-        )
+        with billing_scope(operation_id or action_id("verify", str(challenge_id)), challenge.challenger_id) as billing:
+            await run_guess_verification(
+                history=history,
+                comments=comments,
+                abilities=abilities,
+                cards=cards,
+                round_no=len(rounds),
+                trace_context={"kind": "scenario", "trace_id": str(challenge_id)},
+                on_result=lambda index, verdict: save_verify_result(challenge_id, index, verdict),
+            )
     finally:
         async with async_session_factory() as db:
             challenge = await db.get(ScenarioChallengeRun, challenge_id)
             if challenge:
                 challenge.verify_in_flight = False
+                if billing is not None:
+                    billing.accepted.clear()
+                    stage_settlement(db, billing, finish=True)
                 await db.commit()

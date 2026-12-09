@@ -107,9 +107,9 @@ SPEC = NodeSpec(
 )
 
 
-def build_pair_judge_chain(llm_config: dict | None = None) -> Runnable:
+def build_pair_judge_chain() -> Runnable:
     """单对奇术对比链：结构化输出 PairVerdict（method="function_calling"）。"""
-    return build_node(SPEC, llm_config=llm_config)
+    return build_node(SPEC)
 
 
 def render_pair_report(verdicts: list[PairVerdict]) -> str:

@@ -88,7 +88,6 @@ async def run_guess_matching(
     cards: list[dict],
     trace_context: dict | None = None,
     build_pair: Callable[..., Runnable] = build_guess_pair_llm,
-    llm_config: dict | None = None,
     on_match: Callable[[dict], Awaitable[None]] | None = None,
 ) -> list[dict]:
     """环节二：每个原子猜测与每门未看破奇术一一配对并发匹配。
@@ -100,6 +99,8 @@ async def run_guess_matching(
     if not items or not pending_cards:
         return []
 
+    gate = asyncio.Semaphore(4)
+
     async def _match(atom_index: int, card_index: int) -> dict:
         result = {
             "atom_index": atom_index + 1,
@@ -110,20 +111,22 @@ async def run_guess_matching(
             "reason": "",
         }
         try:
-            out: PairMatch = await ainvoke_with_reliability(
-                build_pair(llm_config=llm_config),
-                GUESS_PAIR_TEMPLATE.format_messages(
-                    item_text=items[atom_index],
-                    ability=_ability_txt(abilities[card_index]),
-                    existing="\n".join(
-                        f"- {value}"
-                        for value in (cards[card_index].get("matched") or [])
-                    )
-                    or "（暂无）",
-                ),
-                operation="guess_pair",
-                trace_context=trace_context,
-            )
+            async with gate:
+                out: PairMatch = await ainvoke_with_reliability(
+                    build_pair(),
+                    GUESS_PAIR_TEMPLATE.format_messages(
+                        item_text=items[atom_index],
+                        ability=_ability_txt(abilities[card_index]),
+                        existing="\n".join(
+                            f"- {value}"
+                            for value in (cards[card_index].get("matched") or [])
+                        )
+                        or "（暂无）",
+                    ),
+                    operation="guess_pair",
+                    step=f"pair:{atom_index + 1}:{card_index + 1}",
+                    trace_context=trace_context,
+                )
             text_value = str(getattr(out, "text", "") or "").strip()
             verdict = _normalize_verdict(getattr(out, "verdict", "不能确定"))
             result.update({"status": "complete", "text": text_value or items[atom_index], "verdict": verdict, "reason": str(getattr(out, "reason", "") or "")})
@@ -133,12 +136,13 @@ async def run_guess_matching(
 
     pairs = [(ai, ci) for ai in range(len(items)) for ci in pending_cards]
     results: list[dict] = []
-    tasks = [asyncio.create_task(_match(ai, ci)) for ai, ci in pairs]
-    for task in asyncio.as_completed(tasks):
-        match = await task
-        results.append(match)
-        if on_match is not None:
-            await on_match(match)
+    async with asyncio.TaskGroup() as group:
+        tasks = [group.create_task(_match(ai, ci)) for ai, ci in pairs]
+        for task in asyncio.as_completed(tasks):
+            match = await task
+            results.append(match)
+            if on_match is not None:
+                await on_match(match)
     return results
 
 
@@ -151,7 +155,6 @@ async def run_guess_verification(
     round_no: int,
     trace_context: dict | None = None,
     build_verify: Callable[..., Runnable] = build_guess_verify_llm,
-    llm_config: dict | None = None,
     on_result: Callable[[int, dict], Awaitable[None]] | None = None,
 ) -> list[dict]:
     """对全部未看破卡并发检定（环节三），就地更新传入的 cards 并返回同一列表。
@@ -164,34 +167,39 @@ async def run_guess_verification(
     if not pending:
         return cards
 
+    gate = asyncio.Semaphore(4)
+
     async def _verify_card(ci: int) -> tuple[int, dict]:
         try:
-            v = await ainvoke_with_reliability(
-                build_verify(llm_config=llm_config),
-                GUESS_VERIFY_TEMPLATE.format_messages(
-                    history=_chat_log(history, comments, card_index=ci + 1),
-                    ability=_ability_txt(abilities[ci]),
-                ),
-                operation="guess_verify",
-                trace_context=trace_context,
-            )
+            async with gate:
+                v = await ainvoke_with_reliability(
+                    build_verify(),
+                    GUESS_VERIFY_TEMPLATE.format_messages(
+                        history=_chat_log(history, comments, card_index=ci + 1),
+                        ability=_ability_txt(abilities[ci]),
+                    ),
+                    operation="guess_verify",
+                    step=f"verify:{ci}",
+                    trace_context=trace_context,
+                )
             return ci, {"cracked": bool(v.cracked), "missing": (v.missing or "").strip()}
         except Exception:  # noqa: BLE001 - 单卡检定失败视为未看破，不降级整轮
             return ci, {"cracked": False, "missing": VERIFY_FAIL_MISSING}
 
-    for task in asyncio.as_completed([asyncio.create_task(_verify_card(ci)) for ci in pending]):
-        ci, verdict = await task
-        card = cards[ci]
-        card["verifies"] = list(card.get("verifies") or []) + [
-            {"round": round_no, "cracked": verdict["cracked"], "missing": verdict["missing"]}
-        ]
-        if verdict["cracked"]:
-            card["cracked"] = True
-            card["cracked_round"] = round_no
-            card["missing"] = ""
-        else:
-            card["missing"] = verdict["missing"]
-        if on_result is not None:
-            await on_result(ci, verdict)
+    async with asyncio.TaskGroup() as group:
+        for task in asyncio.as_completed([group.create_task(_verify_card(ci)) for ci in pending]):
+            ci, verdict = await task
+            card = cards[ci]
+            card["verifies"] = list(card.get("verifies") or []) + [
+                {"round": round_no, "cracked": verdict["cracked"], "missing": verdict["missing"]}
+            ]
+            if verdict["cracked"]:
+                card["cracked"] = True
+                card["cracked_round"] = round_no
+                card["missing"] = ""
+            else:
+                card["missing"] = verdict["missing"]
+            if on_result is not None:
+                await on_result(ci, verdict)
 
     return cards
