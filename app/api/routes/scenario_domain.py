@@ -726,16 +726,25 @@ async def challenge_stream(challenge_id: UUID, current: Annotated[User, Depends(
     def encode(event: dict) -> str:
         return f"event: {event['type']}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"
 
-    async def events():
-        if status == "failed":
-            yield encode({"type": "error", "message": "挑战准备失败，请重新开始。"})
-            return
+    def terminal_event(status: str | None) -> dict | None:
+        if status is None or status == "failed":
+            return {"type": "error", "message": "挑战准备失败，请重新开始。"}
         if status in {"won", "lost"}:
-            yield encode({"type": "done", "status": status})
+            return {"type": "done", "status": status}
+        return None
+
+    async def events():
+        if terminal := terminal_event(status):
+            yield encode(terminal)
             return
         stream = get_scenario_stream(challenge_id)
         queue, snapshot = await stream.subscribe(side=side)
         try:
+            async with async_session_factory() as db:
+                latest = await db.scalar(select(ScenarioChallengeRun.status).where(ScenarioChallengeRun.id == challenge_id))
+            if terminal := terminal_event(latest):
+                yield encode(terminal)
+                return
             for event in snapshot:
                 yield encode(event)
                 if event["type"] in {"done", "error"}:
@@ -746,6 +755,8 @@ async def challenge_stream(challenge_id: UUID, current: Annotated[User, Depends(
                 except TimeoutError:
                     yield ": keepalive\n\n"
                     continue
+                if event is None:
+                    return
                 yield encode(event)
                 if event["type"] in {"done", "error"}:
                     return

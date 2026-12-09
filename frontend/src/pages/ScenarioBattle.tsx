@@ -188,6 +188,7 @@ export default function ScenarioBattle() {
     let alive = true;
     let terminal = false;
     let retryTimer: number | undefined;
+    const generations = new Map<string, { id: string; sequence: number }>();
     const reconnect = () => {
       if (alive && !terminal)
         retryTimer = window.setTimeout(() => setStreamRetry((value) => value + 1), 1500);
@@ -197,6 +198,24 @@ export default function ScenarioBattle() {
       {
         onEvent: (event) => {
           if (!alive) return;
+          if (typeof event.generation === "string" &&
+            /^(deduction|narration)_(chunk|reset|snapshot)$/.test(event.type)) {
+            const key = event.type.split("_")[0] + ":" + event.side;
+            const sequence = Number(event.sequence ?? -1);
+            const previous = generations.get(key);
+            if (previous && (event.generation < previous.id ||
+              (event.generation === previous.id && sequence >= 0 && sequence <= previous.sequence))) return;
+            generations.set(key, { id: event.generation, sequence });
+          }
+          if (event.type === "deduction_reset") {
+            setLiveDeduction("");
+            return;
+          }
+          if (event.type === "narration_reset") {
+            if (event.side === "guardian") setLiveGuardian("");
+            else setLiveOwn("");
+            return;
+          }
           if (event.type === "deduction_chunk") {
             // 推演只有一条、side 恒为 challenger；服务端已按订阅侧过滤，收到即该看
             setLiveDeduction((current) => current + String(event.text ?? ""));

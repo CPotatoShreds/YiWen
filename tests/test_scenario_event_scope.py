@@ -38,6 +38,65 @@ _SKELETON = BattleSkeleton(
 )
 
 
+@pytest.mark.asyncio
+async def test_reconnect_on_another_instance_only_replays_current_visible_generation():
+    challenge = uuid4()
+    publisher = stream_module.ScenarioChallengeStream(challenge)
+    for kind, generation, sequence, text in [
+        ("deduction_reset", "1000:first", 0, ""),
+        ("deduction_chunk", "1000:first", 1, "废弃片段"),
+        ("deduction_reset", "1001:fallback", 0, ""),
+        ("deduction_chunk", "1001:fallback", 1, "本轮正文"),
+        ("deduction_chunk", "1000:first", 2, "迟到的片段"),
+    ]:
+        await publisher.publish({"type": kind, "generation": generation, "sequence": sequence,
+                                 "side": "challenger", "text": text}, replay=False)
+    reconnect = stream_module.ScenarioChallengeStream(challenge)
+    challenger, snapshots = await reconnect.subscribe(side="challenger")
+    guardian, guardian_snapshots = await reconnect.subscribe(side="guardian")
+    try:
+        assert snapshots == [{"type": "deduction_snapshot", "side": "challenger", "generation": "1001:fallback",
+                              "sequence": 1, "text": "本轮正文"}]
+        assert not guardian_snapshots
+    finally:
+        reconnect.unsubscribe(challenger)
+        reconnect.unsubscribe(guardian)
+
+
+@pytest.mark.asyncio
+async def test_relay_restores_snapshot_after_missing_fragments():
+    challenge = uuid4()
+    publisher = stream_module.ScenarioChallengeStream(challenge)
+    replica = stream_module.ScenarioChallengeStream(challenge)
+    challenger, _ = await replica.subscribe(side="challenger")
+    guardian, _ = await replica.subscribe(side="guardian")
+    try:
+        reset = {"type": "deduction_reset", "generation": "2:latest", "sequence": 0, "side": "challenger"}
+        first = {**reset, "type": "deduction_chunk", "sequence": 1, "text": "前半"}
+        second = {**first, "sequence": 2, "text": "后半"}
+        for event in (reset, first, second):
+            await publisher.publish(event, replay=False)
+        await replica.relay(second)
+        await replica.relay(first)
+        assert challenger.get_nowait() == {**second, "type": "deduction_snapshot", "text": "前半后半"}
+        assert challenger.empty() and guardian.empty()
+    finally:
+        replica.unsubscribe(challenger)
+        replica.unsubscribe(guardian)
+
+
+@pytest.mark.asyncio
+async def test_stalled_sse_subscriber_is_disconnected_with_a_bounded_queue():
+    stream = stream_module.ScenarioChallengeStream(uuid4())
+    queue, _ = await stream.subscribe(side="challenger")
+    try:
+        for index in range(queue.maxsize + 1):
+            stream._fanout({"type": "deduction_chunk", "side": "challenger", "text": str(index)})
+        assert queue.get_nowait() is None and queue.empty()
+    finally:
+        stream.unsubscribe(queue)
+
+
 @pytest.fixture(autouse=True)
 async def _schema():
     async with engine.begin() as conn:
