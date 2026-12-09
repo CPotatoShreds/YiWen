@@ -66,6 +66,7 @@ These guidelines are working if: fewer unnecessary changes in diffs, fewer rewri
 ### 启动与验证
 
 - 正常启动顺序由根目录 `dev.bat` 负责：`docker compose up -d` → `uvicorn` 后端 `8102` → Vite 前端 `5174`。API 文档为 `http://localhost:8102/api/docs`，前端为 `http://localhost:5174`。
+- 需要运行模型功能时，从 `.env.gateway.example` 创建 `.env.gateway` 并按模板生成存储密钥。`dev.bat` 会在数据库迁移后启动并等待网关就绪。
 - 启动前必须确认 Docker Desktop、`.venv` 和前端 npm 依赖可用；端口被占用时先确认旧进程归属，不要盲目杀进程。
 - 前端依赖只能使用 npm：安装或恢复依赖使用 `cd frontend; npm ci`（严格按 `package-lock.json`），不要对这个项目运行 pnpm。
 - 后端依赖使用 `uv sync`；执行前先停止正在运行的 Python 服务，避免 Windows 文件锁导致虚拟环境损坏。
@@ -79,8 +80,8 @@ These guidelines are working if: fewer unnecessary changes in diffs, fewer rewri
 - **已删除域不要复活**：battle、loadout、board、collection（旧收藏集对战）、friend、leaderboard、notification、anecdote、prompt_debug、管理员试验场（test_battle/test_* 表）均已移除；遇到旧文档或 `__pycache__` 提及它们，以代码现状为准。
 - 后台任务：业务代码 `dispatch("任务名", ...)` 派发，inline 与 arq 共用 `services/scenario/tasks_registry.py`。开始推演时保存策略与快照，scenario_prepare 仅让旧入口等待策略。scenario_deduction 用已提交策略生成分支、走 Jev/Liquid 终审并落 `adjudication_json`，随后落结构化骨架 `deduction_json`。scenario_narration 三路独立转写，按骨架 `outcome` 结算，scenario_narration_retry 补写缺失视角。guess_round、guess_verify 负责猜词。平局/僵持/未达成均判 `failed`。旧逐对与战场裁定、`narration_guard` 模块保留供回滚。SSE 保留 `deduction_chunk`，API 保留 `omniscient` / `god_unlocked`，全局正文只发给本局已解锁者。
 - `app/services/guess/pipeline.py` 是猜词管道：切分（纯正则）→ 原子×奇术并发配对 → 玩家主动检定三环节，回调式逐结果落库。
-- `app/services/llm/reliability.py` 统一收口所有 LLM 调用（硬超时、退避重试、并发闸、llm_traces 追踪）；新增 LLM 调用必须沿用这层。
-- LLM 配置默认来自 `.env` 的 `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL`（OpenAI 兼容协议，不区分 provider）；用户自配方案（llm_profiles，api_key 经 Fernet 加密落库）可覆盖默认。不要把密钥写入代码、测试或提交。
+- `gateway/` 统一访问模型厂商，管理凭证、超时、跨副本限流和点数。Python 节点沿用 `app/services/llm/reliability.py` 处理校验、追踪和网关调用上下文。涉及对方未看破奇术的节点使用平台凭证。
+- 平台厂商密钥、存储密钥、费率和预算配置在 `.env.gateway`。FastAPI 和 worker 使用 `LLM_GATEWAY_TOKEN` 调用 Go。用户仅能配置网关目录内的官方端点和模型，Key 加密写入 `llm_gateway` schema。不要把真实密钥写入代码、测试或提交。
 
 ### 不可随意修改的内容
 

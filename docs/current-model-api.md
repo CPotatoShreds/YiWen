@@ -24,7 +24,9 @@
 | `scenario_roster_abilities` / `scenario_roster_revision_abilities` | 刻印当前/修订的奇术快照，不随用户资产修改而变化 |
 | `scenario_challenge_runs` | 单次挑战的卷、刻印、挑战者快照，以及消息、猜词、派生结果 JSON、`deduction_text`（全局推演正文，终局保留审计）、`adjudication_json`（预推演分支问题/Jev-Liquid 答案/终审文本）和 `deduction_json`（`outcome` achieved/failed、`reason`、主大纲 `outline`、`challenger_outline`、`guardian_outline`）。后两列为内部列，不进入 API 响应 |
 | `scenario_roster_progress` | `(roster_id, challenger_id)` 维度的挑战进度和看破卡片 |
-| `llm_profiles` | 用户自配模型方案，api_key 经 Fernet 加密落库 |
+| `llm_gateway.profiles` / `wallets` | 官方厂商方案（Key 经版本化 AES-GCM 加密）、激活方案、签到余额和路由偏好 |
+| `llm_gateway.actions` / `attempts` / `budgets` | 按业务动作保留用量与结算，按日预留平台成本 |
+| `llm_settlements` | 业务事务里的待确认结果，网关幂等接收 |
 | `refresh_tokens` | 刷新令牌 sha256 哈希，支持旋转与吊销 |
 | `admin_audit_logs` | 管理操作审计（操作者/动作/对象/详情） |
 | `llm_traces` / `request_logs` | LLM 与 HTTP 审计记录 |
@@ -74,13 +76,15 @@
 
 管理员保留 `/admin/stats`、`/admin/users`、`/admin/abilities`（含 `backfill`）、`/admin/audit-logs`、`/admin/traffic` 和 `/admin/llm-traces`。
 
-用户模型方案保留 `/llm-profiles/public-key`、`GET/POST/PUT/DELETE /llm-profiles`、`activate` 和 `test`。
+用户通过 `GET /llm/providers` 取得官方厂商与模型目录。方案使用 `GET/POST /llm-profiles`、`PUT/DELETE /llm-profiles/{id}`，以及 `POST /llm-profiles/{id}/activate` 或 `test`。写入选择厂商和模型，地址由网关决定。旧方案重新录入 Key 后可激活。
+
+`GET /llm/credits` 返回余额、可用点数和今日签到状态。`POST /llm/credits/check-in` 按上海日历日发放 100 点，余额上限 1,000 点。`PUT /llm/preference` 接受 `personal` 或 `platform`。`GET /llm/usage` 返回最近结算的业务动作、点数以及各节点用量来源，缺失尾包的估算值单独标记。
 
 所有非公开接口需要登录；`/admin/**` 需要管理员权限。
 
 ## 迁移
 
-当前 Alembic head 为 `10df8c9932de`。该迁移新增会话标识并定向清理旧山道教程关卡、刻印和对局进度。历史迁移见 [清理记录-02-migrations.md](清理记录-02-migrations.md)。
+当前 Alembic head 为 `43b17a6f82de`。该迁移新增网关 schema 与结算确认表，旧模型方案仅复制非密钥字段。历史迁移见 [清理记录-02-migrations.md](清理记录-02-migrations.md)。
 
 ## 正式关卡
 
