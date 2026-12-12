@@ -1,6 +1,6 @@
 // 小天下集推演的共享模型：阶段、行迹文案、历史条目形状。
 // 单主视角制（2026-09-15）：不再有视角切换——书页只呈现"自己"的叙述，推演全文经看破解锁后附加。
-export type Stage = "loading" | "compare" | "ready" | "thinking" | "views" | "result";
+export type Stage = "loading" | "thinking" | "views" | "result";
 export type Message = {
   role: string;
   text?: string;
@@ -12,9 +12,6 @@ export type Message = {
 
 export const STAGE_TEXT: Record<Stage, string> = {
   loading: "正在接入小天下集",
-  // 比对与推演对读者是同一段等待（都是「全知推演正在落墨」），文案不给中间态
-  compare: "推演中",
-  ready: "推演中",
   thinking: "推演中",
   views: "正在转写双方视角",
   result: "本次推演已成卷",
@@ -31,7 +28,5 @@ export type ScenarioHistoryItem = {
   strategy?: string;
 };
 
-const IN_PROGRESS = new Set(["preparing", "active", "resolving"]);
-
 /** 未终局的回合仍属当前擂台，不归档。 */
-export const isInProgress = (status: string) => IN_PROGRESS.has(status);
+export const isInProgress = (status: string) => status === "resolving";

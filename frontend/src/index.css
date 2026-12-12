@@ -980,7 +980,7 @@ button.codex__slot:hover svg { transform: translateX(2px); }
 .scenario-challenge .world-story__head { align-items: flex-start; }
 .scenario-stream-status { flex: none; align-self: center; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .scenario-stream-status.is-ready { border-color: color-mix(in srgb, var(--success) 40%, var(--line)); background: var(--success-soft); color: var(--success); }
-.scenario-stream-status.is-compare, .scenario-stream-status.is-thinking, .scenario-stream-status.is-views { border-color: color-mix(in srgb, var(--accent) 38%, var(--line)); background: var(--accent-soft); color: var(--accent-strong); }
+.scenario-stream-status.is-thinking, .scenario-stream-status.is-views { border-color: color-mix(in srgb, var(--accent) 38%, var(--line)); background: var(--accent-soft); color: var(--accent-strong); }
 .scenario-challenge .world-message--god { align-self: stretch; max-width: none; }
 .scenario-challenge .world-message--god p { background: color-mix(in srgb, var(--ground-2) 68%, var(--surface)); }
 .scenario-challenge .world-message.is-streaming p::after { content: ""; display: inline-block; width: 5px; height: 1em; margin-left: 3px; vertical-align: -2px; background: var(--accent); animation: pulse 1.1s var(--ease) infinite; }
@@ -1655,7 +1655,7 @@ button.codex__slot:hover svg { transform: translateX(2px); }
   .roster-wheel { padding-inline: 26px; }
 }
 
-/* ── 登录/注册表单增强（账号体系改版：邮箱注册 + 严肃化登录页）── */
+/* ── 登录与注册表单 ── */
 .auth-alert {
   border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
   background: var(--accent-soft);
@@ -1800,8 +1800,7 @@ button.codex__slot:hover svg { transform: translateX(2px); }
 .scenario-sheet .err { margin-top: 12px; }
 
 /* ---------- 其三 · 行迹书页 ---------- */
-/* 纸页恒独占整行：成卷/出错的旁注卡片绝对定位在纸页外侧的空白带上，纸页自身一像素不动——
-   旧版在此处切双栏，纸页被挤窄导致正文重排、滚动位置作废，已废。 */
+/* 纸页独占整行，成卷或出错的旁注卡片定位在纸页外侧。 */
 .scenario-book { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); padding: 20px 24px 24px; }
 /* 成卷旁注：浮在纸页右外侧（正文按 80ch 撑满纸内，纸里已没有空档，放纸内必压字）。
    right 的基准是 .scenario-book 的 padding box（距纸页右缘已有 24px），

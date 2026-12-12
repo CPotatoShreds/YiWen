@@ -11,7 +11,7 @@ export type Level = { id: string; number: number; name: string; subtitle: string
 type Card = { index: number; cracked: boolean; name?: string; effect?: string; missing?: string };
 type Round = { id: string; text: string; comments: { index: number; items: { text: string; verdict: string }[] }[] };
 export type Panel = { cracked_cards: Card[]; guess_rounds: Round[]; guess_credits: number; needs_refresh: boolean; job: { done: number; total: number } | null; error: string };
-type Detail = Level & {
+export type LevelDetailData = Level & {
   scenario: ScenarioDraft; roster: { character_name: string; character_bio: string };
   my_progress: Panel; my_challenges: { id: string; status: string; won: boolean | null; challenger_character_name: string }[];
 };
@@ -112,20 +112,20 @@ export function Inquiries({ id, panel, reload, prompt = false }: { id: string; p
 export function LevelDetail() {
   const { id = "" } = useParams();
   const path = `/levels/${id}`;
-  const [level, setLevel] = useState<Detail>();
+  const [level, setLevel] = useState<LevelDetailData>();
   const [people, setPeople] = useState<Character[]>([]);
   const [chosen, setChosen] = useState("");
   const [error, setError] = useState("");
-  const load = () => api<Detail>(path, { cache: "no-store" }).then(setLevel).catch(e => setError(e.message));
+  const load = () => api<LevelDetailData>(path, { cache: "no-store" }).then(setLevel).catch(e => setError(e.message));
   useEffect(() => {
-    api<Detail>(path, { cache: "no-store" }).then(setLevel).catch(e => setError(e.message));
+    api<LevelDetailData>(path, { cache: "no-store" }).then(setLevel).catch(e => setError(e.message));
     api<Character[]>("/creator/characters", { cache: "no-store" }).then(rows => setPeople(rows.filter(c => c.ability_ids.length))).catch(e => setError(e.message));
   }, [path]);
   if (!level) return <p>{error || "正在翻阅…"}</p>;
   const s = level.scenario;
   const selected = chosen || people[0]?.id;
   const workshop = `/yiwenlu?level=${id}`;
-  const pending = level.my_challenges.find(r => ["preparing", "active", "resolving"].includes(r.status));
+  const pending = level.my_challenges.find(r => r.status === "resolving");
   return <PageShell width="read" title={s.name} eyebrow={`第 ${level.number} 关`} subtitle={s.subtitle || s.introduction}
     back={{ to: "/levels" }} actions={level.passed ? <SealStamp char="过" size={40} /> : undefined}>
     {error && <p className="err">{error}</p>}

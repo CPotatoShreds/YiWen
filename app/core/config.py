@@ -1,6 +1,5 @@
 """应用配置：所有可调参数统一走环境变量（见 .env.example）。"""
 from functools import lru_cache
-from typing import Literal
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -23,7 +22,7 @@ class Settings(BaseSettings):
     DEBUG: bool = False
 
     # 数据库（默认本地 Docker PostgreSQL，见 docker-compose.yml；测试用独立临时库）
-    DATABASE_URL: str = "postgresql+asyncpg://ynfight:ynfight@localhost:5432/ynfight"
+    DATABASE_URL: str = "postgresql+asyncpg://ynfight:ynfight@localhost:5432/ynfight_dev"
     # 连接池：生产默认开启（asyncpg 连接绑定事件循环，单 worker 单 loop 下池化安全）。
     # 测试用 TestClient 每个测试函数独立事件循环，池化连接会孤儿化，conftest 设 false 回退
     # 每会话新建连接（NullPool）。
@@ -31,12 +30,9 @@ class Settings(BaseSettings):
     DB_POOL_SIZE: int = 20
     DB_MAX_OVERFLOW: int = 60  # 池满后可临时超出到 pool_size + max_overflow（受 PG max_connections 约束）
 
-    # Redis（缓存：奇术逐对比对结果；LRU 淘汰，见 docker-compose.yml）
-    REDIS_URL: str = "redis://localhost:6380/0"
-    TUTORIAL_REDIS_URL: str = "redis://127.0.0.1:6381/0"
-    TUTORIAL_SOURCE_DAILY_LIMIT: int = 30
-    TUTORIAL_GLOBAL_DAILY_LIMIT: int = 300
-
+    # SSE 快照与事件，及单独的限流实例。
+    REDIS_URL: str = "redis://127.0.0.1:6380/0"
+    LLM_LIMIT_REDIS_URL: str = "redis://127.0.0.1:6382/0"
     # 安全 / JWT
     SECRET_KEY: str = DEV_DEFAULT_SECRET
     JWT_ALGORITHM: str = "HS256"
@@ -46,20 +42,15 @@ class Settings(BaseSettings):
     AUTH_REFRESH_COOKIE_NAME: str = "ynfight_refresh"  # 限路径 /api/auth，仅认证端点携带
     AUTH_COOKIE_SECURE: bool | None = None  # 未显式设置时按 DEBUG 推导
 
-    # 限流（slowapi 装饰器模式，Redis 共享计数；登录/注册/创建挑战三个敏感端点）
+    # 限流（slowapi 装饰器模式，Redis 共享计数；登录与注册）
     RATELIMIT_LOGIN: str = "5/minute"
     RATELIMIT_REGISTER: str = "10/minute"
-    RATELIMIT_CHALLENGE: str = "30/minute"
 
     # 日志：LOG_JSON=true 输出结构化 JSON（生产日志采集用），默认人类可读文本
     LOG_JSON: bool = False
 
     # Metrics（/metrics 根路径；生产建议网络层限制来源）
     METRICS_ENABLED: bool = True
-
-    # 后台任务派发：inline=进程内 create_task（默认，行为同旧版）；arq=独立 worker（重试+崩溃恢复，
-    # 需另起 `uv run arq app.worker.WorkerSettings`）
-    TASK_QUEUE_MODE: Literal["inline", "arq"] = "inline"
 
     # 数据保留：日志类数据滚动清理（0=永久保留）
     LLM_TRACE_RETENTION_DAYS: int = 90
@@ -68,15 +59,8 @@ class Settings(BaseSettings):
     # CORS：允许 React 开发服务器访问（localhost / 127.0.0.1 两种入口）
     CORS_ORIGINS: list[str] = ["http://localhost:5174", "http://127.0.0.1:5174"]
 
-    # FastAPI 与 worker 只持有网关服务凭证。模型密钥由 Go 读取。
+    # FastAPI 只读取 AI 服务健康状态。
     LLM_GATEWAY_URL: str = "http://127.0.0.1:8110"
-    LLM_GATEWAY_TOKEN: str = "local-development-llm-gateway"
-    LLM_MODEL: str = "deepseek-flash"
-
-    # OpenRouter Decisions API（非 OpenAI Chat Completions）：Jev 主选，Liquid 做 A/B。
-    # 生产钉版本化模型 ID，不要用 ~typesafe/jev-latest（别名随发版漂移会改变答案）。
-    DECISION_MODEL_PRIMARY: str = "typesafe/jev-1.14"
-    DECISION_MODEL_CHALLENGER: str = "liquid/d1.2-ultra"
 
     @property
     def auth_cookie_secure(self) -> bool:
@@ -84,10 +68,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_security(self) -> "Settings":
+        if self.JWT_ALGORITHM not in {"HS256", "HS384", "HS512"}:
+            raise ValueError("JWT_ALGORITHM 必须为 HS256、HS384 或 HS512")
         if not self.DEBUG and self.SECRET_KEY == DEV_DEFAULT_SECRET:
             raise ValueError("生产环境必须设置 SECRET_KEY")
-        if min(self.TUTORIAL_SOURCE_DAILY_LIMIT, self.TUTORIAL_GLOBAL_DAILY_LIMIT) < 1:
-            raise ValueError("教程限流必须大于 0")
         if self.ACCESS_TOKEN_EXPIRE_MINUTES <= 0:
             raise ValueError("ACCESS_TOKEN_EXPIRE_MINUTES 必须大于 0")
         return self

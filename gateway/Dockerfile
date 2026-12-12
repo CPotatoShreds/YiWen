@@ -4,6 +4,7 @@ ARG GOPROXY=https://proxy.golang.org|https://goproxy.cn|direct
 COPY go.mod go.sum ./
 RUN go mod download
 COPY *.go ./
+COPY internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -o /llm-gateway .
 
 FROM alpine:3.23

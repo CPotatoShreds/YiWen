@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"os"
 	"strconv"
@@ -14,15 +15,16 @@ import (
 )
 
 const (
-	microsPerPoint = 1_000
-	checkinPoints  = 100
-	walletCap      = 1_000
-	maxTokens      = 32_768
-	maxBody        = 1 << 20
-	maxResponse    = 8 << 20
-	hardTimeout    = 120 * time.Second
-	idleTimeout    = 40 * time.Second
-	decisionTime   = 30 * time.Second
+	multiplierScale = 1_000
+	tokensPerPoint  = 1_000
+	checkinPoints   = 30
+	walletCap       = 300
+	maxTokens       = 32_768
+	maxBody         = 1 << 20
+	maxResponse     = 8 << 20
+	hardTimeout     = 120 * time.Second
+	idleTimeout     = 40 * time.Second
+	decisionTime    = 30 * time.Second
 )
 
 type model struct {
@@ -61,21 +63,14 @@ func lookupModel(providerID, id string) (provider, model, bool) {
 	return provider{}, model{}, false
 }
 
-// All rates are integer micro-CNY per million tokens.
-type tariff struct {
-	Input  int64 `json:"input"`
-	Output int64 `json:"output"`
-	Cached int64 `json:"cached"`
-}
-
 type configuration struct {
 	Listen, DB, Redis, Token                                     string
 	PlatformURL, PlatformKey, Model                              string
 	DecisionURL, DecisionKey                                     string
 	Primary, Challenger                                          string
 	EncryptionKey                                                []byte
-	Rates                                                        map[string]tariff
-	Budgets                                                      map[string]int64
+	Multipliers                                                  map[string]int64
+	DailyTokenBudget                                             int64
 	RPM, Inflight, UserRPM, UserInflight, AccountRPM, AccountTPM int
 	Location                                                     *time.Location
 }
@@ -96,7 +91,6 @@ func loadConfig() (configuration, error) {
 		DecisionURL: env("DECISION_API_URL", "https://openrouter.ai/api/alpha/decisions"),
 		DecisionKey: os.Getenv("DECISION_API_KEY"),
 		Primary:     os.Getenv("DECISION_MODEL_PRIMARY"), Challenger: os.Getenv("DECISION_MODEL_CHALLENGER"),
-		Budgets: map[string]int64{},
 	}
 	var err error
 	cfg.EncryptionKey, err = base64.URLEncoding.DecodeString(os.Getenv("LLM_GATEWAY_STORAGE_KEY"))
@@ -107,23 +101,25 @@ func loadConfig() (configuration, error) {
 	if err != nil {
 		return cfg, err
 	}
-	if err = json.Unmarshal([]byte(env("LLM_TARIFFS", "{}")), &cfg.Rates); err != nil {
-		return cfg, fmt.Errorf("invalid LLM_TARIFFS: %w", err)
+	var rawMultipliers map[string]*float64
+	if err = json.Unmarshal([]byte(env("LLM_MODEL_MULTIPLIERS", "{}")), &rawMultipliers); err != nil || rawMultipliers == nil {
+		return cfg, errors.New("LLM_MODEL_MULTIPLIERS must be a JSON object")
 	}
-	for id, rate := range cfg.Rates {
-		if rate.Input <= 0 || rate.Output <= 0 || rate.Cached < 0 || rate.Cached > rate.Input ||
-			rate.Input > 1_000_000_000 || rate.Output > 1_000_000_000 {
-			return cfg, fmt.Errorf("invalid tariff: %s", id)
+	cfg.Multipliers = make(map[string]int64, len(rawMultipliers))
+	for id, value := range rawMultipliers {
+		if id == "" || value == nil || *value < 0 || *value > 100 {
+			return cfg, fmt.Errorf("invalid multiplier: %s", id)
 		}
+		scaled := *value * multiplierScale
+		rounded := math.Round(scaled)
+		if math.Abs(scaled-rounded) > 1e-8 {
+			return cfg, fmt.Errorf("multiplier has more than three decimal places: %s", id)
+		}
+		cfg.Multipliers[id] = int64(rounded)
 	}
-	for bucket, key := range map[string]string{
-		"global": "LLM_DAILY_BUDGET_MICROS", "tutorial": "LLM_TUTORIAL_BUDGET_MICROS", "decision": "LLM_DECISION_BUDGET_MICROS",
-	} {
-		value, parseErr := strconv.ParseInt(env(key, "0"), 10, 64)
-		if parseErr != nil || value < 0 {
-			return cfg, fmt.Errorf("invalid %s", key)
-		}
-		cfg.Budgets[bucket] = value
+	cfg.DailyTokenBudget, err = strconv.ParseInt(env("LLM_DAILY_TOKEN_BUDGET", "0"), 10, 64)
+	if err != nil || cfg.DailyTokenBudget < 0 {
+		return cfg, errors.New("invalid LLM_DAILY_TOKEN_BUDGET")
 	}
 	for key, item := range map[string]struct {
 		target       *int

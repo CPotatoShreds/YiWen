@@ -51,7 +51,7 @@ export default function ScenarioRecords() {
   useEffect(() => {
     if (!scenarioSlug || !rosterId) return;
     let alive = true;
-    api<RosterContext>(`/scenarios/${scenarioSlug}/rosters/${rosterId}?member_view=true`)
+    api<RosterContext>(`/scenarios/${scenarioSlug}/rosters/${rosterId}`)
       .then((data) => alive && setContext(data))
       .catch((cause: Error) => alive && setError(cause.message));
     return () => {
@@ -83,7 +83,7 @@ export default function ScenarioRecords() {
   }, [activeId]);
 
   const refreshingDetail = detail?.id === activeId && (
-    detail?.status === "resolving" || detail?.status === "preparing" ||
+    detail?.status === "resolving" ||
     Object.values(detail?.narration_status ?? {}).includes("retrying")
   );
   useEffect(() => {

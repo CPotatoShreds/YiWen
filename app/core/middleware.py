@@ -24,7 +24,7 @@ from app.models.request_log import RequestLog
 logger = get_logger("middleware")
 
 # 不记录的健康/文档轮询路径（health 轮询会淹没接口 TOP；/api/admin/* 计入审计）
-_SKIP_PREFIXES = ("/api/health", "/api/ready", "/api/docs", "/api/openapi.json", "/api/redoc", "/api/tutorial")
+_SKIP_PREFIXES = ("/api/health", "/api/ready", "/api/docs", "/api/openapi.json", "/api/redoc")
 
 
 async def _write_log(path: str, method: str, status_code: int, duration_ms: int, user_id: int | None) -> None:

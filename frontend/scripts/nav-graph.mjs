@@ -29,8 +29,6 @@ const ENTRY_ROUTES = new Set(["/"]);
 /** 只由重定向/外部进入的路由，允许 0 入边 */
 const EXTERNAL_ALLOWED = new Set([
   "/login", "/register", "/forgot-password", "/terms", "/privacy",
-  // 旧地址兼容：只由外部书签进入，站内已无出口
-  "/scenario-challenges/:id",
 ]);
 /**
  * 这些路由真实可达，但目标 URL 由代码拼出来（pathOf(kind, id)），静态扫描看不到。

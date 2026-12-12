@@ -1,7 +1,6 @@
 """Redis 异步客户端（按事件循环缓存；asyncpg/redis 连接均绑定 loop，跨 loop 复用会撞已关闭循环）。
 
-通用缓存的调用方可按需降级。独立教程使用仅内存的专用 Redis，
-出错时暂停开启和读取，避免丢失限额约束。
+事件 Redis 与限流 Redis 使用独立实例，连接池按地址区分。
 """
 
 import asyncio
@@ -18,8 +17,8 @@ def get_redis() -> aioredis.Redis:
     return _client(get_settings().REDIS_URL)
 
 
-def get_tutorial_redis() -> aioredis.Redis:
-    return _client(get_settings().TUTORIAL_REDIS_URL)
+def get_limiter_redis() -> aioredis.Redis:
+    return _client(get_settings().LLM_LIMIT_REDIS_URL)
 
 
 def _client(url: str) -> aioredis.Redis:

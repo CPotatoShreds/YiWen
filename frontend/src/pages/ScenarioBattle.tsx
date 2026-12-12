@@ -44,6 +44,7 @@ type RosterContext = {
 type Challenge = {
   id: string;
   status: string;
+  failure_reason?: string;
   created_at?: string;
   is_trial?: boolean;
   scenario: Scenario;
@@ -58,24 +59,20 @@ type Challenge = {
 };
 type Ability = { id: string; name: string };
 
+function deductionFailure(reason?: string) {
+  if (reason === "budget_exhausted") return "平台日额度已耗尽";
+  if (reason === "budget_pending") return "平台额度正在核销，请稍后再试。";
+  return "推演未能完成，请重新开始。";
+}
+
 const ORDER: Record<Stage, number> = {
   loading: 0,
-  compare: 1,
-  ready: 2,
-  thinking: 3,
-  views: 4,
-  result: 5,
+  thinking: 1,
+  views: 2,
+  result: 3,
 };
 
 /** 挑战状态 → 阶段推导（初载与轮询共用；细阶段由 SSE 事件到达推进）。 */
-const stageFromStatus = (status: string): Stage =>
-  status === "preparing"
-    ? "compare"
-    : status === "resolving"
-      ? "thinking"
-      : status === "won" || status === "lost"
-        ? "result"
-        : "ready";
 
 /**
  * 对战页：归属刻印（擂台）的常驻地址，起笔前后的唯一对战页面。
@@ -104,14 +101,13 @@ export default function ScenarioBattle() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const bootedFor = useRef<string | null>(null);
-  const startedHere = useRef(false);
   const submission = useRef<{ rosterId: string; characterId: string; strategy: string; id: string } | null>(null);
 
   // 刻印上下文（擂台）与自家奇人
   useEffect(() => {
     if ((!scenarioSlug && !levelId) || !rosterId) return;
     let alive = true;
-    api<RosterContext>(levelId ? `/levels/${levelId}` : `/scenarios/${scenarioSlug}/rosters/${rosterId}?member_view=true`, { cache: "no-store" })
+    api<RosterContext>(levelId ? `/levels/${levelId}` : `/scenarios/${scenarioSlug}/rosters/${rosterId}`, { cache: "no-store" })
       .then((data) => alive && setContext(data))
       .catch((cause: Error) => alive && setError(cause.message));
     return () => {
@@ -162,19 +158,16 @@ export default function ScenarioBattle() {
       .then((data) => {
         if (!alive) return;
         setChallenge(data);
-        const next: Stage = stageFromStatus(data.status);
+        const next: Stage = data.status === "won" || data.status === "lost" ? "result" : "thinking";
         setStage((current) => (ORDER[next] >= ORDER[current] || current === "loading" ? next : current));
         const prior = data.messages.find((message) => message.role === "challenger");
         if (prior) setStrategy(prior.text ?? "");
         if (data.status === "failed") {
-          startedHere.current = false;
-          setError("推演未能完成，请重新开始。");
+          setError(deductionFailure(data.failure_reason));
           setView("draft");
           return;
         }
-        // 已进入推演/终局，或策略已落库 → 书页；尚在比对且不是本会话起笔的（刷新续局）→ 操作台
-        if (prior || data.status === "resolving" || data.status === "won" || data.status === "lost") setView("book");
-        else setView(startedHere.current ? "book" : "draft");
+        setView("book");
       })
       .catch((cause: Error) => alive && setError(cause.message));
     return () => {
@@ -252,9 +245,12 @@ export default function ScenarioBattle() {
             // 流已判死：先停重连，再退回操作台让玩家带着原策略重试
             terminal = true;
             setError(String(event.message ?? "推演未能完成"));
-            setStage("compare");
+            setStage("loading");
             setView("draft");
-            setChallenge((current) => (current ? { ...current, status: "failed" } : current));
+            setChallenge((current) => current ? {
+              ...current, status: "failed",
+              failure_reason: typeof event.failure_reason === "string" ? event.failure_reason : undefined,
+            } : current);
           } else if (event.type === "done") terminal = true;
         },
         onClose: reconnect,
@@ -276,10 +272,9 @@ export default function ScenarioBattle() {
       setContextToken((value) => value + 1);
   }, [runStatus]);
 
-  // 状态轮询：比对期/推演期每 2s 刷新详情——细阶段由 SSE 事件推进，
-  // 轮询负责状态同步（比对完成→可提策略）与终局过渡（won/lost→结果面板），终态自动停。
+  // 推演和转写补写期间轮询持久化状态，正文由 SSE 推送。
   useEffect(() => {
-    if (!currentId || (runStatus !== "preparing" && runStatus !== "resolving" && !narrationRetrying)) return;
+    if (!currentId || (runStatus !== "resolving" && !narrationRetrying)) return;
     let alive = true;
     let timer: number | undefined;
     const tick = async () => {
@@ -288,11 +283,11 @@ export default function ScenarioBattle() {
         if (!alive) return;
         setChallenge(data);
         if (data.status === "failed") {
-          setError((current) => current || "推演未能完成，请重新开始。");
+          setError(deductionFailure(data.failure_reason));
           setView("draft");
           return;
         }
-        const next: Stage = stageFromStatus(data.status);
+        const next: Stage = data.status === "won" || data.status === "lost" ? "result" : "thinking";
         setStage((current) => (ORDER[next] >= ORDER[current] || current === "loading" ? next : current));
       } catch {
         // 静默：网络抖动下轮再试
@@ -305,9 +300,6 @@ export default function ScenarioBattle() {
       if (timer) window.clearTimeout(timer);
     };
   }, [currentId, runStatus, narrationRetrying]);
-
-  const canSubmitStrategy =
-    !!challenge && challenge.status === "active" && challenge.won === null && stage === "ready";
 
   // 仅装配 1-4 门奇术的自家奇人可出战（与后端 _character_snapshot 的约束一致）
   const available = useMemo(
@@ -333,7 +325,6 @@ export default function ScenarioBattle() {
   const ownLabel = own === "guardian" ? context.roster.character_name : challengerLabel;
   const trial = !!challenge?.is_trial;
   const backHref = levelId ? `/levels/${levelId}` : `/scenarios/${scenarioSlug}/rosters/${rosterId}`;
-  const recordsHref = `${backHref}/records`;
   const bookScenario = levelId && challenge && view === "book" ? challenge.scenario : context.scenario;
 
   const cards = context.my_progress?.cracked_cards ?? [];
@@ -344,8 +335,6 @@ export default function ScenarioBattle() {
       ? "暂无胜负"
       : `挑战者胜率 ${Math.round(context.roster.challenger_win_rate * 100)}%`;
   const attempts = context.my_progress?.attempts ?? 0;
-  // 存量未提交策略的对局保留旧入口。
-  const locked = runStatus === "preparing" || runStatus === "active";
 
   const artsOf = (character: Character) => {
     const names = character.ability_ids
@@ -360,7 +349,6 @@ export default function ScenarioBattle() {
 
   const begin = async () => {
     if (!rosterId || !characterId || busy) return;
-    startedHere.current = true;
     // 乐观切到书页，服务端提交成功后接续同一局。
     setView("book");
     setChallenge(null);
@@ -385,43 +373,10 @@ export default function ScenarioBattle() {
       if (levelId) setParams({run: id}, {replace: true});
       scrollTop();
     } catch (cause) {
-      startedHere.current = false;
       setView("draft");
       setError(cause instanceof Error ? cause.message : "推演启动失败");
     } finally {
       setBusy(false);
-    }
-  };
-
-  const derive = async () => {
-    if (!currentId || !canSubmitStrategy) return;
-    setError("");
-    setStage("thinking");
-    setView("book");
-    setChallenge((current) => (current ? { ...current, status: "resolving" } : current));
-    try {
-      await api(`/scenario-challenges/${currentId}/derive`, {
-        method: "POST",
-        body: JSON.stringify({ strategy: strategy.trim() }),
-      });
-    } catch (cause) {
-      // 服务端可能已收下这次提交（双击/重连竞态）：先以详情为准，再决定回操作台还是留在书页
-      setError(cause instanceof Error ? cause.message : "推演启动失败");
-      try {
-        const data = await api<Challenge>(`/scenario-challenges/${currentId}`);
-        setChallenge(data);
-        const next = stageFromStatus(data.status);
-        setStage(next);
-        if (data.status === "resolving" || data.status === "won" || data.status === "lost") {
-          setView("book");
-          return;
-        }
-      } catch {
-        // 详情也取不到：把乐观改写的 resolving 撤回，保证操作台能再次提交
-        setStage("ready");
-        setChallenge((current) => (current ? { ...current, status: "active" } : current));
-      }
-      setView("draft");
     }
   };
 
@@ -430,7 +385,6 @@ export default function ScenarioBattle() {
     const selected = challenge?.challenger.character_id ?? characterId;
     setCharacterId(selected);
     if (levelId) setParams({character: selected}, {replace: true});
-    startedHere.current = false;
     submission.current = null;
     setLiveDeduction("");
     setLiveOwn("");
@@ -442,18 +396,15 @@ export default function ScenarioBattle() {
     scrollTop();
   };
 
-  const submitLabel = busy || (locked && !canSubmitStrategy) ? "推演中…" : "开始推演";
-  const submitDisabled = locked ? !canSubmitStrategy || busy : !characterId || busy || characters === null;
+  const submitLabel = busy ? "推演中…" : "开始推演";
+  const submitDisabled = !characterId || busy || characters === null;
 
   // 推演没有中间节点可标：占位动画自首字到达即撤（正文接管后不必再演）
   const showVeil = !!currentId && !failed && stage !== "result" && !liveDeduction && !liveOwn && !liveGuardian;
   // 全破局分三页签：本局尚未落定时，还没进正文的那一页自己演笔墨（与 showVeil 同一条「还在写」）
   const pending = !!currentId && !failed && stage !== "result";
-  // 成卷/出错时的旁注卡片：绝对定位在纸页右缘留白上，纸页自身一像素不动——
-  // 不再像旧版那样切换左轨把纸页挤窄（那会让正文重排、滚动位置作废）
+  // 成卷或出错时，在纸页右缘显示旁注卡片。
   const adjourn = (stage === "result" && !!challenge) || !!error;
-  // 就绪态对内只存活一个轮询周期（自动提交），对外文案已并入「推演中」，配色跟着走
-  const pillStage: Stage = currentId && stage === "ready" ? "thinking" : stage;
 
   return (
     <section className={`panel world-story scenario-challenge is-${view === "book" ? "book" : "draft"}`}>
@@ -465,11 +416,16 @@ export default function ScenarioBattle() {
           {challenge?.is_trial && <p className="muted">异闻录试炼 · 不计入统计</p>}
         </div>
         <div className="scenario-challenge__actions">
-          <Link className="btn btn-ghost" to={levelId ? backHref : recordsHref}>
-            <BookIcon size={15} />
-            {levelId ? "关卡与往期推演" : "翻阅往期"}
-          </Link>
-          <span className={`scenario-stream-status is-${currentId ? pillStage : "ready"}`}>
+          {levelId ? (
+            <Link className="btn btn-ghost" to={`/levels/${levelId}`}>
+              <BookIcon size={15} /> 关卡与往期推演
+            </Link>
+          ) : (
+            <Link className="btn btn-ghost" to={`/scenarios/${scenarioSlug}/rosters/${publicId}/records`}>
+              <BookIcon size={15} /> 翻阅往期
+            </Link>
+          )}
+          <span className={`scenario-stream-status is-${currentId ? stage : "ready"}`}>
             {currentId ? STAGE_TEXT[stage] : "等待起笔"}
           </span>
         </div>
@@ -546,7 +502,6 @@ export default function ScenarioBattle() {
               {!trial && (
                 <p className="scenario-info__meta">
                   <span>本场已推演 {attempts} 次</span>
-                  {locked && <span>{STAGE_TEXT[stage]}</span>}
                 </p>
               )}
             </div>
@@ -595,7 +550,7 @@ export default function ScenarioBattle() {
                           value={character.id}
                           checked={characterId === character.id}
                           onChange={() => setCharacterId(character.id)}
-                          disabled={locked || busy}
+                          disabled={busy}
                         />
                         <span className="scenario-picker__mark" aria-hidden="true" />
                         <span className="scenario-picker__body">
@@ -628,7 +583,7 @@ export default function ScenarioBattle() {
                 placeholder="告诉奇人该如何应对这场推演。"
               />
               <div className="scenario-sheet__foot">
-                <button className="btn btn-primary" disabled={submitDisabled} onClick={() => void (locked ? derive() : begin())}>
+                <button className="btn btn-primary" disabled={submitDisabled} onClick={() => void begin()}>
                   {submitLabel}
                 </button>
               </div>

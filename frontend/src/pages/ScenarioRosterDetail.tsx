@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
-import { useAuth } from "../auth";
+import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
 import { BookIcon, ChevronLeftIcon, ChevronRightIcon, ScrollIcon } from "../components/icons";
 import { CardBack, SealStamp } from "../components/Ornaments";
-import PageShell, { BackButton } from "../components/PageShell";
+import { BackButton } from "../components/PageShell";
 import { ScenarioHistory } from "../components/ScenarioHistory";
 import { isInProgress, type ScenarioHistoryItem } from "../scenarioModel";
 
@@ -31,7 +30,7 @@ type Detail = {
     ability_count: number;
     challenger_win_rate: number | null;
   };
-  viewer_role: string;
+  viewer_role: "owner" | "challenger";
   my_progress?: Progress | null;
   my_challenges: ScenarioHistoryItem[];
 };
@@ -118,8 +117,6 @@ function verdictClass(v?: string) {
 }
 
 export default function ScenarioRosterDetail() {
-  const location = useLocation();
-  const { user } = useAuth();
   const { scenarioSlug, rosterId } = useParams<{ scenarioSlug: string; rosterId: string }>();
   const [detail, setDetail] = useState<Detail | null>(null);
   const [activeCard, setActiveCard] = useState(0);
@@ -130,12 +127,12 @@ export default function ScenarioRosterDetail() {
     const controller = new AbortController();
     setDetail(null);
     setError("");
-    api<Detail>(`/scenarios/${scenarioSlug}/rosters/${rosterId}${user ? "?member_view=true" : ""}`, {
+    api<Detail>(`/scenarios/${scenarioSlug}/rosters/${rosterId}`, {
       cache: "no-store", signal: controller.signal,
     }).then(value => { if (!controller.signal.aborted) setDetail(value); })
       .catch((cause: Error) => { if (!controller.signal.aborted) setError(cause.message); });
     return () => controller.abort();
-  }, [scenarioSlug, rosterId, user]);
+  }, [scenarioSlug, rosterId]);
 
   const cards = useMemo(() => {
     const source = detail?.my_progress?.cracked_cards ?? [];
@@ -177,18 +174,6 @@ export default function ScenarioRosterDetail() {
 
   if (error) return <p className="roster-error">{error}</p>;
   if (!detail) return <div className="roster-skeleton" />;
-
-  if (detail.viewer_role === "guest") return (
-    <PageShell title={detail.roster.character_name} width="read"
-      subtitle={`${detail.scenario.name} · ${detail.roster.owner_name}`}
-      back={{ to: `/scenarios/${detail.scenario.slug}`, label: "返回卷" }}>
-      <section className="level-section">
-        <p>{detail.roster.character_bio || "暂无简介"}</p>
-        <p className="muted">奇术 {detail.roster.ability_count} 门</p>
-        <Link className="btn btn-primary" to="/login" state={{ from: location }}>登录后挑战</Link>
-      </section>
-    </PageShell>
-  );
 
   const cracked = cards.filter((c) => c.cracked).length;
   const winRatePct = detail.roster.challenger_win_rate == null ? null : Math.round(detail.roster.challenger_win_rate * 100);

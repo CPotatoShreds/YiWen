@@ -1,9 +1,8 @@
 """全局推演转写节点：全知视角，把战斗骨架写成完整正文。"""
 
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.runnables import Runnable
 
-from app.services.nodes.registry import NodeSpec, build_node
+from app.services.nodes.registry import NodeSpec
 
 NARRATION_GLOBAL_SYSTEM_PROMPT = """你是小天下集的推演叙述者。你拿到完整战场信息、预推演分支终审和战斗骨架。把骨架写成一篇完整、确定、可读的第三人称全局推演，并明确挑战者是否达成胜利条件。
 
@@ -42,7 +41,3 @@ SPEC = NodeSpec(
     max_tokens=2048,
     temperature=0,
 )
-
-
-def build_scenario_narration_global_stream_llm() -> Runnable:
-    return build_node(SPEC)

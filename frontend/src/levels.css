@@ -3,7 +3,6 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.home-gate.is-member .home-gate__actions { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .home-gate .home-gate__choice { width: 100%; }
 .level-row {
   display: grid;
@@ -51,35 +50,34 @@
 body:has(.level-dialog[open]) { overflow: hidden; }
 .level-dialog .level-actions { justify-content: flex-end; }
 @media (max-width: 720px) {
-  .home-gate .home-gate__actions, .home-gate.is-member .home-gate__actions { grid-template-columns: 1fr; max-width: 360px; gap: 12px; }
+  .home-gate .home-gate__actions { grid-template-columns: 1fr; max-width: 360px; gap: 12px; }
   .level-row { grid-template-columns: 5em minmax(0, 1fr); gap: 6px; }
   .level-row > :last-child { grid-column: 2; }
 }
 
 
-.tutorial-guide {
+.onboarding-guide {
   display: flex;
   gap: 14px;
   align-items: center;
   margin-block: 0 16px;
   color: var(--ink);
 }
-.tutorial-guide img { width: clamp(58px, 15vw, 86px); height: auto; flex: none; }
-.tutorial-guide strong { color: var(--accent-strong); }
-.tutorial-guide p { margin: 4px 0 0; }
-.tutorial-workshop fieldset {
-  min-width: 0;
-  padding: 16px 0 20px;
-  margin: 0 0 14px;
-  border: 0;
-  border-bottom: 1px solid var(--line);
+.onboarding-guide img { width: clamp(58px, 15vw, 86px); height: auto; flex: none; }
+.onboarding-guide strong { color: var(--accent-strong); }
+.onboarding-guide p { margin: 4px 0 0; }
+
+.onboarding-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  justify-content: space-between;
+  max-width: 56rem;
+  margin: 0 auto 16px;
+  border-block-end: 1px solid var(--line);
 }
-.tutorial-workshop legend { font-size: 1.12rem; font-weight: 700; }
-.tutorial-workshop .field, .tutorial-inquiry .field { display: grid; gap: 6px; text-align: start; }
-.tutorial-equip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
-.tutorial-inquiry blockquote {
-  padding-inline-start: 14px;
-  margin-inline: 0;
-  border-inline-start: 2px solid var(--accent);
-}
-.tutorial-running { min-height: 130px; }
+.onboarding-note p { margin: 6px 0; }
+.onboarding-note .btn { flex: none; }
+.onboarding-steps { padding-inline-start: 1.5em; margin: 0 0 16px; }
+.onboarding-steps li + li { margin-top: 8px; }

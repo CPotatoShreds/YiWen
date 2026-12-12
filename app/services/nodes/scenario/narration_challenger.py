@@ -1,9 +1,8 @@
 """小天下集挑战者侧叙述节点（术语原「挑战者视角转写」）。"""
 
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.runnables import Runnable
 
-from app.services.nodes.registry import NodeSpec, build_node
+from app.services.nodes.registry import NodeSpec
 
 NARRATION_CHALLENGER_SYSTEM_PROMPT = """你是记录在挑战者异闻录中的奇人，刚结束一场小天下集对决。请把这场对决讲给你的异闻师听。
 
@@ -44,12 +43,3 @@ NARRATION_CHALLENGER_TEMPLATE = ChatPromptTemplate.from_messages([
 
 
 SPEC = NodeSpec(id="scenario_narration_challenger", template=NARRATION_CHALLENGER_TEMPLATE, max_tokens=1200)
-
-
-def build_scenario_narration_challenger_llm() -> Runnable:
-    return build_node(SPEC)
-
-
-def build_scenario_narration_challenger_stream_llm() -> Runnable:
-    """与正式视角链相同的纯文本流式入口。"""
-    return build_scenario_narration_challenger_llm()

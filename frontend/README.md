@@ -5,7 +5,7 @@
 ## 技术栈
 
 - React 19 + TypeScript（strict，`tsc -b` 全量类型检查）
-- Vite 8 构建，dev 端口 `5174`，`/api` 代理到后端 `8102`
+- Vite 8 构建，开发端口 `5174`。平台请求代理到 FastAPI `8102`，AI 请求代理到 Go 网关 `8111`。
 - react-router-dom v7 路由
 - oxlint 做 lint（`npm run lint`）
 - 样式为单一全局 `src/index.css`（纯 CSS，无框架）
@@ -36,4 +36,4 @@ src/
 
 ## 后端联调
 
-后端见仓库根 `app/`（FastAPI）。开发时先 `docker compose up -d` 起数据库，再启动后端与本前端；接口文档在 `http://localhost:8102/api/docs`。
+运行仓库根目录的 `dev.bat` 建立 `ynfight_dev` 并应用 Alembic，再启动服务。平台接口文档在 `http://localhost:8102/api/docs`，AI 接口见 [当前数据模型与接口](../docs/current-model-api.md)。

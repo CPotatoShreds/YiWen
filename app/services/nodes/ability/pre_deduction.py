@@ -8,10 +8,9 @@
 import re
 
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.runnables import Runnable
 from pydantic import BaseModel, Field, model_validator
 
-from app.services.nodes.registry import NodeSpec, build_node
+from app.services.nodes.registry import NodeSpec
 
 _OPTION_KEY = re.compile(r"^[a-z][a-z0-9_]{1,40}$")
 
@@ -102,7 +101,3 @@ SPEC = NodeSpec(
     temperature=0,
     schema=PreDeductionQuestionSet,
 )
-
-
-def build_pre_deduction_llm() -> Runnable:
-    return build_node(SPEC)

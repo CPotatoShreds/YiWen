@@ -9,8 +9,8 @@ from app.main import app
 
 def _user(client: TestClient, prefix: str = "admin_test") -> tuple[str, dict[str, str]]:
     name = f"{prefix}_{uuid4().hex[:8]}"
-    assert client.post("/api/auth/register", json={"username": name, "email": f"{name}@test.dev", "password": "secret123"}).status_code == 201
-    token = client.post("/api/auth/login", json={"username": name, "email": f"{name}@test.dev", "password": "secret123"}).json()["access_token"]
+    assert client.post("/api/auth/register", json={"username": name,"password": "secret123"}).status_code == 201
+    token = client.post("/api/auth/login", json={"username": name,"password": "secret123"}).json()["access_token"]
     return name, {"Authorization": f"Bearer {token}"}
 
 

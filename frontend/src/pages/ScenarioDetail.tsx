@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { useAuth } from "../auth";
 import { api } from "../api";
 import PageShell from "../components/PageShell";
 import { ScrollIcon } from "../components/icons";
@@ -10,7 +9,6 @@ type Scenario = { id: string; slug: string; name: string; subtitle: string; intr
 type Roster = { id: string; name: string; owner_name: string; character_bio: string; ability_count: number; challenge_count: number; challenger_win_rate: number | null; first_victory_avg_challenges: number | null };
 
 export default function ScenarioDetail() {
-  const { user } = useAuth();
   const { slug } = useParams<{ slug: string }>();
   const [scenario, setScenario] = useState<Scenario | null>(null);
   const [rosters, setRosters] = useState<Roster[]>([]);
@@ -43,7 +41,7 @@ export default function ScenarioDetail() {
       icon={<ScrollIcon size={22} />}
       subtitle={scenario.subtitle}
       back={{ to: "/scenarios", label: "返回小天下集" }}
-      actions={user && <Link className="btn btn-primary" to={`/scenarios/${scenario.slug}/rosters/new`}>刻印奇人</Link>}
+      actions={<Link className="btn btn-primary" to={`/scenarios/${scenario.slug}/rosters/new`}>刻印奇人</Link>}
     >
     <section className="scroll-head">
       <div className="scroll-head__lead">

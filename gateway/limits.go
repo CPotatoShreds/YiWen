@@ -7,69 +7,46 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	"github.com/jackc/pgx/v5"
 )
 
-// One atomic admission across global, account and user dimensions. In-flight
-// scores are leases so a gateway crash can't hold capacity indefinitely.
-var admit = redis.NewScript(`
-local minute = math.floor(tonumber(redis.call('TIME')[1]) / 60)
-local now = tonumber(ARGV[1])
-local expires = tonumber(ARGV[2])
-local tokens = tonumber(ARGV[4])
-local globals = KEYS[3] .. minute
-local accounts = KEYS[4] .. minute
-local users = KEYS[5] .. minute
-local usage = KEYS[6] .. minute
-redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
-redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', now)
-if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[5]) or
-   redis.call('ZCARD', KEYS[2]) >= tonumber(ARGV[6]) or
-   tonumber(redis.call('GET', globals) or 0) >= tonumber(ARGV[7]) or
-   tonumber(redis.call('GET', accounts) or 0) >= tonumber(ARGV[8]) or
-   tonumber(redis.call('GET', users) or 0) >= tonumber(ARGV[9]) or
-   tonumber(redis.call('GET', usage) or 0) + tokens > tonumber(ARGV[10]) then
-  return 0
-end
-for _, key in ipairs({globals, accounts, users}) do
-  redis.call('INCR', key)
-  redis.call('EXPIRE', key, 120)
-end
-redis.call('INCRBY', usage, tokens)
-redis.call('EXPIRE', usage, 120)
-for _, key in ipairs({KEYS[1], KEYS[2]}) do
-  redis.call('ZADD', key, expires, ARGV[3])
-  redis.call('PEXPIRE', key, expires - now + 60000)
-end
-return 1
-`)
+const admissionLock = "SELECT pg_advisory_xact_lock(1377245136, 1)"
 
-func (s *server) limit(ctx context.Context, c call, r route, reservedTokens int) (func(), error) {
-	account := fmt.Sprintf("%x", sha256.Sum256([]byte(r.Provider+"\x00"+r.Key)))
-	user := strconv.FormatInt(c.User, 10)
-	if c.Kind == "tutorial" {
-		// Visitor-level admission also happens at the existing tutorial entry.
-		user = "tutorial:" + c.Action
+// The caller holds the short admission lock across minute boundaries.
+func (s store) admitModel(ctx context.Context, tx pgx.Tx, c call, r route, tokens int64) (*time.Time, string, error) {
+	if s.cfg.Inflight == 0 {
+		// Store-level tests also exercise ledger transitions without limits.
+		return nil, "", nil
 	}
-	keys := []string{"llm:inflight", "llm:inflight:" + user, "llm:rpm:", "llm:rpm:account:" + account + ":",
-		"llm:rpm:user:" + user + ":", "llm:tpm:" + account + ":"}
-	member := c.Action + ":" + c.Node + ":" + c.Step + ":" + strconv.Itoa(c.Number) + ":" + strconv.FormatInt(time.Now().UnixNano(), 10)
-	now := time.Now()
-	allowed, err := admit.Run(ctx, s.redis, keys, now.UnixMilli(), now.Add(hardTimeout+time.Minute).UnixMilli(), member,
-		reservedTokens, s.cfg.Inflight, s.cfg.UserInflight, s.cfg.RPM, s.cfg.AccountRPM, s.cfg.UserRPM, s.cfg.AccountTPM).Int()
+	var minute time.Time
+	var active, userActive int
+	err := tx.QueryRow(ctx, `SELECT date_trunc('minute',clock_timestamp()),count(*), count(*) FILTER (WHERE a.user_id=$1)
+		FROM llm_gateway.attempts t JOIN llm_gateway.actions a ON a.id=t.action_id
+		WHERE t.state='running' AND t.recovery_at>statement_timestamp()`, c.User).Scan(&minute, &active, &userActive)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	if allowed != 1 {
-		return nil, errLimited
+	if active >= s.cfg.Inflight || userActive >= s.cfg.UserInflight {
+		return nil, "", errLimited
 	}
-	return func() {
-		cleanup, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		_, _ = s.redis.Pipelined(cleanup, func(pipe redis.Pipeliner) error {
-			pipe.ZRem(cleanup, keys[0], member)
-			pipe.ZRem(cleanup, keys[1], member)
-			return nil
-		})
-	}, nil
+	account := fmt.Sprintf("account:%x", sha256.Sum256([]byte(r.Provider+"\x00"+r.Key)))
+	tag, err := tx.Exec(ctx, `WITH limits(scope, tokens, max_requests, max_tokens) AS (
+		VALUES ('global',0::bigint,$1::int,0::bigint),
+		       ($2,0,$3::int,0), ($4,$5::bigint,$6::int,$7::bigint)
+	)
+	INSERT INTO llm_gateway.model_minute_limits AS counters (scope,minute,requests,tokens)
+	SELECT scope,$8,1,tokens FROM limits WHERE max_tokens=0 OR tokens<=max_tokens
+	ON CONFLICT (scope) DO UPDATE SET minute=excluded.minute,
+		requests=CASE WHEN counters.minute=excluded.minute THEN counters.requests+1 ELSE 1 END,
+		tokens=CASE WHEN counters.minute=excluded.minute THEN counters.tokens+excluded.tokens ELSE excluded.tokens END
+	WHERE counters.minute<>excluded.minute OR (
+		counters.requests < (SELECT max_requests FROM limits WHERE scope=excluded.scope)
+		AND (excluded.tokens=0 OR counters.tokens+excluded.tokens <=
+			(SELECT max_tokens FROM limits WHERE scope=excluded.scope)))`,
+		s.cfg.RPM, "user:"+strconv.FormatInt(c.User, 10), s.cfg.UserRPM,
+		account, tokens, s.cfg.AccountRPM, s.cfg.AccountTPM, minute)
+	if err == nil && tag.RowsAffected() != 3 {
+		return nil, "", errLimited
+	}
+	return &minute, account, err
 }

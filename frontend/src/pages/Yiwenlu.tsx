@@ -6,7 +6,10 @@ import { EmptyScroll, SealStamp } from "../components/Ornaments";
 import PageShell from "../components/PageShell";
 
 type Kind = "character" | "ability";
-type Ability = { id: string; name: string; effect: string; detail: string };
+type Ability = {
+  id: string; name: string; effect: string; detail: string;
+  understanding_pending?: boolean; understanding_failure_reason?: string | null;
+};
 type Character = { id: string; name: string; bio: string; ability_ids: string[] };
 type CharacterDetail = Character & { abilities: Ability[] };
 
@@ -75,6 +78,20 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
   const currentCharacter = kind === "character" ? (current as Character | null) : null;
   const currentAbility = kind === "ability" ? (current as Ability | null) : null;
   const ordinal = selectedId ? list.findIndex((item) => item.id === selectedId) + 1 : 0;
+  const understandingPending = currentAbility?.understanding_pending;
+  useEffect(() => {
+    if (!selectedId || !understandingPending) return;
+    let active = true;
+    const timer = window.setInterval(() => {
+      void api<Ability>(`/creator/abilities/${selectedId}`).then((updated) => {
+        if (active) setAbilities((items) => items.map((item) => item.id === updated.id ? updated : item));
+      }).catch(() => {});
+    }, 2000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [selectedId, understandingPending]);
 
   // 奇人的装配列表用详情接口（顺序与后端 position 一致）；详情未到时退回名册里的 id 映射
   useEffect(() => {
@@ -383,6 +400,13 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
                   )}
                 </div>
 
+                {currentAbility?.understanding_failure_reason && !editing && (
+                  <p className="err" role="status">
+                    {currentAbility.understanding_failure_reason === "budget_exhausted"
+                      ? "奇术理解未完成。平台日额度已耗尽"
+                      : "奇术理解未完成。平台额度正在核销，请稍后再试。"}
+                  </p>
+                )}
                 {editing ? (
                   <div className="codex__edit">
                     {kind === "character" ? (

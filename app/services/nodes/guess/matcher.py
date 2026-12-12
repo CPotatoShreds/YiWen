@@ -14,10 +14,9 @@ import re
 from typing import Literal
 
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.runnables import Runnable
 from pydantic import BaseModel, Field
 
-from app.services.nodes.registry import NodeSpec, build_node
+from app.services.nodes.registry import NodeSpec
 
 
 def split_atomic_guesses(text: str) -> list[str]:
@@ -111,12 +110,3 @@ class Verification(BaseModel):
 
 SPEC_PAIR = NodeSpec(id="guess_pair", template=GUESS_PAIR_TEMPLATE, schema=PairMatch, pipes_template=False)
 SPEC_VERIFY = NodeSpec(id="guess_verify", template=GUESS_VERIFY_TEMPLATE, schema=Verification, pipes_template=False)
-
-
-def build_guess_pair_llm() -> Runnable:
-    return build_node(SPEC_PAIR)
-
-
-def build_guess_verify_llm() -> Runnable:
-    """检定 LLM：结构化输出 Verification。"""
-    return build_node(SPEC_VERIFY)

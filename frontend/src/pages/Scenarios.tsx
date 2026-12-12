@@ -1,14 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import PageShell from "../components/PageShell";
-import { useAuth } from "../auth";
 import { api } from "../api";
 import { ScrollIcon, UsersIcon } from "../components/icons";
 import { EmptyScroll, SealStamp } from "../components/Ornaments";
 import type { Scenario } from "../types";
 
 export default function Scenarios() {
-  const { user } = useAuth();
   const [items, setItems] = useState<Scenario[] | null>(null);
   const [error, setError] = useState("");
   useEffect(() => { api<Scenario[]>("/scenarios").then(setItems).catch((cause: Error) => setError(cause.message)); }, []);
@@ -16,7 +14,7 @@ export default function Scenarios() {
     <PageShell
       title="小天下集"
       icon={<ScrollIcon size={22} />}
-      subtitle={user ? "阅览天下异闻师记录的刻印，使用自己的奇人奇术推演过招" : "翻阅已发布的卷与奇人刻印"}
+      subtitle="阅览天下异闻师记录的刻印，使用自己的奇人奇术推演过招"
       back={{ to: "/home", label: "返回首页" }}
     >
       {error && <p className="err">{error}</p>}

@@ -10,10 +10,9 @@
 from typing import Literal
 
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.runnables import Runnable
 from pydantic import BaseModel, Field
 
-from app.services.nodes.registry import NodeSpec, build_node
+from app.services.nodes.registry import NodeSpec
 
 _OUTCOME_LABELS = {
     "achieved": "挑战者达成",
@@ -92,8 +91,6 @@ SPEC = NodeSpec(
 )
 
 
-def build_scenario_battle_skeleton_llm() -> Runnable:
-    return build_node(SPEC)
 
 
 def render_outline(outline: list[str]) -> str:

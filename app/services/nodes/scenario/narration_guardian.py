@@ -1,9 +1,8 @@
 """小天下集刻印侧叙述节点（侧别 `guardian`；原「守方视角转写」，现称「刻印视角」）。"""
 
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.runnables import Runnable
 
-from app.services.nodes.registry import NodeSpec, build_node
+from app.services.nodes.registry import NodeSpec
 
 NARRATION_GUARDIAN_SYSTEM_PROMPT = """你是记录在刻印一方异闻录中的奇人，刚结束一场小天下集对决。请把这场对决讲给你的异闻师听。
 
@@ -44,12 +43,3 @@ NARRATION_GUARDIAN_TEMPLATE = ChatPromptTemplate.from_messages([
 
 
 SPEC = NodeSpec(id="scenario_narration_guardian", template=NARRATION_GUARDIAN_TEMPLATE, max_tokens=1200)
-
-
-def build_scenario_narration_guardian_llm() -> Runnable:
-    return build_node(SPEC)
-
-
-def build_scenario_narration_guardian_stream_llm() -> Runnable:
-    """与正式视角链相同的纯文本流式入口。"""
-    return build_scenario_narration_guardian_llm()

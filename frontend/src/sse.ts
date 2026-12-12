@@ -24,6 +24,7 @@ export async function streamEvents(
   const timeout = window.setTimeout(() => ctrl.abort(), CONNECT_TIMEOUT_MS);
   if (signal?.aborted) ctrl.abort();
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  let idleTimeout: number | undefined;
   try {
     const res = await fetchWithSession(path, { headers, signal: ctrl.signal });
     window.clearTimeout(timeout);
@@ -32,7 +33,9 @@ export async function streamEvents(
     const decoder = new TextDecoder();
     let buf = "";
     for (;;) {
+      idleTimeout = window.setTimeout(() => ctrl.abort(), 45_000);
       const { done, value } = await reader.read();
+      window.clearTimeout(idleTimeout);
       if (done) break;
       buf += decoder.decode(value, { stream: true });
       let sep: number;
@@ -58,6 +61,7 @@ export async function streamEvents(
   } finally {
     window.clearTimeout(timeout);
     signal?.removeEventListener("abort", onExternalAbort);
+    window.clearTimeout(idleTimeout);
     reader?.releaseLock();
   }
 }

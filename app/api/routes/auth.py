@@ -5,14 +5,14 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
-from sqlalchemy import select
+from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.errors import AppError
 from app.core.ratelimit import limiter
-from app.core.redis import get_redis
+from app.core.redis import get_limiter_redis
 from app.core.security import get_current_user, hash_password, verify_password
 from app.db.base import get_db
 from app.models.ability import Ability
@@ -20,7 +20,16 @@ from app.models.character import Character, CharacterAbility
 from app.models.refresh_token import RefreshToken
 from app.models.scenario_domain import ScenarioChallengeRun, ScenarioRosterProgress
 from app.models.user import User
-from app.schemas.user import ChangePasswordRequest, DeleteAccountRequest, RefreshRequest, Token, UserLogin, UserOut, UserRegister
+from app.schemas.user import (
+    ChangePasswordRequest,
+    DeleteAccountRequest,
+    OnboardingUpdate,
+    RefreshRequest,
+    Token,
+    UserLogin,
+    UserOut,
+    UserRegister,
+)
 from app.services import accounts
 from app.services.scenario.views import challenger_visibility, public_guess_rounds, visible_turn
 
@@ -29,6 +38,7 @@ DB = Annotated[AsyncSession, Depends(get_db)]
 Member = Annotated[User, Depends(get_current_user)]
 _LOGIN_FAIL_LIMIT = 5
 _LOGIN_LOCK_SECONDS = 900
+_WELCOME_POINTS = 100
 
 
 def session_expired() -> AppError:
@@ -38,10 +48,12 @@ def session_expired() -> AppError:
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 @limiter.limit(settings.RATELIMIT_REGISTER)
 async def register(request: Request, response: Response, body: UserRegister, db: DB) -> User:
-    user = User(username=body.username, password_hash=await hash_password(body.password))
+    user = User(username=body.username, password_hash=await hash_password(body.password), onboarding_status="pending")
     db.add(user)
     try:
         await db.flush()
+        await db.execute(text("INSERT INTO llm_gateway.wallets (user_id, points) VALUES (:id, :points)"),
+                         {"id": user.id, "points": _WELCOME_POINTS})
         pair = accounts.issue_session(db, user.id)
         await db.commit()
     except IntegrityError:
@@ -57,25 +69,20 @@ async def register(request: Request, response: Response, body: UserRegister, db:
 @limiter.limit(settings.RATELIMIT_LOGIN)
 async def login(request: Request, body: UserLogin, response: Response, db: DB) -> Token:
     key = f"login:fail:{body.username}"
-    try:
-        if int(await get_redis().get(key) or 0) >= _LOGIN_FAIL_LIMIT:
-            raise AppError("AUTH_LOCKED", "失败次数过多，请稍后再试", 429)
-    except (RedisError, OSError, TimeoutError):
-        pass
+    cache = get_limiter_redis()
+    if int(await cache.get(key) or 0) >= _LOGIN_FAIL_LIMIT:
+        raise AppError("AUTH_LOCKED", "失败次数过多，请稍后再试", 429)
     user = await db.scalar(select(User).where(User.username == body.username).with_for_update())
     if user is None or user.deleted_at is not None or not await verify_password(body.password, user.password_hash):
-        try:
-            await get_redis().eval(
-                "local n = redis.call('INCR', KEYS[1]); if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end",
-                1, key, _LOGIN_LOCK_SECONDS,
-            )
-        except (RedisError, OSError, TimeoutError):
-            pass
+        await cache.eval(
+            "local n = redis.call('INCR', KEYS[1]); if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end",
+            1, key, _LOGIN_LOCK_SECONDS,
+        )
         raise AppError("AUTH_INVALID_CREDENTIALS", "用户名或密码错误", 401)
     pair = accounts.issue_session(db, user.id)
     await db.commit()
     try:
-        await get_redis().delete(key)
+        await cache.delete(key)
     except (RedisError, OSError, TimeoutError):
         pass
     accounts.set_cookies(response, pair)
@@ -121,6 +128,20 @@ async def logout(request: Request, response: Response, db: DB, body: RefreshRequ
 
 @router.get("/me", response_model=UserOut)
 async def me(current: Member, response: Response) -> User:
+    response.headers["Cache-Control"] = "no-store"
+    return current
+
+
+@router.post("/me/onboarding", response_model=UserOut)
+async def update_onboarding(body: OnboardingUpdate, current: Member, response: Response, db: DB) -> User:
+    change = update(User).where(User.id == current.id, User.deleted_at.is_(None))
+    if body.action == "start":
+        change = change.where(User.onboarding_status == "pending").values(onboarding_status="started")
+    else:
+        change = change.values(onboarding_status="done")
+    await db.execute(change)
+    await db.refresh(current)
+    await db.commit()
     response.headers["Cache-Control"] = "no-store"
     return current
 

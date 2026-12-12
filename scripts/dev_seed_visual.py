@@ -4,7 +4,7 @@
 用于在对战页与记录阅读页做视觉核验。仅用于本地开发库，勿在生产执行。
 
 用法：
-  1) 后端跑在 8102（uv run uvicorn app.main:app --port 8102）
+  1) 启动平台、Go AI 和 Vite，使用 5174 的同源入口
   2) uv run python scripts/dev_seed_visual.py
   3) 按输出的账号密码登录 http://localhost:5174，访问输出的 battle/records 链接
 """
@@ -19,7 +19,7 @@ from uuid import UUID
 
 import httpx
 
-A = "http://localhost:8102/api"
+A = "http://localhost:5174/api"
 PG_CONTAINER = "ynfight-postgres"
 PASSWORD = "visual123"
 
@@ -34,7 +34,7 @@ def _must(r: httpx.Response, what: str) -> dict:
 
 
 def _register(client: httpx.Client, username: str) -> dict:
-    r = client.post(f"{A}/auth/register", json={"username": username, "email": f"{username}@test.dev", "password": PASSWORD})
+    r = client.post(f"{A}/auth/register", json={"username": username,"password": PASSWORD})
     assert r.status_code == 201, r.text
     return r.json()
 
@@ -111,7 +111,7 @@ def main() -> int:
     player_name = f"visplayer_{suffix}"
 
     with httpx.Client(base_url=A, timeout=20) as owner, httpx.Client(base_url=A, timeout=20) as player:
-        owner_row = _register(owner, owner_name)
+        _register(owner, owner_name)
         _promote(owner_name)
         _must(owner.post(f"{A}/auth/login", json={"username": owner_name, "password": PASSWORD}), "管理员登录")
         scenario = _must(owner.post(f"{A}/admin/scenarios", json={

@@ -1,4 +1,4 @@
-"""小天下集对外视图的纯函数：脱敏公开形状、看破卡片与视角判定（路由端点与 flows 共用）。
+"""小天下集对外视图的纯函数：脱敏公开形状、看破卡片与视角判定（公开刻印和个人数据导出共用）。
 
 视角由两条**互不相关**的判据决定，任何一处都不得把它们合成一个布尔：
 
@@ -60,7 +60,7 @@ def public_guess_rounds(rounds: list[dict] | None) -> list[dict]:
                     "atom_index": match.get("atom_index"),
                     "card_index": match.get("card_index"),
                     "status": match.get("status", "complete"),
-                    "text": str(match.get("text", match.get("snippet", ""))),
+                    "text": str(match.get("text", "")),
                     "verdict": public_verdict(match.get("verdict", "不能确定")),
                 }
                 for match in item.get("matches", [])
@@ -127,25 +127,6 @@ async def challenger_visibility(db: AsyncSession, challenge: ScenarioChallengeRu
 def public_derived(achieved: bool | None) -> dict:
     reasons = {True: "挑战者达成卷面胜利条件。", False: "挑战者未达成卷面胜利条件。"}
     return {"achieved": achieved, "reason": reasons.get(achieved, "")}
-
-
-def public_roster_snapshot(snapshot: dict, *, owner_view: bool) -> dict:
-    visible = {key: snapshot[key] for key in ("character_name", "character_bio") if key in snapshot}
-    if owner_view:
-        visible["guidance"] = snapshot.get("guidance", "")
-        visible["abilities"] = [
-            {key: ability[key] for key in ("name", "effect", "detail") if key in ability}
-            for ability in snapshot.get("abilities", [])
-        ]
-    return visible
-
-
-def public_narration_status(derived: dict | None, *, side: str, unlocked: bool) -> dict:
-    states = (derived or {}).get("narration_status", {})
-    visible = ["challenger", "guardian"] if side == "both" else [side]
-    if unlocked and side != "guardian":
-        visible.append("global")
-    return {key: "retrying" if states[key] == "repairing" else states[key] for key in visible if key in states}
 
 
 def visible_turn(message: dict, *, side: str, unlocked: bool) -> dict:

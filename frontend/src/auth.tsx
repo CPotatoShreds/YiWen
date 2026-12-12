@@ -6,6 +6,7 @@ export interface User {
   id: number;
   username: string;
   is_admin: boolean;
+  onboarding_status: "pending" | "started" | "done";
 }
 
 interface AuthCtx {
@@ -15,6 +16,7 @@ interface AuthCtx {
   login: (username: string, password: string) => Promise<void>;
   register: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  updateOnboarding: (action: "start" | "finish") => Promise<void>;
   refresh: () => Promise<void>;
   endSession: () => void;
 }
@@ -106,7 +108,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  return <Ctx.Provider value={{ user, initializing, authError, login, register, logout, refresh, endSession }}>{children}</Ctx.Provider>;
+  async function updateOnboarding(action: "start" | "finish") {
+    const member = await api<User>("/auth/me/onboarding", { method: "POST", body: JSON.stringify({ action }) });
+    setUser(current => current?.id === member.id ? member : current);
+  }
+
+  return <Ctx.Provider value={{ user, initializing, authError, login, register, logout, updateOnboarding, refresh, endSession }}>{children}</Ctx.Provider>;
 }
 
 export const useAuth = () => useContext(Ctx);

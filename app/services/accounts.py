@@ -14,7 +14,7 @@ from app.core.security import create_access_token, hash_password
 from app.models.refresh_token import RefreshToken
 from app.models.user import User
 from app.schemas.user import Token
-from app.services.llm.gateway import stage_account_removal
+from app.services.ai_jobs import stage_account_removal
 
 REFRESH_COOKIE_PATH = "/api/auth"
 
@@ -45,7 +45,7 @@ async def load_refresh(db: AsyncSession, token: str | None) -> tuple[User | None
     if not token:
         return None, None
     row = await db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_token(token)))
-    if row is None or row.session_id is None:
+    if row is None:
         return None, None
     user = await lock_user(db, row.user_id)
     if user is None:
@@ -63,16 +63,14 @@ async def revoke_sessions(db: AsyncSession, user_id: int, session_id: UUID | Non
 
 async def anonymize(db: AsyncSession, user: User) -> None:
     user.username = f"已注销_{user.id}_{secrets.token_hex(8)}"
-    user.email = None
     user.password_hash = await hash_password(secrets.token_urlsafe(32))
-    user.active_profile_id = None
     user.deleted_at = now()
-    stage_account_removal(db, user.id)
+    await stage_account_removal(db, user.id)
     await revoke_sessions(db, user.id)
 
 
 def set_cookies(response: Response, pair: Token | None = None) -> None:
-    common = dict(httponly=True, secure=settings.auth_cookie_secure, samesite="lax")
+    common = {"httponly": True, "secure": settings.auth_cookie_secure, "samesite": "lax"}
     if pair is None:
         response.delete_cookie(settings.AUTH_COOKIE_NAME, **common)
         response.delete_cookie(settings.AUTH_REFRESH_COOKIE_NAME, path=REFRESH_COOKIE_PATH, **common)

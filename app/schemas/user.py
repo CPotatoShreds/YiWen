@@ -1,7 +1,7 @@
 """账号认证与个人设置。"""
 
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, StringConstraints
 
@@ -32,8 +32,13 @@ class UserOut(BaseModel):
     username: str
     is_admin: bool
     created_at: datetime
+    onboarding_status: Literal["pending", "started", "done"]
 
     model_config = {"from_attributes": True}
+
+
+class OnboardingUpdate(BaseModel):
+    action: Literal["start", "finish"]
 
 
 class Token(BaseModel):

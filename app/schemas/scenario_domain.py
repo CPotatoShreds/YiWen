@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -54,21 +54,6 @@ class RosterOut(PublicRosterOut):
     guidance: str
 
 
-class ChallengeIn(BaseModel):
-    character_id: UUID
-    strategy: str | None = Field(default=None, max_length=1000)
-    request_id: UUID | None = None
-
-
-class ChallengeOut(BaseModel):
-    id: UUID
-    roster_id: UUID
-    scenario_id: UUID
-    status: str
-    is_trial: bool = False
-    created_at: datetime | None = None
-
-
 class ScenarioRosterProgressOut(BaseModel):
     roster_id: UUID
     challenger_id: int
@@ -97,6 +82,6 @@ class ScenarioChallengeHistoryOut(BaseModel):
 class ScenarioRosterDetailOut(BaseModel):
     scenario: PublicScenarioOut
     roster: PublicRosterOut
-    viewer_role: str
+    viewer_role: Literal["owner", "challenger"]
     my_progress: ScenarioRosterProgressOut | None = None
     my_challenges: list[ScenarioChallengeHistoryOut] = Field(default_factory=list)

@@ -149,7 +149,7 @@ export default function ModelProfiles() {
   }
 
   const selectedProvider = providers.find((p) => p.id === form.provider);
-  const needsKey = !editing?.has_api_key || editing.provider !== form.provider;
+  const needsKey = !editing || editing.provider !== form.provider;
   const valid = form.label.trim() && selectedProvider?.models.some((m) => m.id === form.model) &&
     (!needsKey || form.api_key.trim());
 
@@ -180,7 +180,7 @@ export default function ModelProfiles() {
             <button type="button" className="btn btn-sm btn-ghost"
               disabled={wallet.checked_in || savingWallet}
               onClick={() => void changeWallet("/llm/credits/check-in", "POST")}>
-              {wallet.checked_in ? "今日已签到" : "签到领取 100 点"}
+              {wallet.checked_in ? "今日已签到" : "签到领取 30 点"}
             </button>
           </div>
           {wallet.available < wallet.points && <small className="muted">有 {wallet.points - wallet.available} 点正在结算。</small>}
@@ -190,7 +190,7 @@ export default function ModelProfiles() {
             <option value="personal">优先使用自己的模型</option>
             <option value="platform">优先使用平台点数</option>
           </select>
-          <small className="muted">首选来源不可用时尝试另一来源。签到余额最多累计 1,000 点。</small>
+          <small className="muted">首选来源不可用时尝试另一来源。签到余额最多累计 300 点。平台模型按倍率汇总 Token，每 1,000 Token 折 1 点，向上取整。</small>
         </div>
       )}
       {loading ? <p className="muted">正在读取模型配置…</p> : profiles.length === 0 ? (
@@ -233,17 +233,16 @@ export default function ModelProfiles() {
                 </div>
                 <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
                   {providers.find((item) => item.id === p.provider)?.name ?? p.provider} · {p.model}
-                  {!p.has_api_key && " · 请重新录入密钥"}
                 </div>
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginInlineStart: "auto" }}>
-                {!p.is_active && p.has_api_key && p.base_url && (
+                {!p.is_active && p.base_url && (
                   <button className="btn btn-sm btn-ghost" onClick={() => activate(p)}>
                     <CheckIcon size={13} />
                     激活
                   </button>
                 )}
-                <button className="btn btn-sm btn-ghost" onClick={() => test(p)} disabled={!p.has_api_key || !p.base_url || testing === p.id}>
+                <button className="btn btn-sm btn-ghost" onClick={() => test(p)} disabled={!p.base_url || testing === p.id}>
                   <TestTubeIcon size={13} />
                   {testing === p.id ? "测试中" : "测试"}
                 </button>

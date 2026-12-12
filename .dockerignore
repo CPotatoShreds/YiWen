@@ -14,8 +14,12 @@ frontend/dist/
 
 # Env / secrets（生产环境变量走服务器上的 deploy/.env.production）
 .env
+.env.gateway
+.env.gateway.*
+.venv/
 .env.production
 deploy/.env.production
+deploy/.env.gateway
 deploy/.env
 
 # 数据与日志（容器内挂卷，不进镜像）

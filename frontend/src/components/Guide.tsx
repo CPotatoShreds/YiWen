@@ -14,7 +14,7 @@ export function PaperDialog({ label, close, children }: {
 }
 
 export function GuideNote({ children }: { children: ReactNode }) {
-  return <aside className="tutorial-guide">
+  return <aside className="onboarding-guide">
     <img src="/suoweng.png" alt="" />
     <div><strong>蓑翁</strong>{children}</div>
   </aside>;

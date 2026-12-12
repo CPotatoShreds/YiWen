@@ -19,7 +19,6 @@ type profile struct {
 	Label    string    `json:"label"`
 	Provider string    `json:"provider"`
 	Model    string    `json:"model"`
-	HasKey   bool      `json:"has_api_key"`
 	Active   bool      `json:"is_active"`
 	Created  time.Time `json:"created_at"`
 	BaseURL  string    `json:"base_url"`
@@ -58,13 +57,13 @@ func (s store) secret(user int64, provider string, encoded []byte) (string, erro
 	return string(raw), err
 }
 
-const profileSelect = `SELECT p.id,p.label,p.provider,p.model,octet_length(p.secret)>0,
+const profileSelect = `SELECT p.id,p.label,p.provider,p.model,
 	COALESCE(w.active_profile=p.id,false),p.created_at FROM llm_gateway.profiles p
 	LEFT JOIN llm_gateway.wallets w ON p.user_id=w.user_id WHERE p.user_id=$1`
 
 func readProfile(row pgx.Row) (profile, error) {
 	var p profile
-	err := row.Scan(&p.ID, &p.Label, &p.Provider, &p.Model, &p.HasKey, &p.Active, &p.Created)
+	err := row.Scan(&p.ID, &p.Label, &p.Provider, &p.Model, &p.Active, &p.Created)
 	if configured, _, ok := lookupModel(p.Provider, p.Model); ok {
 		p.BaseURL = configured.URL
 	}
@@ -86,7 +85,7 @@ func (s store) wallet(ctx context.Context, user int64, checkin bool, preference 
 			return err
 		}
 		if checkin {
-			_, err := tx.Exec(ctx, `UPDATE llm_gateway.wallets SET points=least($3,points+$4),checkin_day=$2::text::date
+			_, err := tx.Exec(ctx, `UPDATE llm_gateway.wallets SET points=greatest(points,least($3,points+$4)),checkin_day=$2::text::date
 				WHERE user_id=$1 AND (checkin_day IS NULL OR checkin_day < $2::text::date)`, user, today, walletCap, checkinPoints)
 			if err != nil {
 				return err
@@ -105,6 +104,10 @@ func (s store) wallet(ctx context.Context, user int64, checkin bool, preference 
 }
 
 func (s *server) profiles(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
 	user, err := requestUser(r)
 	if err != nil {
 		writeError(w, 400, "invalid_user")
@@ -143,6 +146,10 @@ func (s *server) saveProfile(w http.ResponseWriter, r *http.Request, user, id in
 	}
 	input.Label = strings.TrimSpace(input.Label)
 	input.APIKey = strings.TrimSpace(input.APIKey)
+	if input.APIKey != "" && !secureTransport(r) {
+		publicError(w, http.StatusForbidden, "LLM_KEY_HTTPS_REQUIRED", "请通过 HTTPS 提交模型密钥。")
+		return
+	}
 	if len(input.APIKey) > 4096 || strings.ContainsAny(input.APIKey, "\r\n") {
 		writeError(w, 422, "invalid_profile")
 		return
@@ -266,7 +273,7 @@ func (s *server) profileByID(w http.ResponseWriter, r *http.Request) {
 			_, err = tx.Exec(ctx, "DELETE FROM llm_gateway.profiles WHERE id=$1 AND user_id=$2", id, user)
 			return err
 		}
-		if !p.HasKey || p.BaseURL == "" {
+		if p.BaseURL == "" {
 			invalid = true
 			return nil
 		}

@@ -1,5 +1,4 @@
 """管理员 API：用户、奇术、流量与 LLM 追踪（写操作全部审计留痕）。"""
-import asyncio
 import re
 from collections import Counter
 from datetime import UTC, datetime, timedelta
@@ -35,16 +34,10 @@ from app.schemas.admin import (
 )
 from app.schemas.creator import AbilityOut
 from app.services import accounts
-from app.services.ability.understanding import ensure_ability_understanding
+from app.services.ai_jobs import stage_understanding
 
 router = APIRouter(prefix="/admin", tags=["admin"])
-_tasks: set[asyncio.Task] = set()
 
-
-def _schedule(aid: str) -> None:
-    task = asyncio.create_task(ensure_ability_understanding(aid))
-    _tasks.add(task)
-    task.add_done_callback(_tasks.discard)
 
 
 @router.get("/stats", response_model=StatsOut)
@@ -151,11 +144,11 @@ async def create_ability(body: AbilityAdminIn, admin: Annotated[User, Depends(ge
         raise HTTPException(400, "必须指定存在的奇术主人")
     ability = Ability(owner_id=owner_id, name=body.name.strip(), effect=body.effect.strip(), detail=(body.detail or "").strip())
     db.add(ability)
-    await db.commit()
-    await db.refresh(ability)
+    await db.flush()
+    await stage_understanding(db, ability.id)
     await audit(db, admin.id, "ability.create", target_type="ability", target_id=ability.id, detail={"name": ability.name, "owner_id": owner_id})
     await db.commit()
-    _schedule(ability.id)
+    await db.refresh(ability)
     return ability
 
 
@@ -167,9 +160,9 @@ async def update_ability(ability_id: str, body: AbilityAdminIn, admin: Annotated
     ability.name, ability.effect = body.name.strip(), body.effect.strip()
     ability.detail = body.detail.strip() if body.detail is not None else ability.detail
     await audit(db, admin.id, "ability.update", target_type="ability", target_id=ability_id, detail={"name": ability.name})
+    await stage_understanding(db, ability.id)
     await db.commit()
     await db.refresh(ability)
-    _schedule(ability.id)
     return ability
 
 
@@ -187,9 +180,9 @@ async def delete_ability(ability_id: str, admin: Annotated[User, Depends(get_cur
 async def backfill(admin: Annotated[User, Depends(get_current_admin)], db: Annotated[AsyncSession, Depends(get_db)]):
     ids = list((await db.scalars(select(Ability.id).where(Ability.understanding == ""))).all())
     await audit(db, admin.id, "ability.backfill", target_type="ability", detail={"scheduled": len(ids)})
+    for aid in sorted(ids):
+        await stage_understanding(db, aid)
     await db.commit()
-    for aid in ids:
-        _schedule(aid)
     return {"scheduled": len(ids)}
 
 

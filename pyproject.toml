@@ -11,7 +11,6 @@ dependencies = [
     "python-multipart>=0.0.12",
     # 数据库
     "sqlalchemy[asyncio]>=2.0",
-    "aiosqlite>=0.20",
     "asyncpg>=0.30",
     "psycopg[binary]>=3.2",
     "alembic>=1.14",
@@ -22,22 +21,19 @@ dependencies = [
     "PyJWT>=2.10",
     "bcrypt>=5.0",
     "pypinyin>=0.53",
-    # LLM 调用
+    # 探活和 Redis
     "httpx>=0.28",
-    "openai>=1.50",
-    "langchain-core>=1.5.3",
-    "langchain-openai>=1.4.2",
+    "redis>=5",
     "cryptography>=50.0.0",
     "fastapi-pagination>=0.12.34",
-    "celery[redis]>=5.4",
     "slowapi>=0.1.10",
     "itsdangerous>=2.2.0",
     "prometheus-fastapi-instrumentator>=8.1.0",
-    "arq>=0.28.0",
 ]
 
 [dependency-groups]
 dev = [
+    "langchain-core>=1.5.3",
     "mypy>=2.3.1",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",

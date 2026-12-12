@@ -32,6 +32,8 @@ deploy/.env
 *.sqlite-shm
 *.sqlite3
 *.sql
+!deploy/ai-grants.sql
+!tests/ai-grants.sql
 
 # Node / 前端
 node_modules/

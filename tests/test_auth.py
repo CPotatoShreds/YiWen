@@ -3,7 +3,11 @@
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+from redis import Redis
+from redis.exceptions import ConnectionError as RedisConnectionError
 
+from app.core.config import settings
+from app.core.ratelimit import limiter
 from app.main import app
 
 
@@ -26,7 +30,7 @@ def test_register_login_me():
         assert r2.status_code == 400
 
         # 密码过短
-        r3 = client.post("/api/auth/register", json={"username": "x" + uuid4().hex[:8], "email": "x" + uuid4().hex[:8] + "@test.dev", "password": "123"})
+        r3 = client.post("/api/auth/register", json={"username": "x" + uuid4().hex[:8],"password": "123"})
         assert r3.status_code == 422
 
         # 登录
@@ -51,6 +55,28 @@ def test_register_login_me():
         with TestClient(app) as anonymous:
             r7 = anonymous.get("/api/auth/me")
         assert r7.status_code == 401
+
+
+def test_login_lock_uses_dedicated_redis():
+    username = "isolate_" + uuid4().hex[:8]
+    key = f"login:fail:{username}"
+    with TestClient(app) as client, Redis.from_url(settings.LLM_LIMIT_REDIS_URL) as limits, Redis.from_url(settings.REDIS_URL) as streams:
+        response = client.post("/api/auth/login", json={"username": username, "password": "wrongpass"})
+        assert response.status_code == 401
+        assert limits.get(key) == b"1"
+        assert not streams.exists(key)
+
+
+def test_authentication_fails_closed_when_limit_storage_is_unavailable(monkeypatch):
+    def offline(*args, **kwargs):
+        raise RedisConnectionError("offline")
+
+    monkeypatch.setattr(limiter._storage, "incr", offline)
+    with TestClient(app) as client:
+        for endpoint in ("login", "register"):
+            response = client.post(f"/api/auth/{endpoint}", json={"username": "isolated", "password": "secret123"})
+            assert response.status_code == 503
+            assert response.json()["code"] == "LIMITER_UNAVAILABLE"
 
 
 def test_refresh_rotation_reuse_detection_and_logout_revocation():

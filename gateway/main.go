@@ -5,34 +5,37 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
-	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
+	"ynfight/gateway/internal/scheduler"
 )
 
 type server struct {
-	cfg   configuration
-	store store
-	redis *redis.Client
-	http  *http.Client
-	sdk   *adapter
-	stats telemetry
+	cfg        configuration
+	store      store
+	redis      *redis.Client
+	http       *http.Client
+	stats      telemetry
+	queue      *scheduler.Queue
+	sessionKey []byte
+	streams    *redis.Client
+	hub        streamHub
 }
 
 var errLimited = errors.New("rate_limited")
-var identifier = regexp.MustCompile(`^[a-zA-Z0-9_.:-]{1,160}$`)
 
 func writeJSON(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json")
@@ -42,6 +45,15 @@ func writeJSON(w http.ResponseWriter, status int, data any) {
 }
 
 func writeError(w http.ResponseWriter, status int, code string) {
+	if _, public := w.(publicWriter); public {
+		message := map[string]string{"credential_missing": "请输入可用的模型密钥并确认模型配置。", "profile_not_found": "方案不存在。", "invalid_profile": "请选择官方厂商与模型，检查方案名称和密钥。", "insufficient_points": "模型点数不足，请签到或配置自己的模型。", "budget_exhausted": "平台模型今日额度已用完。", "rate_limited": "模型请求较多，请稍后重试。", "upstream_rate_limited": "供应商当前限流，请稍后重试。"}[code]
+		if message == "" {
+			message = "模型服务暂时无法完成此操作。"
+		}
+		publicError(w, status, strings.ToUpper(code), message)
+		return
+	}
+
 	writeJSON(w, status, map[string]any{"error": map[string]any{"message": code, "code": code, "type": "gateway_error"}})
 }
 
@@ -89,59 +101,43 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
-		if err := s.store.db.QueryRow(ctx, "SELECT 1 FROM llm_gateway.wallets LIMIT 0").Scan(new(int)); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, 503, "storage_unavailable")
-			return
-		}
-		if s.redis.Ping(ctx).Err() != nil {
-			writeError(w, 503, "limiter_unavailable")
-			return
-		}
-		writeJSON(w, 200, map[string]bool{
-			"ok":        true,
-			"platform":  s.cfg.Model != "" && s.cfg.PlatformKey != "" && s.cfg.PlatformURL != "",
-			"decisions": s.cfg.DecisionKey != "" && s.cfg.Primary != "" && s.cfg.Challenger != "",
+		var limiterOK, streamOK, dbOK bool
+		var checks sync.WaitGroup
+		checks.Go(func() { limiterOK = s.redis.Ping(ctx).Err() == nil })
+		checks.Go(func() { streamOK = s.streams.Ping(ctx).Err() == nil })
+		checks.Go(func() {
+			err := s.store.db.QueryRow(ctx, "SELECT requests FROM llm_gateway.model_minute_limits LIMIT 0").Scan(new(int))
+			dbOK = err == nil || errors.Is(err, pgx.ErrNoRows)
 		})
-	})
-	mux.HandleFunc("GET /internal/providers", s.authenticated(func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, 200, providers)
-	}))
-	mux.HandleFunc("GET /metrics", s.authenticated(s.metrics))
-	mux.HandleFunc("GET /internal/profiles", s.authenticated(s.profiles))
-	mux.HandleFunc("POST /internal/profiles", s.authenticated(s.profiles))
-	mux.HandleFunc("PUT /internal/profiles/{id}", s.authenticated(s.profileByID))
-	mux.HandleFunc("DELETE /internal/profiles/{id}", s.authenticated(s.profileByID))
-	mux.HandleFunc("POST /internal/profiles/{id}/activate", s.authenticated(s.profileByID))
-	mux.HandleFunc("POST /internal/profiles/{id}/test", s.authenticated(s.testProfile))
-	mux.HandleFunc("GET /internal/wallet", s.authenticated(s.wallet))
-	mux.HandleFunc("PUT /internal/preference", s.authenticated(s.wallet))
-	mux.HandleFunc("POST /internal/check-in", s.authenticated(s.wallet))
-	mux.HandleFunc("GET /internal/usage", s.authenticated(s.history))
-	mux.HandleFunc("DELETE /internal/account", s.authenticated(s.deleteAccount))
-	mux.HandleFunc("POST /internal/settle", s.authenticated(s.settle))
-	mux.HandleFunc("POST /v1/chat/completions", s.authenticated(s.invoke))
-	mux.HandleFunc("POST /v1/decisions", s.authenticated(s.invoke))
-	return mux
-}
-
-func (s *server) deleteAccount(w http.ResponseWriter, r *http.Request) {
-	user, err := requestUser(r)
-	if err != nil {
-		writeError(w, 400, "invalid_user")
-		return
-	}
-	err = pgx.BeginFunc(r.Context(), s.store.db, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(r.Context(), "UPDATE llm_gateway.wallets SET active_profile=NULL WHERE user_id=$1", user); err != nil {
-			return err
+		checks.Wait()
+		status := map[string]bool{
+			"ok": false, "platform": false, "decisions": false,
+			"limiter_redis": limiterOK, "stream_redis": streamOK, "db": dbOK,
+			"platform_configured": false, "decisions_configured": false,
 		}
-		_, err := tx.Exec(r.Context(), "DELETE FROM llm_gateway.profiles WHERE user_id=$1", user)
-		return err
+		if !dbOK || !streamOK {
+			writeJSON(w, 503, status)
+			return
+		}
+		used, _, _, err := budgetTotals(ctx, s.store.db, s.store.day())
+		global := err == nil && used < s.cfg.DailyTokenBudget
+		available := func(model string) bool {
+			multiplier, configured := s.cfg.Multipliers[model]
+			return model != "" && configured && (multiplier == 0 || global)
+		}
+		_, platformConfigured := s.cfg.Multipliers[s.cfg.Model]
+		_, primaryConfigured := s.cfg.Multipliers[s.cfg.Primary]
+		_, challengerConfigured := s.cfg.Multipliers[s.cfg.Challenger]
+		status["platform_configured"] = platformConfigured && s.cfg.PlatformKey != "" && s.cfg.PlatformURL != ""
+		status["decisions_configured"] = primaryConfigured && (s.cfg.Challenger == "" || challengerConfigured) &&
+			s.cfg.DecisionKey != "" && s.cfg.DecisionURL != ""
+		status["ok"] = true
+		status["platform"] = available(s.cfg.Model) && s.cfg.PlatformKey != "" && s.cfg.PlatformURL != ""
+		status["decisions"] = available(s.cfg.Primary) && (s.cfg.Challenger == "" || available(s.cfg.Challenger)) && s.cfg.DecisionKey != "" && s.cfg.DecisionURL != ""
+		writeJSON(w, 200, status)
 	})
-	if err != nil {
-		writeError(w, 503, "storage_unavailable")
-		return
-	}
-	w.WriteHeader(204)
+	mux.HandleFunc("GET /metrics", s.authenticated(s.metrics))
+	return mux
 }
 
 func (s *server) wallet(w http.ResponseWriter, r *http.Request) {
@@ -210,29 +206,12 @@ func (s *server) history(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, result)
 }
 
-func (s *server) settle(w http.ResponseWriter, r *http.Request) {
-	var request settlement
-	if !decode(w, r, &request) {
-		return
-	}
-	if !identifier.MatchString(request.Action) || request.User < 0 || len(request.Accepted) > 1_024 {
-		writeError(w, 422, "invalid_settlement")
-		return
-	}
-	points, err := s.store.settle(r.Context(), request)
-	switch {
-	case errors.Is(err, errRunning):
-		writeError(w, 409, "attempt_running")
-	case errors.Is(err, errIdentity):
-		writeError(w, 403, "invalid_action_owner")
-	case err != nil:
-		writeError(w, 503, "storage_unavailable")
-	default:
-		writeJSON(w, 200, map[string]int64{"points": points})
-	}
-}
-
 func run(ctx context.Context) error {
+	switch env("JWT_ALGORITHM", "HS256") {
+	case "HS256", "HS384", "HS512":
+	default:
+		return errors.New("JWT_ALGORITHM must be HS256, HS384, or HS512")
+	}
 	cfg, err := loadConfig()
 	if err != nil {
 		return err
@@ -246,55 +225,72 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return errors.New("invalid limiter Redis configuration")
 	}
+	opts.ContextTimeoutEnabled = true
 	cache := redis.NewClient(opts)
 	defer cache.Close()
-	sdk, err := newAdapter(context.WithoutCancel(ctx), cfg)
-	if err != nil {
-		return fmt.Errorf("initialize Bifrost: %w", err)
-	}
-	defer sdk.close()
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.ResponseHeaderTimeout = idleTimeout
 	transport.MaxIdleConns = 256
 	transport.MaxIdleConnsPerHost = 128
-	s := &server{cfg: cfg, store: store{db: db, cfg: cfg}, redis: cache, sdk: sdk,
+	defer transport.CloseIdleConnections()
+	s := &server{cfg: cfg, queue: scheduler.New(cfg.Inflight, cfg.UserInflight), store: store{db: db, cfg: cfg}, redis: cache,
 		http: &http.Client{Transport: transport, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}}
-	httpServer := &http.Server{Addr: cfg.Listen, Handler: s.handler(), ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
-	go func() {
-		ticker := time.NewTicker(time.Minute)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				recovery, cancel := context.WithTimeout(ctx, 20*time.Second)
-				if err := s.store.recover(recovery); err != nil {
-					slog.Warn("gateway recovery could not complete")
-				}
-				cancel()
+	s.sessionKey = []byte(os.Getenv("SECRET_KEY"))
+	if len(s.sessionKey) == 0 {
+		return errors.New("SECRET_KEY is required")
+	}
+	streams, err := redis.ParseURL(env("REDIS_URL", "redis://127.0.0.1:6380/0"))
+	if err != nil {
+		return err
+	}
+	streams.ContextTimeoutEnabled = true
+	s.streams = redis.NewClient(streams)
+	defer s.streams.Close()
+	runtime, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var workers sync.WaitGroup
+	workers.Go(func() { s.runJobs(runtime) })
+	workers.Go(func() { s.maintenance(runtime) })
+	workers.Go(func() { s.listenStreams(runtime) })
+	internal := &http.Server{Addr: cfg.Listen, Handler: s.handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
+	public := &http.Server{Addr: env("AI_PUBLIC_LISTEN", ":8111"), Handler: s.publicAPI(), BaseContext: func(net.Listener) context.Context { return runtime }, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
+	exits := make(chan error, 2)
+	for _, srv := range []*http.Server{public, internal} {
+		go func() { exits <- srv.ListenAndServe() }()
+	}
+	select {
+	case err = <-exits:
+	case <-ctx.Done():
+	}
+	cancel()
+	shutdown, stop := context.WithTimeout(context.Background(), 20*time.Second)
+	defer stop()
+	for _, srv := range []*http.Server{public, internal} {
+		if srv.Shutdown(shutdown) != nil {
+			_ = srv.Close()
+		}
+	}
+	workers.Wait()
+	return err
+}
+func (s *server) maintenance(ctx context.Context) {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for n := 0; ; n++ {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		if n%60 == 0 {
+			if err := s.store.recover(ctx); err != nil {
+				slog.Warn("recovery failed", "error", err)
+			}
+			_, err := s.store.db.Exec(ctx, `UPDATE llm_gateway.attempts t SET result=NULL FROM llm_gateway.actions a WHERE a.id=t.action_id AND a.finished AND a.touched_at<now()-interval '24 hours' AND t.result IS NOT NULL`)
+			if err != nil {
+				slog.Warn("result expiry failed", "error", err)
 			}
 		}
-	}()
-	slog.Info("listening", "address", cfg.Listen)
-	stopped := make(chan error, 1)
-	go func() { stopped <- httpServer.ListenAndServe() }()
-	select {
-	case err = <-stopped:
-		return err
-	case <-ctx.Done():
-		shutdown, cancel := context.WithTimeout(context.Background(), hardTimeout+20*time.Second)
-		defer cancel()
-		if err := httpServer.Shutdown(shutdown); err != nil {
-			_ = httpServer.Close()
-			return err
-		}
-		err = <-stopped
-		if errors.Is(err, http.ErrServerClosed) {
-			return nil
-		}
-		return err
 	}
 }
 
