@@ -1,0 +1,32 @@
+# Only the explicitly trusted TLS terminator may supply forwarding headers.
+set_real_ip_from ${TRUSTED_EDGE_CIDR};
+real_ip_header X-Real-IP;
+geo $realip_remote_addr $trusted_edge {
+    default 0;
+    ${TRUSTED_EDGE_CIDR} 1;
+}
+map "$trusted_edge:$http_x_forwarded_proto" $origin_scheme {
+    default $scheme;
+    "1:https" https;
+}
+server {
+    listen 8102;
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $origin_scheme;
+    proxy_set_header X-LLM-User "";
+    location ~ ^/api/((admin/)?levels|scenario-challenges|llm(-profiles)?|scenario-rosters/[^/]+/challenges)(/|$) {
+        set $ai llm-gateway:8111;
+        proxy_pass http://$ai;
+        proxy_buffering off;
+        proxy_read_timeout 180s;
+    }
+    location / {
+        set $platform app:8102;
+        proxy_pass http://$platform;
+    }
+}

@@ -40,17 +40,25 @@ git pull -q
 # 首次部署：服务器上还没有 .env.production 时从模板复制（之后请自行编辑密匙）
 if [ ! -f deploy/.env.production ]; then
   cp deploy/.env.production.example deploy/.env.production
+  chmod 600 deploy/.env.production
   echo "[deploy] 已生成 deploy/.env.production，请填写数据库口令和网关服务凭证"
+  needs_config=1
 fi
 if [ ! -f deploy/.env.gateway ]; then
   cp .env.gateway.example deploy/.env.gateway
   chmod 600 deploy/.env.gateway
   echo "[deploy] 已生成 deploy/.env.gateway，请按部署文档配置模型、预算和专用数据库账号后重试"
-  exit 1
+  needs_config=1
 fi
+if [ "${needs_config:-0}" = 1 ]; then exit 1; fi
 
-# 远端构建并启动（SSE 走 Redis 总线，多副本可用；默认单副本起步）
-docker compose --env-file deploy/.env.production -f deploy/docker-compose.prod.yml up -d --build
+# 平台完成迁移后，先为新表授权，再启动 AI 服务与入口。
+compose() {
+  docker compose --env-file deploy/.env.production -f deploy/docker-compose.prod.yml "$@"
+}
+compose up -d --build --wait app
+compose exec -T postgres psql -v ON_ERROR_STOP=1 -U ynfight -d ynfight < deploy/ai-grants.sql
+compose up -d --build --wait
 '
 
 echo "[deploy] 完成。站点 http://$SERVER:8102 （health: http://$SERVER:8102/api/health）"
