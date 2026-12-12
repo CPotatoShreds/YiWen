@@ -1,0 +1,4547 @@
+{
+  "versions": {
+    "go": "Go 工作流",
+    "tls": "Python + TLS 复用",
+    "original": "Python 原版",
+    "tls-cap": "Python + TLS 复用（首次额度约束）"
+  },
+  "source_checkout": {
+    "go_git_head": "c16a34ade61073ab6e21e8b2d3389236691e5a37",
+    "go": "working-tree AI workflow plus observational probe",
+    "tls": "c16a34a + archived gateway-tls.patch",
+    "original": "c16a34a"
+  },
+  "setup": {
+    "roster": "月",
+    "chapter": "封喉卷",
+    "matchups": [
+      {
+        "challenger": "者",
+        "strategy_sha256": "9b4b42d3006b002a3f4a3bfe25e3d6c2fe76c5ea60ab493576ef1edc107e2e49"
+      },
+      {
+        "challenger": "老狼",
+        "strategy_sha256": "d81d941a05966ee6a325a5db7b04fef1db21c44e9e571c53cac76e96fcf98c7a"
+      }
+    ],
+    "batches": [
+      "go",
+      "tls-cap",
+      "tls",
+      "original"
+    ],
+    "concurrency": 2,
+    "isolated_dbs": {
+      "go": "ynfight_bench_real_go_358e78",
+      "tls": "ynfight_bench_real_tls_3df560",
+      "original": "ynfight_bench_real_original_09451c",
+      "tls-cap": "ynfight_bench_real_tls_d568da"
+    },
+    "legacy_budget_remaining": {
+      "tls-cap": 51017,
+      "tls": 83511,
+      "original": 55387
+    }
+  },
+  "historical_workbuddy": {
+    "2026-12-11": {
+      "requests": 21,
+      "tokens": 47499,
+      "credits": 3.0,
+      "known": 21
+    },
+    "2026-12-12": {
+      "requests": 19,
+      "tokens": 37495,
+      "credits": 2.27,
+      "known": 19
+    }
+  },
+  "workbuddy": {
+    "go": {
+      "count": 10,
+      "tokens": 20207,
+      "credits": 1.23
+    },
+    "tls": {
+      "count": 10,
+      "tokens": 22444,
+      "credits": 1.42
+    },
+    "original": {
+      "count": 10,
+      "tokens": 24419,
+      "credits": 1.44
+    },
+    "tls-cap": {
+      "count": 9,
+      "tokens": 22828,
+      "credits": 1.53
+    }
+  },
+  "accounted_by_batch": {
+    "go": 22987,
+    "tls": 26205,
+    "original": 28894,
+    "tls-cap": 27506
+  },
+  "budget": {
+    "previous_usage": 25996,
+    "normal": 100000,
+    "temporary": 160000,
+    "diagnostic_tokens": 1919,
+    "used": 133507
+  },
+  "decision_direct_diagnostics": {
+    "decision-diagnostic": {
+      "status": 200,
+      "ms": 2711,
+      "code": null,
+      "message": "",
+      "usage": {
+        "input_tokens": 317,
+        "output_tokens": 31,
+        "cost": 1.3314e-05,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 1.3314e-05,
+          "upstream_inference_prompt_cost": 1.3314e-05,
+          "upstream_inference_completions_cost": 0
+        }
+      }
+    },
+    "decision-replay-diagnostic": {
+      "status": 200,
+      "ms": 2178,
+      "question_count": 2,
+      "code": null,
+      "message": "",
+      "usage": {
+        "input_tokens": 1444,
+        "output_tokens": 127,
+        "cost": 6.0648e-05,
+        "is_byok": false,
+        "cost_details": {
+          "upstream_inference_cost": 6.0648e-05,
+          "upstream_inference_prompt_cost": 6.0648e-05,
+          "upstream_inference_completions_cost": 0
+        }
+      }
+    }
+  },
+  "offline_cold_profile": {
+    "cold_s": 4.732,
+    "warm_s": 0.006,
+    "sync_httpx_s": 3.851,
+    "default_tls_calls": 3,
+    "default_tls_s": 3.849
+  },
+  "runs": {
+    "go": {
+      "cases": [
+        {
+          "client": {
+            "character": "者",
+            "id": "18b5ccdd-9cc3-4ff7-87dd-f10abe99fabd",
+            "start_us": 1797034001528817,
+            "variant": "go",
+            "submit_us": 1797034001568288,
+            "http": 201,
+            "sse_headers_us": 1797034012034178,
+            "first_text_us": 1797034014910052,
+            "terminal_us": 1797034018484521,
+            "sse": "done",
+            "status": "lost",
+            "events": [
+              [
+                "narration_reset",
+                "challenger",
+                1797034012034178,
+                null
+              ],
+              [
+                "narration_chunk",
+                "challenger",
+                1797034014910052,
+                null
+              ],
+              [
+                "turn",
+                "challenger",
+                1797034018483698,
+                null
+              ],
+              [
+                "done",
+                null,
+                1797034018484521,
+                "lost"
+              ]
+            ]
+          },
+          "db": {
+            "id": "18b5ccdd-9cc3-4ff7-87dd-f10abe99fabd",
+            "status": "lost",
+            "won": false,
+            "created_at": "2026-12-12 00:06:41.546351",
+            "finished_at": "2026-12-12 00:06:58.456869",
+            "is_trial": false,
+            "adjudication_source": "jev+liquid",
+            "questions": 2,
+            "unresolved": 0,
+            "skeleton": true,
+            "challenger_length": 381,
+            "guardian_length": 500,
+            "omniscient_length": 775
+          },
+          "billing": {
+            "id": "battle:18b5ccdd-9cc3-4ff7-87dd-f10abe99fabd",
+            "points": 10,
+            "held": 0,
+            "finished": true,
+            "sql_us": 1797034018456869
+          },
+          "nodes": [
+            {
+              "node": "scenario_pre_deduction",
+              "step": "questions",
+              "number": 0,
+              "database": {
+                "action_id": "battle:18b5ccdd-9cc3-4ff7-87dd-f10abe99fabd",
+                "node": "scenario_pre_deduction",
+                "step": "questions",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "platform_tokens",
+                "state": "succeeded",
+                "tokens_input": 1490,
+                "tokens_output": 449,
+                "estimated": false,
+                "accepted": true,
+                "charged": 0,
+                "uncertain": false
+              },
+              "trace": {
+                "trace_id": "18b5ccdd-9cc3-4ff7-87dd-f10abe99fabd",
+                "operation": "scenario_pre_deduction",
+                "status": "ok",
+                "latency_ms": 3527,
+                "tokens_input": 1490,
+                "tokens_output": 449,
+                "sql_us": 1797034005136112
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:06:41.629445502+08:00",
+                  "request_id": "req-df3822269f5fdb6e",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 3495,
+                  "attempts": 1,
+                  "prompt_tokens": 1490,
+                  "completion_tokens": 449,
+                  "total_tokens": 1939,
+                  "credit_known": true,
+                  "credit": 0.09,
+                  "cache_hit_tokens": 896,
+                  "cache_miss_tokens": 594
+                }
+              ],
+              "gateway": {
+                "start_us": 1797034001607510,
+                "end_us": 1797034005135219,
+                "total_ms": 3527.709,
+                "before_external_ms": 14.017,
+                "after_external_ms": 7.029,
+                "internal_ms": 21.046
+              },
+              "reserved": {
+                "at_us": 1797034001621484,
+                "bound": 10113
+              },
+              "external": {
+                "start_us": 1797034001621527,
+                "end_us": 1797034005128190,
+                "raw_ms": 3506.663,
+                "callback_ms": 0.0,
+                "wait_ms": 3506.663,
+                "ttfb_ms": 3506.557,
+                "headers_ms": 3506.601,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": -0.709
+            },
+            {
+              "node": "scenario_jev_decision",
+              "step": "primary",
+              "number": 0,
+              "database": {
+                "action_id": "battle:18b5ccdd-9cc3-4ff7-87dd-f10abe99fabd",
+                "node": "scenario_jev_decision",
+                "step": "primary",
+                "number": 0,
+                "source": "platform",
+                "provider": "openrouter",
+                "model": "typesafe/jev-1.14",
+                "bucket": "platform_tokens",
+                "state": "failed",
+                "tokens_input": null,
+                "tokens_output": null,
+                "estimated": false,
+                "accepted": false,
+                "charged": 0,
+                "uncertain": false
+              },
+              "trace": {
+                "trace_id": "18b5ccdd-9cc3-4ff7-87dd-f10abe99fabd",
+                "operation": "scenario_jev_decision",
+                "status": "fail",
+                "latency_ms": 526,
+                "tokens_input": 0,
+                "tokens_output": 0,
+                "sql_us": 1797034005665313
+              },
+              "wb": [],
+              "gateway": {
+                "start_us": 1797034005138984,
+                "end_us": 1797034005665085,
+                "total_ms": 526.101,
+                "before_external_ms": 6.119,
+                "after_external_ms": 4.95,
+                "internal_ms": 11.069
+              },
+              "reserved": {
+                "at_us": 1797034005144736,
+                "bound": 7799
+              },
+              "external": {
+                "start_us": 1797034005145103,
+                "end_us": 1797034005660135,
+                "raw_ms": 515.032,
+                "callback_ms": 0.0,
+                "wait_ms": 515.032,
+                "ttfb_ms": 514.947,
+                "headers_ms": 515.021,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": -0.101
+            },
+            {
+              "node": "scenario_liquid_decision",
+              "step": "challenger",
+              "number": 0,
+              "database": {
+                "action_id": "battle:18b5ccdd-9cc3-4ff7-87dd-f10abe99fabd",
+                "node": "scenario_liquid_decision",
+                "step": "challenger",
+                "number": 0,
+                "source": "platform",
+                "provider": "openrouter",
+                "model": "liquid/d1.3-ultra",
+                "bucket": "platform_tokens",
+                "state": "succeeded",
+                "tokens_input": 919,
+                "tokens_output": 0,
+                "estimated": false,
+                "accepted": true,
+                "charged": 0,
+                "uncertain": false
+              },
+              "trace": {
+                "trace_id": "18b5ccdd-9cc3-4ff7-87dd-f10abe99fabd",
+                "operation": "scenario_liquid_decision",
+                "status": "ok",
+                "latency_ms": 441,
+                "tokens_input": 919,
+                "tokens_output": 0,
+                "sql_us": 1797034006109410
+              },
+              "wb": [],
+              "gateway": {
+                "start_us": 1797034005667851,
+                "end_us": 1797034006109288,
+                "total_ms": 441.437,
+                "before_external_ms": 4.553,
+                "after_external_ms": 4.496,
+                "internal_ms": 9.049
+              },
+              "reserved": {
+                "at_us": 1797034005672367,
+                "bound": 7799
+              },
+              "external": {
+                "start_us": 1797034005672404,
+                "end_us": 1797034006104792,
+                "raw_ms": 432.388,
+                "callback_ms": 0.0,
+                "wait_ms": 432.388,
+                "ttfb_ms": 432.259,
+                "headers_ms": 432.312,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": -0.437
+            },
+            {
+              "node": "scenario_battle_skeleton",
+              "step": "skeleton",
+              "number": 0,
+              "database": {
+                "action_id": "battle:18b5ccdd-9cc3-4ff7-87dd-f10abe99fabd",
+                "node": "scenario_battle_skeleton",
+                "step": "skeleton",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "platform_tokens",
+                "state": "succeeded",
+                "tokens_input": 1836,
+                "tokens_output": 638,
+                "estimated": false,
+                "accepted": true,
+                "charged": 0,
+                "uncertain": false
+              },
+              "trace": {
+                "trace_id": "18b5ccdd-9cc3-4ff7-87dd-f10abe99fabd",
+                "operation": "scenario_battle_skeleton",
+                "status": "ok",
+                "latency_ms": 5902,
+                "tokens_input": 1836,
+                "tokens_output": 638,
+                "sql_us": 1797034012018816
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:06:46.123356928+08:00",
+                  "request_id": "req-faac62d2b5e1edbe",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 5888,
+                  "attempts": 1,
+                  "prompt_tokens": 1836,
+                  "completion_tokens": 638,
+                  "total_tokens": 2474,
+                  "credit_known": true,
+                  "credit": 0.16,
+                  "cache_miss_tokens": 1836
+                }
+              ],
+              "gateway": {
+                "start_us": 1797034006116066,
+                "end_us": 1797034012018568,
+                "total_ms": 5902.502,
+                "before_external_ms": 5.386,
+                "after_external_ms": 4.741,
+                "internal_ms": 10.127
+              },
+              "reserved": {
+                "at_us": 1797034006121416,
+                "bound": 9121
+              },
+              "external": {
+                "start_us": 1797034006121452,
+                "end_us": 1797034012013827,
+                "raw_ms": 5892.375,
+                "callback_ms": 0.0,
+                "wait_ms": 5892.375,
+                "ttfb_ms": 5892.238,
+                "headers_ms": 5892.314,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": -0.502
+            },
+            {
+              "node": "scenario_narration_global",
+              "step": "global",
+              "number": 0,
+              "database": {
+                "action_id": "battle:18b5ccdd-9cc3-4ff7-87dd-f10abe99fabd",
+                "node": "scenario_narration_global",
+                "step": "global",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "platform_tokens",
+                "state": "succeeded",
+                "tokens_input": 1249,
+                "tokens_output": 519,
+                "estimated": false,
+                "accepted": true,
+                "charged": 0,
+                "uncertain": false
+              },
+              "trace": {
+                "trace_id": "18b5ccdd-9cc3-4ff7-87dd-f10abe99fabd",
+                "operation": "scenario_narration_global",
+                "status": "ok",
+                "latency_ms": 6430,
+                "tokens_input": 1249,
+                "tokens_output": 519,
+                "sql_us": 1797034018454101
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:06:52.033962048+08:00",
+                  "request_id": "req-49c58f19ca2db730",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 6402,
+                  "ttfb_ms": 1453,
+                  "attempts": 1,
+                  "prompt_tokens": 1249,
+                  "completion_tokens": 519,
+                  "total_tokens": 1768,
+                  "credit_known": true,
+                  "credit": 0.11,
+                  "cache_hit_tokens": 256,
+                  "cache_miss_tokens": 993
+                }
+              ],
+              "gateway": {
+                "start_us": 1797034012023074,
+                "end_us": 1797034018453922,
+                "total_ms": 6430.848,
+                "before_external_ms": 5.47,
+                "after_external_ms": 9.476,
+                "internal_ms": 16.19
+              },
+              "reserved": {
+                "at_us": 1797034012028497,
+                "bound": 7907
+              },
+              "external": {
+                "start_us": 1797034012028544,
+                "end_us": 1797034018444446,
+                "raw_ms": 6415.902,
+                "callback_ms": 1.244,
+                "wait_ms": 6414.658,
+                "ttfb_ms": 1462.524,
+                "headers_ms": 1462.59,
+                "first_frame_ms": 1462.599
+              },
+              "workflow_outside_gateway_ms": -0.848
+            },
+            {
+              "node": "scenario_narration_challenger",
+              "step": "challenger",
+              "number": 0,
+              "database": {
+                "action_id": "battle:18b5ccdd-9cc3-4ff7-87dd-f10abe99fabd",
+                "node": "scenario_narration_challenger",
+                "step": "challenger",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "platform_tokens",
+                "state": "succeeded",
+                "tokens_input": 1165,
+                "tokens_output": 241,
+                "estimated": false,
+                "accepted": true,
+                "charged": 0,
+                "uncertain": false
+              },
+              "trace": {
+                "trace_id": "18b5ccdd-9cc3-4ff7-87dd-f10abe99fabd",
+                "operation": "scenario_narration_challenger",
+                "status": "ok",
+                "latency_ms": 2878,
+                "tokens_input": 1165,
+                "tokens_output": 241,
+                "sql_us": 1797034014903277
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:06:52.05557932+08:00",
+                  "request_id": "req-d0226354bd0b49ec",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 2841,
+                  "ttfb_ms": 1085,
+                  "attempts": 1,
+                  "prompt_tokens": 1165,
+                  "completion_tokens": 241,
+                  "total_tokens": 1406,
+                  "credit_known": true,
+                  "credit": 0.06,
+                  "cache_hit_tokens": 384,
+                  "cache_miss_tokens": 781
+                }
+              ],
+              "gateway": {
+                "start_us": 1797034012023833,
+                "end_us": 1797034014902528,
+                "total_ms": 2878.695,
+                "before_external_ms": 25.296,
+                "after_external_ms": 4.878,
+                "internal_ms": 37.077
+              },
+              "reserved": {
+                "at_us": 1797034012049077,
+                "bound": 6638
+              },
+              "external": {
+                "start_us": 1797034012049129,
+                "end_us": 1797034014897650,
+                "raw_ms": 2848.521,
+                "callback_ms": 6.903,
+                "wait_ms": 2841.618,
+                "ttfb_ms": 1093.126,
+                "headers_ms": 1093.174,
+                "first_frame_ms": 1093.188
+              },
+              "workflow_outside_gateway_ms": -0.695
+            },
+            {
+              "node": "scenario_narration_guardian",
+              "step": "guardian",
+              "number": 0,
+              "database": {
+                "action_id": "battle:18b5ccdd-9cc3-4ff7-87dd-f10abe99fabd",
+                "node": "scenario_narration_guardian",
+                "step": "guardian",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "platform_tokens",
+                "state": "succeeded",
+                "tokens_input": 1166,
+                "tokens_output": 327,
+                "estimated": false,
+                "accepted": true,
+                "charged": 0,
+                "uncertain": false
+              },
+              "trace": {
+                "trace_id": "18b5ccdd-9cc3-4ff7-87dd-f10abe99fabd",
+                "operation": "scenario_narration_guardian",
+                "status": "ok",
+                "latency_ms": 5762,
+                "tokens_input": 1166,
+                "tokens_output": 327,
+                "sql_us": 1797034017787386
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:06:52.046445997+08:00",
+                  "request_id": "req-fbd614e169361c5a",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 5734,
+                  "ttfb_ms": 1334,
+                  "attempts": 1,
+                  "prompt_tokens": 1166,
+                  "completion_tokens": 327,
+                  "total_tokens": 1493,
+                  "credit_known": true,
+                  "credit": 0.09,
+                  "cache_miss_tokens": 1166
+                }
+              ],
+              "gateway": {
+                "start_us": 1797034012024694,
+                "end_us": 1797034017787226,
+                "total_ms": 5762.532,
+                "before_external_ms": 9.861,
+                "after_external_ms": 5.335,
+                "internal_ms": 21.827
+              },
+              "reserved": {
+                "at_us": 1797034012034511,
+                "bound": 6667
+              },
+              "external": {
+                "start_us": 1797034012034555,
+                "end_us": 1797034017781891,
+                "raw_ms": 5747.336,
+                "callback_ms": 6.631,
+                "wait_ms": 5740.705,
+                "ttfb_ms": 1348.461,
+                "headers_ms": 1348.527,
+                "first_frame_ms": 1348.551
+              },
+              "workflow_outside_gateway_ms": -0.532
+            }
+          ],
+          "workflow": {
+            "workflow": [
+              1797034001605216,
+              1797034018467725
+            ]
+          },
+          "checkpoints": [
+            {
+              "begin_us": 1797034006111265,
+              "end_us": 1797034006115817,
+              "accepted": 2,
+              "final": false
+            },
+            {
+              "begin_us": 1797034012019962,
+              "end_us": 1797034012022876,
+              "accepted": 1,
+              "final": false
+            },
+            {
+              "begin_us": 1797034018456752,
+              "end_us": 1797034018467432,
+              "accepted": 3,
+              "final": true
+            }
+          ],
+          "ms": {
+            "submit": 39.471,
+            "first_text": 13381.235,
+            "total": 16955.704,
+            "external_union": 16762.36,
+            "wall_outside_external_including_delivery": 193.34400000000096,
+            "submit_to_first_upstream": 93.434,
+            "last_upstream_to_terminal": 39.351,
+            "settled_after_terminal": 0,
+            "submit_to_claim": 77.123
+          }
+        },
+        {
+          "client": {
+            "character": "老狼",
+            "id": "f246854a-d5b0-4994-80aa-17c9b8d1def8",
+            "start_us": 1797034001535817,
+            "variant": "go",
+            "submit_us": 1797034001571826,
+            "http": 201,
+            "sse_headers_us": 1797034015048274,
+            "first_text_us": 1797034020025187,
+            "terminal_us": 1797034020542204,
+            "sse": "done",
+            "status": "lost",
+            "events": [
+              [
+                "narration_reset",
+                "challenger",
+                1797034015048274,
+                null
+              ],
+              [
+                "narration_chunk",
+                "challenger",
+                1797034020025187,
+                null
+              ],
+              [
+                "turn",
+                "challenger",
+                1797034020542204,
+                null
+              ],
+              [
+                "done",
+                null,
+                1797034020542204,
+                "lost"
+              ]
+            ]
+          },
+          "db": {
+            "id": "f246854a-d5b0-4994-80aa-17c9b8d1def8",
+            "status": "lost",
+            "won": false,
+            "created_at": "2026-12-12 00:06:41.553926",
+            "finished_at": "2026-12-12 00:07:00.527195",
+            "is_trial": false,
+            "adjudication_source": "jev+liquid",
+            "questions": 8,
+            "unresolved": 0,
+            "skeleton": true,
+            "challenger_length": 416,
+            "guardian_length": 566,
+            "omniscient_length": 547
+          },
+          "billing": {
+            "id": "battle:f246854a-d5b0-4994-80aa-17c9b8d1def8",
+            "points": 12,
+            "held": 0,
+            "finished": true,
+            "sql_us": 1797034020527195
+          },
+          "nodes": [
+            {
+              "node": "scenario_pre_deduction",
+              "step": "questions",
+              "number": 0,
+              "database": {
+                "action_id": "battle:f246854a-d5b0-4994-80aa-17c9b8d1def8",
+                "node": "scenario_pre_deduction",
+                "step": "questions",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "platform_tokens",
+                "state": "succeeded",
+                "tokens_input": 1493,
+                "tokens_output": 1642,
+                "estimated": false,
+                "accepted": true,
+                "charged": 0,
+                "uncertain": false
+              },
+              "trace": {
+                "trace_id": "f246854a-d5b0-4994-80aa-17c9b8d1def8",
+                "operation": "scenario_pre_deduction",
+                "status": "ok",
+                "latency_ms": 8209,
+                "tokens_input": 1493,
+                "tokens_output": 1642,
+                "sql_us": 1797034009830123
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:06:41.640255233+08:00",
+                  "request_id": "req-faab4b4494879f04",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 8181,
+                  "attempts": 1,
+                  "prompt_tokens": 1493,
+                  "completion_tokens": 1642,
+                  "total_tokens": 3135,
+                  "credit_known": true,
+                  "credit": 0.29,
+                  "cache_miss_tokens": 1493
+                }
+              ],
+              "gateway": {
+                "start_us": 1797034001620798,
+                "end_us": 1797034009829879,
+                "total_ms": 8209.081,
+                "before_external_ms": 13.989,
+                "after_external_ms": 6.423,
+                "internal_ms": 20.412
+              },
+              "reserved": {
+                "at_us": 1797034001634741,
+                "bound": 10162
+              },
+              "external": {
+                "start_us": 1797034001634787,
+                "end_us": 1797034009823456,
+                "raw_ms": 8188.669,
+                "callback_ms": 0.0,
+                "wait_ms": 8188.669,
+                "ttfb_ms": 8188.554,
+                "headers_ms": 8188.608,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": -0.081
+            },
+            {
+              "node": "scenario_jev_decision",
+              "step": "primary",
+              "number": 0,
+              "database": {
+                "action_id": "battle:f246854a-d5b0-4994-80aa-17c9b8d1def8",
+                "node": "scenario_jev_decision",
+                "step": "primary",
+                "number": 0,
+                "source": "platform",
+                "provider": "openrouter",
+                "model": "typesafe/jev-1.14",
+                "bucket": "platform_tokens",
+                "state": "failed",
+                "tokens_input": null,
+                "tokens_output": null,
+                "estimated": false,
+                "accepted": false,
+                "charged": 0,
+                "uncertain": false
+              },
+              "trace": {
+                "trace_id": "f246854a-d5b0-4994-80aa-17c9b8d1def8",
+                "operation": "scenario_jev_decision",
+                "status": "fail",
+                "latency_ms": 122,
+                "tokens_input": 0,
+                "tokens_output": 0,
+                "sql_us": 1797034009955612
+              },
+              "wb": [],
+              "gateway": {
+                "start_us": 1797034009832869,
+                "end_us": 1797034009955421,
+                "total_ms": 122.552,
+                "before_external_ms": 5.602,
+                "after_external_ms": 6.085,
+                "internal_ms": 11.687
+              },
+              "reserved": {
+                "at_us": 1797034009838435,
+                "bound": 11424
+              },
+              "external": {
+                "start_us": 1797034009838471,
+                "end_us": 1797034009949336,
+                "raw_ms": 110.865,
+                "callback_ms": 0.0,
+                "wait_ms": 110.865,
+                "ttfb_ms": 110.594,
+                "headers_ms": 110.698,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": -0.552
+            },
+            {
+              "node": "scenario_liquid_decision",
+              "step": "challenger",
+              "number": 0,
+              "database": {
+                "action_id": "battle:f246854a-d5b0-4994-80aa-17c9b8d1def8",
+                "node": "scenario_liquid_decision",
+                "step": "challenger",
+                "number": 0,
+                "source": "platform",
+                "provider": "openrouter",
+                "model": "liquid/d1.3-ultra",
+                "bucket": "platform_tokens",
+                "state": "succeeded",
+                "tokens_input": 1861,
+                "tokens_output": 0,
+                "estimated": false,
+                "accepted": true,
+                "charged": 0,
+                "uncertain": false
+              },
+              "trace": {
+                "trace_id": "f246854a-d5b0-4994-80aa-17c9b8d1def8",
+                "operation": "scenario_liquid_decision",
+                "status": "ok",
+                "latency_ms": 448,
+                "tokens_input": 1861,
+                "tokens_output": 0,
+                "sql_us": 1797034010406908
+              },
+              "wb": [],
+              "gateway": {
+                "start_us": 1797034009958705,
+                "end_us": 1797034010406674,
+                "total_ms": 447.969,
+                "before_external_ms": 5.544,
+                "after_external_ms": 3.751,
+                "internal_ms": 9.295
+              },
+              "reserved": {
+                "at_us": 1797034009964209,
+                "bound": 11424
+              },
+              "external": {
+                "start_us": 1797034009964249,
+                "end_us": 1797034010402923,
+                "raw_ms": 438.674,
+                "callback_ms": 0.0,
+                "wait_ms": 438.674,
+                "ttfb_ms": 438.549,
+                "headers_ms": 438.605,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": 0.031
+            },
+            {
+              "node": "scenario_battle_skeleton",
+              "step": "skeleton",
+              "number": 0,
+              "database": {
+                "action_id": "battle:f246854a-d5b0-4994-80aa-17c9b8d1def8",
+                "node": "scenario_battle_skeleton",
+                "step": "skeleton",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "platform_tokens",
+                "state": "succeeded",
+                "tokens_input": 2308,
+                "tokens_output": 627,
+                "estimated": false,
+                "accepted": true,
+                "charged": 0,
+                "uncertain": false
+              },
+              "trace": {
+                "trace_id": "f246854a-d5b0-4994-80aa-17c9b8d1def8",
+                "operation": "scenario_battle_skeleton",
+                "status": "ok",
+                "latency_ms": 4624,
+                "tokens_input": 2308,
+                "tokens_output": 627,
+                "sql_us": 1797034015038737
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:06:50.424055347+08:00",
+                  "request_id": "req-cf8c6787160fb5e2",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 4606,
+                  "attempts": 1,
+                  "prompt_tokens": 2308,
+                  "completion_tokens": 627,
+                  "total_tokens": 2935,
+                  "credit_known": true,
+                  "credit": 0.14,
+                  "cache_hit_tokens": 1024,
+                  "cache_miss_tokens": 1284
+                }
+              ],
+              "gateway": {
+                "start_us": 1797034010414019,
+                "end_us": 1797034015038474,
+                "total_ms": 4624.455,
+                "before_external_ms": 5.279,
+                "after_external_ms": 6.728,
+                "internal_ms": 12.007
+              },
+              "reserved": {
+                "at_us": 1797034010419261,
+                "bound": 11095
+              },
+              "external": {
+                "start_us": 1797034010419298,
+                "end_us": 1797034015031746,
+                "raw_ms": 4612.448,
+                "callback_ms": 0.0,
+                "wait_ms": 4612.448,
+                "ttfb_ms": 4612.31,
+                "headers_ms": 4612.379,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": -0.455
+            },
+            {
+              "node": "scenario_narration_global",
+              "step": "global",
+              "number": 0,
+              "database": {
+                "action_id": "battle:f246854a-d5b0-4994-80aa-17c9b8d1def8",
+                "node": "scenario_narration_global",
+                "step": "global",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "platform_tokens",
+                "state": "succeeded",
+                "tokens_input": 1761,
+                "tokens_output": 348,
+                "estimated": false,
+                "accepted": true,
+                "charged": 0,
+                "uncertain": false
+              },
+              "trace": {
+                "trace_id": "f246854a-d5b0-4994-80aa-17c9b8d1def8",
+                "operation": "scenario_narration_global",
+                "status": "ok",
+                "latency_ms": 5478,
+                "tokens_input": 1761,
+                "tokens_output": 348,
+                "sql_us": 1797034020525553
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:06:55.053690071+08:00",
+                  "request_id": "req-0124f1f8a8514737",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 5465,
+                  "ttfb_ms": 1279,
+                  "attempts": 1,
+                  "prompt_tokens": 1761,
+                  "completion_tokens": 348,
+                  "total_tokens": 2109,
+                  "credit_known": true,
+                  "credit": 0.11,
+                  "cache_miss_tokens": 1761
+                }
+              ],
+              "gateway": {
+                "start_us": 1797034015047283,
+                "end_us": 1797034020525396,
+                "total_ms": 5478.113,
+                "before_external_ms": 5.167,
+                "after_external_ms": 4.706,
+                "internal_ms": 15.64
+              },
+              "reserved": {
+                "at_us": 1797034015052411,
+                "bound": 10137
+              },
+              "external": {
+                "start_us": 1797034015052450,
+                "end_us": 1797034020520690,
+                "raw_ms": 5468.24,
+                "callback_ms": 5.767,
+                "wait_ms": 5462.473,
+                "ttfb_ms": 1283.931,
+                "headers_ms": 1283.991,
+                "first_frame_ms": 1284.019
+              },
+              "workflow_outside_gateway_ms": -0.113
+            },
+            {
+              "node": "scenario_narration_challenger",
+              "step": "challenger",
+              "number": 0,
+              "database": {
+                "action_id": "battle:f246854a-d5b0-4994-80aa-17c9b8d1def8",
+                "node": "scenario_narration_challenger",
+                "step": "challenger",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "platform_tokens",
+                "state": "succeeded",
+                "tokens_input": 1131,
+                "tokens_output": 276,
+                "estimated": false,
+                "accepted": true,
+                "charged": 0,
+                "uncertain": false
+              },
+              "trace": {
+                "trace_id": "f246854a-d5b0-4994-80aa-17c9b8d1def8",
+                "operation": "scenario_narration_challenger",
+                "status": "ok",
+                "latency_ms": 4945,
+                "tokens_input": 1131,
+                "tokens_output": 276,
+                "sql_us": 1797034019993050
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:06:55.065146253+08:00",
+                  "request_id": "req-0a72695b9afe24b1",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 4922,
+                  "ttfb_ms": 1266,
+                  "attempts": 1,
+                  "prompt_tokens": 1131,
+                  "completion_tokens": 276,
+                  "total_tokens": 1407,
+                  "credit_known": true,
+                  "credit": 0.08,
+                  "cache_miss_tokens": 1131
+                }
+              ],
+              "gateway": {
+                "start_us": 1797034015047558,
+                "end_us": 1797034019992953,
+                "total_ms": 4945.395,
+                "before_external_ms": 13.111,
+                "after_external_ms": 4.338,
+                "internal_ms": 22.416
+              },
+              "reserved": {
+                "at_us": 1797034015060627,
+                "bound": 6592
+              },
+              "external": {
+                "start_us": 1797034015060669,
+                "end_us": 1797034019988615,
+                "raw_ms": 4927.946,
+                "callback_ms": 4.967,
+                "wait_ms": 4922.979,
+                "ttfb_ms": 1272.238,
+                "headers_ms": 1272.325,
+                "first_frame_ms": 1272.341
+              },
+              "workflow_outside_gateway_ms": -0.395
+            },
+            {
+              "node": "scenario_narration_guardian",
+              "step": "guardian",
+              "number": 0,
+              "database": {
+                "action_id": "battle:f246854a-d5b0-4994-80aa-17c9b8d1def8",
+                "node": "scenario_narration_guardian",
+                "step": "guardian",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "platform_tokens",
+                "state": "succeeded",
+                "tokens_input": 1140,
+                "tokens_output": 401,
+                "estimated": false,
+                "accepted": true,
+                "charged": 0,
+                "uncertain": false
+              },
+              "trace": {
+                "trace_id": "f246854a-d5b0-4994-80aa-17c9b8d1def8",
+                "operation": "scenario_narration_guardian",
+                "status": "ok",
+                "latency_ms": 3638,
+                "tokens_input": 1140,
+                "tokens_output": 401,
+                "sql_us": 1797034018686557
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:06:55.05777514+08:00",
+                  "request_id": "req-a4642d99baed0833",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 3612,
+                  "ttfb_ms": 1205,
+                  "attempts": 1,
+                  "prompt_tokens": 1140,
+                  "completion_tokens": 401,
+                  "total_tokens": 1541,
+                  "credit_known": true,
+                  "credit": 0.1,
+                  "cache_miss_tokens": 1140
+                }
+              ],
+              "gateway": {
+                "start_us": 1797034015047717,
+                "end_us": 1797034018686151,
+                "total_ms": 3638.434,
+                "before_external_ms": 8.508,
+                "after_external_ms": 13.811,
+                "internal_ms": 25.417
+              },
+              "reserved": {
+                "at_us": 1797034015056191,
+                "bound": 6587
+              },
+              "external": {
+                "start_us": 1797034015056225,
+                "end_us": 1797034018672340,
+                "raw_ms": 3616.115,
+                "callback_ms": 3.098,
+                "wait_ms": 3613.017,
+                "ttfb_ms": 1204.72,
+                "headers_ms": 1204.798,
+                "first_frame_ms": 1207.92
+              },
+              "workflow_outside_gateway_ms": -0.434
+            }
+          ],
+          "workflow": {
+            "workflow": [
+              1797034001607856,
+              1797034020532844
+            ]
+          },
+          "checkpoints": [
+            {
+              "begin_us": 1797034010409058,
+              "end_us": 1797034010413693,
+              "accepted": 2,
+              "final": false
+            },
+            {
+              "begin_us": 1797034015041401,
+              "end_us": 1797034015046930,
+              "accepted": 1,
+              "final": false
+            },
+            {
+              "begin_us": 1797034020527096,
+              "end_us": 1797034020532503,
+              "accepted": 3,
+              "final": true
+            }
+          ],
+          "ms": {
+            "submit": 36.009,
+            "first_text": 18489.37,
+            "total": 19006.387,
+            "external_union": 18818.896,
+            "wall_outside_external_including_delivery": 187.49099999999817,
+            "submit_to_first_upstream": 99.694,
+            "last_upstream_to_terminal": 20.79,
+            "settled_after_terminal": 0,
+            "submit_to_claim": 72.763
+          }
+        }
+      ],
+      "budgets": [
+        {
+          "day": "2026-12-12",
+          "bucket": "platform_tokens",
+          "consumed": 48983,
+          "reserved": 0
+        }
+      ],
+      "pending": 0,
+      "vm_clock_calibration_us": [
+        1260,
+        -724
+      ]
+    },
+    "tls": {
+      "cases": [
+        {
+          "client": {
+            "character": "者",
+            "id": "9140b15e-d4a0-4655-b50c-9aa890ef84f0",
+            "start_us": 1797035003540537,
+            "variant": "tls",
+            "submit_us": 1797035003713803,
+            "http": 201,
+            "sse_headers_us": 1797035023290183,
+            "first_text_us": 1797035038208845,
+            "terminal_us": 1797035038462862,
+            "sse": "done",
+            "status": "lost",
+            "events": [
+              [
+                "narration_reset",
+                "challenger",
+                1797035030091447,
+                null
+              ],
+              [
+                "narration_chunk",
+                "challenger",
+                1797035038208845,
+                null
+              ],
+              [
+                "turn",
+                "challenger",
+                1797035038443001,
+                null
+              ],
+              [
+                "done",
+                null,
+                1797035038462862,
+                "lost"
+              ]
+            ]
+          },
+          "db": {
+            "id": "9140b15e-d4a0-4655-b50c-9aa890ef84f0",
+            "status": "lost",
+            "won": false,
+            "created_at": "2026-12-12 00:23:23.562149",
+            "finished_at": "2026-12-12 00:23:58.334137",
+            "is_trial": false,
+            "adjudication_source": "jev+liquid",
+            "questions": 7,
+            "unresolved": 0,
+            "skeleton": true,
+            "challenger_length": 706,
+            "guardian_length": 629,
+            "omniscient_length": 812
+          },
+          "billing": {
+            "id": "battle:9140b15e-d4a0-4655-b50c-9aa890ef84f0",
+            "points": 12,
+            "held": 0,
+            "finished": true,
+            "sql_us": 1797035043028043
+          },
+          "nodes": [
+            {
+              "node": "scenario_pre_deduction",
+              "step": "scenario_pre_deduction",
+              "number": 0,
+              "database": {
+                "action_id": "battle:9140b15e-d4a0-4655-b50c-9aa890ef84f0",
+                "node": "scenario_pre_deduction",
+                "step": "scenario_pre_deduction",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 1490,
+                "tokens_output": 1387,
+                "estimated": false,
+                "accepted": true,
+                "charged": 2877,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "9140b15e-d4a0-4655-b50c-9aa890ef84f0",
+                "operation": "scenario_pre_deduction",
+                "status": "ok",
+                "latency_ms": 9061,
+                "tokens_input": 1490,
+                "tokens_output": 1387,
+                "sql_us": 1797035017327046
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:23:28.359580529+08:00",
+                  "request_id": "req-4206e59eaeeb2fd1",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 8950,
+                  "attempts": 1,
+                  "prompt_tokens": 1490,
+                  "completion_tokens": 1387,
+                  "total_tokens": 2877,
+                  "credit_known": true,
+                  "credit": 0.21,
+                  "cache_hit_tokens": 1280,
+                  "cache_miss_tokens": 210
+                }
+              ],
+              "gateway": {
+                "start_us": 1797035008331496,
+                "end_us": 1797035017316586,
+                "total_ms": 8985.09,
+                "before_external_ms": 14.862,
+                "after_external_ms": 6.71,
+                "internal_ms": 21.572
+              },
+              "reserved": {
+                "at_us": 1797035008346297,
+                "bound": 10132
+              },
+              "external": {
+                "start_us": 1797035008346358,
+                "end_us": 1797035017309876,
+                "raw_ms": 8963.518,
+                "callback_ms": 0.0,
+                "wait_ms": 8963.518,
+                "ttfb_ms": 8963.152,
+                "headers_ms": 8963.209,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": 75.91
+            },
+            {
+              "node": "scenario_jev_decision",
+              "step": "scenario_jev_decision",
+              "number": 0,
+              "database": {
+                "action_id": "battle:9140b15e-d4a0-4655-b50c-9aa890ef84f0",
+                "node": "scenario_jev_decision",
+                "step": "scenario_jev_decision",
+                "number": 0,
+                "source": "platform",
+                "provider": "openrouter",
+                "model": "typesafe/jev-1.14",
+                "bucket": "decision",
+                "state": "failed",
+                "tokens_input": null,
+                "tokens_output": null,
+                "estimated": false,
+                "accepted": false,
+                "charged": 0,
+                "uncertain": null
+              },
+              "trace": null,
+              "wb": [],
+              "gateway": {
+                "start_us": 1797035017324815,
+                "end_us": 1797035017445900,
+                "total_ms": 121.085,
+                "before_external_ms": 9.224,
+                "after_external_ms": 8.741,
+                "internal_ms": 17.965
+              },
+              "reserved": {
+                "at_us": 1797035017333993,
+                "bound": 10976
+              },
+              "external": {
+                "start_us": 1797035017334039,
+                "end_us": 1797035017437159,
+                "raw_ms": 103.12,
+                "callback_ms": 0.0,
+                "wait_ms": 103.12,
+                "ttfb_ms": 102.987,
+                "headers_ms": 103.099,
+                "first_frame_ms": null
+              }
+            },
+            {
+              "node": "scenario_liquid_decision",
+              "step": "scenario_liquid_decision",
+              "number": 0,
+              "database": {
+                "action_id": "battle:9140b15e-d4a0-4655-b50c-9aa890ef84f0",
+                "node": "scenario_liquid_decision",
+                "step": "scenario_liquid_decision",
+                "number": 0,
+                "source": "platform",
+                "provider": "openrouter",
+                "model": "liquid/d1.3-ultra",
+                "bucket": "decision",
+                "state": "succeeded",
+                "tokens_input": 1816,
+                "tokens_output": 0,
+                "estimated": false,
+                "accepted": true,
+                "charged": 1816,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "9140b15e-d4a0-4655-b50c-9aa890ef84f0",
+                "operation": "scenario_liquid_decision",
+                "status": "ok",
+                "latency_ms": 438,
+                "tokens_input": 1816,
+                "tokens_output": 0,
+                "sql_us": 1797035017920116
+              },
+              "wb": [],
+              "gateway": {
+                "start_us": 1797035017457220,
+                "end_us": 1797035017886662,
+                "total_ms": 429.442,
+                "before_external_ms": 4.856,
+                "after_external_ms": 4.459,
+                "internal_ms": 9.315
+              },
+              "reserved": {
+                "at_us": 1797035017462031,
+                "bound": 10976
+              },
+              "external": {
+                "start_us": 1797035017462076,
+                "end_us": 1797035017882203,
+                "raw_ms": 420.127,
+                "callback_ms": 0.0,
+                "wait_ms": 420.127,
+                "ttfb_ms": 419.999,
+                "headers_ms": 420.053,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": 8.558
+            },
+            {
+              "node": "scenario_battle_skeleton",
+              "step": "scenario_battle_skeleton",
+              "number": 0,
+              "database": {
+                "action_id": "battle:9140b15e-d4a0-4655-b50c-9aa890ef84f0",
+                "node": "scenario_battle_skeleton",
+                "step": "scenario_battle_skeleton",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 2146,
+                "tokens_output": 910,
+                "estimated": false,
+                "accepted": true,
+                "charged": 3056,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "9140b15e-d4a0-4655-b50c-9aa890ef84f0",
+                "operation": "scenario_battle_skeleton",
+                "status": "ok",
+                "latency_ms": 12061,
+                "tokens_input": 2146,
+                "tokens_output": 910,
+                "sql_us": 1797035030056504
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:23:38.007764537+08:00",
+                  "request_id": "req-76ac63764c00dfd1",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 12024,
+                  "attempts": 1,
+                  "prompt_tokens": 2146,
+                  "completion_tokens": 910,
+                  "total_tokens": 3056,
+                  "credit_known": true,
+                  "credit": 0.21,
+                  "cache_miss_tokens": 2146
+                }
+              ],
+              "gateway": {
+                "start_us": 1797035017991004,
+                "end_us": 1797035030042252,
+                "total_ms": 12051.248,
+                "before_external_ms": 7.076,
+                "after_external_ms": 6.85,
+                "internal_ms": 13.926
+              },
+              "reserved": {
+                "at_us": 1797035017998013,
+                "bound": 10391
+              },
+              "external": {
+                "start_us": 1797035017998080,
+                "end_us": 1797035030035402,
+                "raw_ms": 12037.322,
+                "callback_ms": 0.0,
+                "wait_ms": 12037.322,
+                "ttfb_ms": 12035.558,
+                "headers_ms": 12035.702,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": 9.752
+            },
+            {
+              "node": "scenario_narration_global",
+              "step": "scenario_narration_global",
+              "number": 0,
+              "database": {
+                "action_id": "battle:9140b15e-d4a0-4655-b50c-9aa890ef84f0",
+                "node": "scenario_narration_global",
+                "step": "scenario_narration_global",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 1676,
+                "tokens_output": 542,
+                "estimated": false,
+                "accepted": true,
+                "charged": 2218,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "9140b15e-d4a0-4655-b50c-9aa890ef84f0",
+                "operation": "scenario_narration_global",
+                "status": "ok",
+                "latency_ms": 6593,
+                "tokens_input": 1676,
+                "tokens_output": 542,
+                "sql_us": 1797035036683621
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:23:50.118716158+08:00",
+                  "request_id": "req-fa78475ff7dd3898",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 6541,
+                  "ttfb_ms": 892,
+                  "attempts": 1,
+                  "prompt_tokens": 1676,
+                  "completion_tokens": 542,
+                  "total_tokens": 2218,
+                  "credit_known": true,
+                  "credit": 0.12,
+                  "cache_hit_tokens": 384,
+                  "cache_miss_tokens": 1292
+                }
+              ],
+              "gateway": {
+                "start_us": 1797035030111369,
+                "end_us": 1797035036667752,
+                "total_ms": 6556.383,
+                "before_external_ms": 5.98,
+                "after_external_ms": 5.774,
+                "internal_ms": 42.669
+              },
+              "reserved": {
+                "at_us": 1797035030117306,
+                "bound": 9717
+              },
+              "external": {
+                "start_us": 1797035030117349,
+                "end_us": 1797035036661978,
+                "raw_ms": 6544.629,
+                "callback_ms": 30.915,
+                "wait_ms": 6513.714,
+                "ttfb_ms": 895.389,
+                "headers_ms": 895.468,
+                "first_frame_ms": 895.484
+              },
+              "workflow_outside_gateway_ms": 36.617
+            },
+            {
+              "node": "scenario_narration_challenger",
+              "step": "scenario_narration_challenger",
+              "number": 0,
+              "database": {
+                "action_id": "battle:9140b15e-d4a0-4655-b50c-9aa890ef84f0",
+                "node": "scenario_narration_challenger",
+                "step": "scenario_narration_challenger",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 1254,
+                "tokens_output": 495,
+                "estimated": false,
+                "accepted": true,
+                "charged": 1749,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "9140b15e-d4a0-4655-b50c-9aa890ef84f0",
+                "operation": "scenario_narration_challenger",
+                "status": "ok",
+                "latency_ms": 8108,
+                "tokens_input": 1254,
+                "tokens_output": 495,
+                "sql_us": 1797035038218791
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:23:50.123187594+08:00",
+                  "request_id": "req-f1fa5374c12c90e5",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 8066,
+                  "ttfb_ms": 1343,
+                  "attempts": 1,
+                  "prompt_tokens": 1254,
+                  "completion_tokens": 495,
+                  "total_tokens": 1749,
+                  "credit_known": true,
+                  "credit": 0.12,
+                  "cache_miss_tokens": 1254
+                }
+              ],
+              "gateway": {
+                "start_us": 1797035030117304,
+                "end_us": 1797035038200940,
+                "total_ms": 8083.636,
+                "before_external_ms": 4.463,
+                "after_external_ms": 4.719,
+                "internal_ms": 27.516
+              },
+              "reserved": {
+                "at_us": 1797035030121727,
+                "bound": 7034
+              },
+              "external": {
+                "start_us": 1797035030121767,
+                "end_us": 1797035038196221,
+                "raw_ms": 8074.454,
+                "callback_ms": 18.334,
+                "wait_ms": 8056.12,
+                "ttfb_ms": 1347.552,
+                "headers_ms": 1347.752,
+                "first_frame_ms": 1347.898
+              },
+              "workflow_outside_gateway_ms": 24.364
+            },
+            {
+              "node": "scenario_narration_guardian",
+              "step": "scenario_narration_guardian",
+              "number": 0,
+              "database": {
+                "action_id": "battle:9140b15e-d4a0-4655-b50c-9aa890ef84f0",
+                "node": "scenario_narration_guardian",
+                "step": "scenario_narration_guardian",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 1233,
+                "tokens_output": 425,
+                "estimated": false,
+                "accepted": true,
+                "charged": 1658,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "9140b15e-d4a0-4655-b50c-9aa890ef84f0",
+                "operation": "scenario_narration_guardian",
+                "status": "ok",
+                "latency_ms": 6468,
+                "tokens_input": 1233,
+                "tokens_output": 425,
+                "sql_us": 1797035036564420
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:23:50.126450216+08:00",
+                  "request_id": "req-bab7993b2ff3cdf8",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 6413,
+                  "ttfb_ms": 1060,
+                  "attempts": 1,
+                  "prompt_tokens": 1233,
+                  "completion_tokens": 425,
+                  "total_tokens": 1658,
+                  "credit_known": true,
+                  "credit": 0.09,
+                  "cache_hit_tokens": 384,
+                  "cache_miss_tokens": 849
+                }
+              ],
+              "gateway": {
+                "start_us": 1797035030118496,
+                "end_us": 1797035036545117,
+                "total_ms": 6426.621,
+                "before_external_ms": 6.94,
+                "after_external_ms": 4.8,
+                "internal_ms": 35.599
+              },
+              "reserved": {
+                "at_us": 1797035030125406,
+                "bound": 7015
+              },
+              "external": {
+                "start_us": 1797035030125436,
+                "end_us": 1797035036540317,
+                "raw_ms": 6414.881,
+                "callback_ms": 23.859,
+                "wait_ms": 6391.022,
+                "ttfb_ms": 1062.807,
+                "headers_ms": 1062.854,
+                "first_frame_ms": 1062.888
+              },
+              "workflow_outside_gateway_ms": 41.379
+            }
+          ],
+          "workflow": null,
+          "checkpoints": [],
+          "ms": {
+            "submit": 173.266,
+            "first_text": 34668.308,
+            "total": 34922.325,
+            "external_union": 29602.959,
+            "wall_outside_external_including_delivery": 5319.365999999998,
+            "submit_to_first_upstream": 4805.289,
+            "last_upstream_to_terminal": 267.173,
+            "settled_after_terminal": 4564.649,
+            "submit_to_claim": null
+          }
+        },
+        {
+          "client": {
+            "character": "老狼",
+            "id": "496ea67f-fd33-4caf-b96d-d2ac892ae305",
+            "start_us": 1797035003546540,
+            "variant": "tls",
+            "submit_us": 1797035003675568,
+            "http": 201,
+            "sse_headers_us": 1797035023289185,
+            "first_text_us": 1797035030027296,
+            "terminal_us": 1797035030513221,
+            "sse": "done",
+            "status": "lost",
+            "events": [
+              [
+                "narration_reset",
+                "challenger",
+                1797035023995096,
+                null
+              ],
+              [
+                "narration_chunk",
+                "challenger",
+                1797035030027296,
+                null
+              ],
+              [
+                "turn",
+                "challenger",
+                1797035030507723,
+                null
+              ],
+              [
+                "done",
+                null,
+                1797035030513221,
+                "lost"
+              ]
+            ]
+          },
+          "db": {
+            "id": "496ea67f-fd33-4caf-b96d-d2ac892ae305",
+            "status": "lost",
+            "won": false,
+            "created_at": "2026-12-12 00:23:23.562205",
+            "finished_at": "2026-12-12 00:23:50.402552",
+            "is_trial": false,
+            "adjudication_source": "jev+liquid",
+            "questions": 6,
+            "unresolved": 0,
+            "skeleton": true,
+            "challenger_length": 615,
+            "guardian_length": 537,
+            "omniscient_length": 589
+          },
+          "billing": {
+            "id": "battle:496ea67f-fd33-4caf-b96d-d2ac892ae305",
+            "points": 11,
+            "held": 0,
+            "finished": true,
+            "sql_us": 1797035036811737
+          },
+          "nodes": [
+            {
+              "node": "scenario_pre_deduction",
+              "step": "scenario_pre_deduction",
+              "number": 0,
+              "database": {
+                "action_id": "battle:496ea67f-fd33-4caf-b96d-d2ac892ae305",
+                "node": "scenario_pre_deduction",
+                "step": "scenario_pre_deduction",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 1493,
+                "tokens_output": 1534,
+                "estimated": false,
+                "accepted": true,
+                "charged": 3027,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "496ea67f-fd33-4caf-b96d-d2ac892ae305",
+                "operation": "scenario_pre_deduction",
+                "status": "ok",
+                "latency_ms": 8406,
+                "tokens_input": 1493,
+                "tokens_output": 1534,
+                "sql_us": 1797035016652779
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:23:28.364311646+08:00",
+                  "request_id": "req-4c2c7b4d040c3d71",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 8258,
+                  "attempts": 1,
+                  "prompt_tokens": 1493,
+                  "completion_tokens": 1534,
+                  "total_tokens": 3027,
+                  "credit_known": true,
+                  "credit": 0.22,
+                  "cache_hit_tokens": 1408,
+                  "cache_miss_tokens": 85
+                }
+              ],
+              "gateway": {
+                "start_us": 1797035008336107,
+                "end_us": 1797035016631871,
+                "total_ms": 8295.764,
+                "before_external_ms": 19.283,
+                "after_external_ms": 6.76,
+                "internal_ms": 26.043
+              },
+              "reserved": {
+                "at_us": 1797035008355352,
+                "bound": 10181
+              },
+              "external": {
+                "start_us": 1797035008355390,
+                "end_us": 1797035016625111,
+                "raw_ms": 8269.721,
+                "callback_ms": 0.0,
+                "wait_ms": 8269.721,
+                "ttfb_ms": 8269.194,
+                "headers_ms": 8269.274,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": 110.236
+            },
+            {
+              "node": "scenario_jev_decision",
+              "step": "scenario_jev_decision",
+              "number": 0,
+              "database": {
+                "action_id": "battle:496ea67f-fd33-4caf-b96d-d2ac892ae305",
+                "node": "scenario_jev_decision",
+                "step": "scenario_jev_decision",
+                "number": 0,
+                "source": "platform",
+                "provider": "openrouter",
+                "model": "typesafe/jev-1.14",
+                "bucket": "decision",
+                "state": "failed",
+                "tokens_input": null,
+                "tokens_output": null,
+                "estimated": false,
+                "accepted": false,
+                "charged": 0,
+                "uncertain": null
+              },
+              "trace": null,
+              "wb": [],
+              "gateway": {
+                "start_us": 1797035016649489,
+                "end_us": 1797035017215717,
+                "total_ms": 566.228,
+                "before_external_ms": 4.388,
+                "after_external_ms": 6.517,
+                "internal_ms": 10.905
+              },
+              "reserved": {
+                "at_us": 1797035016653844,
+                "bound": 11615
+              },
+              "external": {
+                "start_us": 1797035016653877,
+                "end_us": 1797035017209200,
+                "raw_ms": 555.323,
+                "callback_ms": 0.0,
+                "wait_ms": 555.323,
+                "ttfb_ms": 555.112,
+                "headers_ms": 555.185,
+                "first_frame_ms": null
+              }
+            },
+            {
+              "node": "scenario_liquid_decision",
+              "step": "scenario_liquid_decision",
+              "number": 0,
+              "database": {
+                "action_id": "battle:496ea67f-fd33-4caf-b96d-d2ac892ae305",
+                "node": "scenario_liquid_decision",
+                "step": "scenario_liquid_decision",
+                "number": 0,
+                "source": "platform",
+                "provider": "openrouter",
+                "model": "liquid/d1.3-ultra",
+                "bucket": "decision",
+                "state": "succeeded",
+                "tokens_input": 1945,
+                "tokens_output": 0,
+                "estimated": false,
+                "accepted": true,
+                "charged": 1945,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "496ea67f-fd33-4caf-b96d-d2ac892ae305",
+                "operation": "scenario_liquid_decision",
+                "status": "ok",
+                "latency_ms": 468,
+                "tokens_input": 1945,
+                "tokens_output": 0,
+                "sql_us": 1797035017699581
+              },
+              "wb": [],
+              "gateway": {
+                "start_us": 1797035017222871,
+                "end_us": 1797035017691354,
+                "total_ms": 468.483,
+                "before_external_ms": 4.701,
+                "after_external_ms": 4.624,
+                "internal_ms": 9.325
+              },
+              "reserved": {
+                "at_us": 1797035017227535,
+                "bound": 11615
+              },
+              "external": {
+                "start_us": 1797035017227572,
+                "end_us": 1797035017686730,
+                "raw_ms": 459.158,
+                "callback_ms": 0.0,
+                "wait_ms": 459.158,
+                "ttfb_ms": 458.931,
+                "headers_ms": 458.986,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": -0.483
+            },
+            {
+              "node": "scenario_battle_skeleton",
+              "step": "scenario_battle_skeleton",
+              "number": 0,
+              "database": {
+                "action_id": "battle:496ea67f-fd33-4caf-b96d-d2ac892ae305",
+                "node": "scenario_battle_skeleton",
+                "step": "scenario_battle_skeleton",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 2202,
+                "tokens_output": 604,
+                "estimated": false,
+                "accepted": true,
+                "charged": 2806,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "496ea67f-fd33-4caf-b96d-d2ac892ae305",
+                "operation": "scenario_battle_skeleton",
+                "status": "ok",
+                "latency_ms": 6217,
+                "tokens_input": 2202,
+                "tokens_output": 604,
+                "sql_us": 1797035023958265
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:23:37.756936431+08:00",
+                  "request_id": "req-ba334a274b88332a",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 6184,
+                  "attempts": 1,
+                  "prompt_tokens": 2202,
+                  "completion_tokens": 604,
+                  "total_tokens": 2806,
+                  "credit_known": true,
+                  "credit": 0.16,
+                  "cache_miss_tokens": 2202
+                }
+              ],
+              "gateway": {
+                "start_us": 1797035017742614,
+                "end_us": 1797035023950298,
+                "total_ms": 6207.684,
+                "before_external_ms": 6.912,
+                "after_external_ms": 5.713,
+                "internal_ms": 12.625
+              },
+              "reserved": {
+                "at_us": 1797035017749475,
+                "bound": 10734
+              },
+              "external": {
+                "start_us": 1797035017749526,
+                "end_us": 1797035023944585,
+                "raw_ms": 6195.059,
+                "callback_ms": 0.0,
+                "wait_ms": 6195.059,
+                "ttfb_ms": 6194.911,
+                "headers_ms": 6194.979,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": 9.316
+            },
+            {
+              "node": "scenario_narration_global",
+              "step": "scenario_narration_global",
+              "number": 0,
+              "database": {
+                "action_id": "battle:496ea67f-fd33-4caf-b96d-d2ac892ae305",
+                "node": "scenario_narration_global",
+                "step": "scenario_narration_global",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 1657,
+                "tokens_output": 391,
+                "estimated": false,
+                "accepted": true,
+                "charged": 2048,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "496ea67f-fd33-4caf-b96d-d2ac892ae305",
+                "operation": "scenario_narration_global",
+                "status": "ok",
+                "latency_ms": 6312,
+                "tokens_input": 1657,
+                "tokens_output": 391,
+                "sql_us": 1797035030329585
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:23:44.012153468+08:00",
+                  "request_id": "req-b4316a3e93e5d20f",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 6290,
+                  "ttfb_ms": 1748,
+                  "attempts": 1,
+                  "prompt_tokens": 1657,
+                  "completion_tokens": 391,
+                  "total_tokens": 2048,
+                  "credit_known": true,
+                  "credit": 0.12,
+                  "cache_miss_tokens": 1657
+                }
+              ],
+              "gateway": {
+                "start_us": 1797035024004700,
+                "end_us": 1797035030307538,
+                "total_ms": 6302.838,
+                "before_external_ms": 5.517,
+                "after_external_ms": 4.051,
+                "internal_ms": 23.779
+              },
+              "reserved": {
+                "at_us": 1797035024010178,
+                "bound": 9714
+              },
+              "external": {
+                "start_us": 1797035024010217,
+                "end_us": 1797035030303487,
+                "raw_ms": 6293.27,
+                "callback_ms": 14.211,
+                "wait_ms": 6279.059,
+                "ttfb_ms": 1751.33,
+                "headers_ms": 1751.39,
+                "first_frame_ms": 1751.398
+              },
+              "workflow_outside_gateway_ms": 9.162
+            },
+            {
+              "node": "scenario_narration_challenger",
+              "step": "scenario_narration_challenger",
+              "number": 0,
+              "database": {
+                "action_id": "battle:496ea67f-fd33-4caf-b96d-d2ac892ae305",
+                "node": "scenario_narration_challenger",
+                "step": "scenario_narration_challenger",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 1094,
+                "tokens_output": 407,
+                "estimated": false,
+                "accepted": true,
+                "charged": 1501,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "496ea67f-fd33-4caf-b96d-d2ac892ae305",
+                "operation": "scenario_narration_challenger",
+                "status": "ok",
+                "latency_ms": 6030,
+                "tokens_input": 1094,
+                "tokens_output": 407,
+                "sql_us": 1797035030033669
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:23:44.02335772+08:00",
+                  "request_id": "req-2e2ec2356beffb9f",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 5980,
+                  "ttfb_ms": 897,
+                  "attempts": 1,
+                  "prompt_tokens": 1094,
+                  "completion_tokens": 407,
+                  "total_tokens": 1501,
+                  "credit_known": true,
+                  "credit": 0.08,
+                  "cache_hit_tokens": 384,
+                  "cache_miss_tokens": 710
+                }
+              ],
+              "gateway": {
+                "start_us": 1797035024009244,
+                "end_us": 1797035030010949,
+                "total_ms": 6001.705,
+                "before_external_ms": 4.818,
+                "after_external_ms": 7.345,
+                "internal_ms": 39.271
+              },
+              "reserved": {
+                "at_us": 1797035024014027,
+                "bound": 6400
+              },
+              "external": {
+                "start_us": 1797035024014062,
+                "end_us": 1797035030003604,
+                "raw_ms": 5989.542,
+                "callback_ms": 27.108,
+                "wait_ms": 5962.434,
+                "ttfb_ms": 905.184,
+                "headers_ms": 905.242,
+                "first_frame_ms": 910.184
+              },
+              "workflow_outside_gateway_ms": 28.295
+            },
+            {
+              "node": "scenario_narration_guardian",
+              "step": "scenario_narration_guardian",
+              "number": 0,
+              "database": {
+                "action_id": "battle:496ea67f-fd33-4caf-b96d-d2ac892ae305",
+                "node": "scenario_narration_guardian",
+                "step": "scenario_narration_guardian",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 1145,
+                "tokens_output": 359,
+                "estimated": false,
+                "accepted": true,
+                "charged": 1504,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "496ea67f-fd33-4caf-b96d-d2ac892ae305",
+                "operation": "scenario_narration_guardian",
+                "status": "ok",
+                "latency_ms": 5891,
+                "tokens_input": 1145,
+                "tokens_output": 359,
+                "sql_us": 1797035029898490
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:23:44.025864656+08:00",
+                  "request_id": "req-246462b69e46082e",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 5849,
+                  "ttfb_ms": 1409,
+                  "attempts": 1,
+                  "prompt_tokens": 1145,
+                  "completion_tokens": 359,
+                  "total_tokens": 1504,
+                  "credit_known": true,
+                  "credit": 0.09,
+                  "cache_miss_tokens": 1145
+                }
+              ],
+              "gateway": {
+                "start_us": 1797035024012219,
+                "end_us": 1797035029880497,
+                "total_ms": 5868.278,
+                "before_external_ms": 5.704,
+                "after_external_ms": 3.587,
+                "internal_ms": 22.597
+              },
+              "reserved": {
+                "at_us": 1797035024017880,
+                "bound": 6587
+              },
+              "external": {
+                "start_us": 1797035024017923,
+                "end_us": 1797035029876910,
+                "raw_ms": 5858.987,
+                "callback_ms": 13.306,
+                "wait_ms": 5845.681,
+                "ttfb_ms": 1419.208,
+                "headers_ms": 1419.264,
+                "first_frame_ms": 1419.28
+              },
+              "workflow_outside_gateway_ms": 22.722
+            }
+          ],
+          "workflow": null,
+          "checkpoints": [],
+          "ms": {
+            "submit": 129.028,
+            "first_text": 26480.756,
+            "total": 26966.681,
+            "external_union": 21772.531,
+            "wall_outside_external_including_delivery": 5194.1500000000015,
+            "submit_to_first_upstream": 4808.318,
+            "last_upstream_to_terminal": 210.266,
+            "settled_after_terminal": 6297.984,
+            "submit_to_claim": null
+          }
+        }
+      ],
+      "budgets": [
+        {
+          "day": "2026-12-12",
+          "bucket": "decision",
+          "consumed": 3761,
+          "reserved": 0
+        },
+        {
+          "day": "2026-12-12",
+          "bucket": "global",
+          "consumed": 26205,
+          "reserved": 0
+        }
+      ],
+      "pending": 0,
+      "vm_clock_calibration_us": [
+        506,
+        532
+      ]
+    },
+    "original": {
+      "cases": [
+        {
+          "client": {
+            "character": "者",
+            "id": "34dad584-5f2f-45de-91ac-80adcc04a7ec",
+            "start_us": 1797035107655660,
+            "variant": "original",
+            "submit_us": 1797035107978646,
+            "http": 201,
+            "sse_headers_us": 1797035128811171,
+            "first_text_us": 1797035141377356,
+            "terminal_us": 1797035141609161,
+            "sse": "done",
+            "status": "lost",
+            "events": [
+              [
+                "narration_reset",
+                "challenger",
+                1797035136847721,
+                null
+              ],
+              [
+                "narration_chunk",
+                "challenger",
+                1797035141377356,
+                null
+              ],
+              [
+                "turn",
+                "challenger",
+                1797035141603591,
+                null
+              ],
+              [
+                "done",
+                null,
+                1797035141609161,
+                "lost"
+              ]
+            ]
+          },
+          "db": {
+            "id": "34dad584-5f2f-45de-91ac-80adcc04a7ec",
+            "status": "lost",
+            "won": false,
+            "created_at": "2026-12-12 00:25:07.678894",
+            "finished_at": "2026-12-12 00:25:41.530499",
+            "is_trial": false,
+            "adjudication_source": "jev+liquid",
+            "questions": 10,
+            "unresolved": 0,
+            "skeleton": true,
+            "challenger_length": 549,
+            "guardian_length": 617,
+            "omniscient_length": 787
+          },
+          "billing": {
+            "id": "battle:34dad584-5f2f-45de-91ac-80adcc04a7ec",
+            "points": 14,
+            "held": 0,
+            "finished": true,
+            "sql_us": 1797035156332047
+          },
+          "nodes": [
+            {
+              "node": "scenario_pre_deduction",
+              "step": "scenario_pre_deduction",
+              "number": 0,
+              "database": {
+                "action_id": "battle:34dad584-5f2f-45de-91ac-80adcc04a7ec",
+                "node": "scenario_pre_deduction",
+                "step": "scenario_pre_deduction",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 1490,
+                "tokens_output": 2417,
+                "estimated": false,
+                "accepted": true,
+                "charged": 3907,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "34dad584-5f2f-45de-91ac-80adcc04a7ec",
+                "operation": "scenario_pre_deduction",
+                "status": "ok",
+                "latency_ms": 14139,
+                "tokens_input": 1490,
+                "tokens_output": 2417,
+                "sql_us": 1797035128824211
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:25:13.500088102+08:00",
+                  "request_id": "req-ca0140bee0e0c4bd",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 13613,
+                  "attempts": 1,
+                  "prompt_tokens": 1490,
+                  "completion_tokens": 2417,
+                  "total_tokens": 3907,
+                  "credit_known": true,
+                  "credit": 0.35,
+                  "cache_hit_tokens": 1280,
+                  "cache_miss_tokens": 210
+                }
+              ],
+              "upstream_http": 200,
+              "gateway": {
+                "start_us": 1797035113471715,
+                "end_us": 1797035127120650,
+                "total_ms": 13648.935,
+                "before_external_ms": 19.926,
+                "after_external_ms": 5.287,
+                "internal_ms": 25.213
+              },
+              "reserved": {
+                "at_us": 1797035113491579,
+                "bound": 10132
+              },
+              "external": {
+                "start_us": 1797035113491641,
+                "end_us": 1797035127115363,
+                "raw_ms": 13623.722,
+                "callback_ms": 0.0,
+                "wait_ms": 13623.722,
+                "ttfb_ms": 13623.2,
+                "headers_ms": 13623.266,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": 490.065
+            },
+            {
+              "node": "scenario_jev_decision",
+              "step": "scenario_jev_decision",
+              "number": 0,
+              "database": {
+                "action_id": "battle:34dad584-5f2f-45de-91ac-80adcc04a7ec",
+                "node": "scenario_jev_decision",
+                "step": "scenario_jev_decision",
+                "number": 0,
+                "source": "platform",
+                "provider": "openrouter",
+                "model": "typesafe/jev-1.14",
+                "bucket": "decision",
+                "state": "failed",
+                "tokens_input": null,
+                "tokens_output": null,
+                "estimated": false,
+                "accepted": false,
+                "charged": 0,
+                "uncertain": null
+              },
+              "trace": null,
+              "wb": [],
+              "upstream_http": 403,
+              "gateway": {
+                "start_us": 1797035128817634,
+                "end_us": 1797035128937792,
+                "total_ms": 120.158,
+                "before_external_ms": 7.606,
+                "after_external_ms": 5.887,
+                "internal_ms": 13.493
+              },
+              "reserved": {
+                "at_us": 1797035128825198,
+                "bound": 14266
+              },
+              "external": {
+                "start_us": 1797035128825240,
+                "end_us": 1797035128931905,
+                "raw_ms": 106.665,
+                "callback_ms": 0.0,
+                "wait_ms": 106.665,
+                "ttfb_ms": 106.558,
+                "headers_ms": 106.627,
+                "first_frame_ms": null
+              }
+            },
+            {
+              "node": "scenario_liquid_decision",
+              "step": "scenario_liquid_decision",
+              "number": 0,
+              "database": {
+                "action_id": "battle:34dad584-5f2f-45de-91ac-80adcc04a7ec",
+                "node": "scenario_liquid_decision",
+                "step": "scenario_liquid_decision",
+                "number": 0,
+                "source": "platform",
+                "provider": "openrouter",
+                "model": "liquid/d1.3-ultra",
+                "bucket": "decision",
+                "state": "succeeded",
+                "tokens_input": 2638,
+                "tokens_output": 0,
+                "estimated": false,
+                "accepted": true,
+                "charged": 2638,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "34dad584-5f2f-45de-91ac-80adcc04a7ec",
+                "operation": "scenario_liquid_decision",
+                "status": "ok",
+                "latency_ms": 1625,
+                "tokens_input": 2638,
+                "tokens_output": 0,
+                "sql_us": 1797035130565627
+              },
+              "wb": [],
+              "upstream_http": 200,
+              "gateway": {
+                "start_us": 1797035130128312,
+                "end_us": 1797035130557074,
+                "total_ms": 428.762,
+                "before_external_ms": 5.666,
+                "after_external_ms": 4.9,
+                "internal_ms": 10.566
+              },
+              "reserved": {
+                "at_us": 1797035130133937,
+                "bound": 14266
+              },
+              "external": {
+                "start_us": 1797035130133978,
+                "end_us": 1797035130552174,
+                "raw_ms": 418.196,
+                "callback_ms": 0.0,
+                "wait_ms": 418.196,
+                "ttfb_ms": 417.797,
+                "headers_ms": 417.878,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": 1196.238
+            },
+            {
+              "node": "scenario_battle_skeleton",
+              "step": "scenario_battle_skeleton",
+              "number": 0,
+              "database": {
+                "action_id": "battle:34dad584-5f2f-45de-91ac-80adcc04a7ec",
+                "node": "scenario_battle_skeleton",
+                "step": "scenario_battle_skeleton",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 2700,
+                "tokens_output": 837,
+                "estimated": false,
+                "accepted": true,
+                "charged": 3537,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "34dad584-5f2f-45de-91ac-80adcc04a7ec",
+                "operation": "scenario_battle_skeleton",
+                "status": "ok",
+                "latency_ms": 5984,
+                "tokens_input": 2700,
+                "tokens_output": 837,
+                "sql_us": 1797035136577781
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:25:30.59874778+08:00",
+                  "request_id": "req-a83e67630097563e",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 5791,
+                  "attempts": 1,
+                  "prompt_tokens": 2700,
+                  "completion_tokens": 837,
+                  "total_tokens": 3537,
+                  "credit_known": true,
+                  "credit": 0.18,
+                  "cache_hit_tokens": 1152,
+                  "cache_miss_tokens": 1548
+                }
+              ],
+              "upstream_http": 200,
+              "gateway": {
+                "start_us": 1797035130585903,
+                "end_us": 1797035136394619,
+                "total_ms": 5808.716,
+                "before_external_ms": 5.693,
+                "after_external_ms": 4.629,
+                "internal_ms": 10.322
+              },
+              "reserved": {
+                "at_us": 1797035130591551,
+                "bound": 12724
+              },
+              "external": {
+                "start_us": 1797035130591596,
+                "end_us": 1797035136389990,
+                "raw_ms": 5798.394,
+                "callback_ms": 0.0,
+                "wait_ms": 5798.394,
+                "ttfb_ms": 5798.239,
+                "headers_ms": 5798.295,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": 175.284
+            },
+            {
+              "node": "scenario_narration_global",
+              "step": "scenario_narration_global",
+              "number": 0,
+              "database": {
+                "action_id": "battle:34dad584-5f2f-45de-91ac-80adcc04a7ec",
+                "node": "scenario_narration_global",
+                "step": "scenario_narration_global",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 2211,
+                "tokens_output": 525,
+                "estimated": false,
+                "accepted": true,
+                "charged": 2736,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "34dad584-5f2f-45de-91ac-80adcc04a7ec",
+                "operation": "scenario_narration_global",
+                "status": "ok",
+                "latency_ms": 4625,
+                "tokens_input": 2211,
+                "tokens_output": 525,
+                "sql_us": 1797035141475867
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:25:36.880875668+08:00",
+                  "request_id": "req-f1d3325258f1498d",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 3951,
+                  "ttfb_ms": 1277,
+                  "attempts": 1,
+                  "prompt_tokens": 2211,
+                  "completion_tokens": 525,
+                  "total_tokens": 2736,
+                  "credit_known": true,
+                  "credit": 0.13,
+                  "cache_hit_tokens": 768,
+                  "cache_miss_tokens": 1443
+                }
+              ],
+              "upstream_http": 200,
+              "gateway": {
+                "start_us": 1797035136862166,
+                "end_us": 1797035140840292,
+                "total_ms": 3978.126,
+                "before_external_ms": 7.443,
+                "after_external_ms": 4.198,
+                "internal_ms": 20.474
+              },
+              "reserved": {
+                "at_us": 1797035136869571,
+                "bound": 11978
+              },
+              "external": {
+                "start_us": 1797035136869609,
+                "end_us": 1797035140836094,
+                "raw_ms": 3966.485,
+                "callback_ms": 8.833,
+                "wait_ms": 3957.652,
+                "ttfb_ms": 1289.8,
+                "headers_ms": 1289.854,
+                "first_frame_ms": 1290.065
+              },
+              "workflow_outside_gateway_ms": 646.874
+            },
+            {
+              "node": "scenario_narration_challenger",
+              "step": "scenario_narration_challenger",
+              "number": 0,
+              "database": {
+                "action_id": "battle:34dad584-5f2f-45de-91ac-80adcc04a7ec",
+                "node": "scenario_narration_challenger",
+                "step": "scenario_narration_challenger",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 1218,
+                "tokens_output": 371,
+                "estimated": false,
+                "accepted": true,
+                "charged": 1589,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "34dad584-5f2f-45de-91ac-80adcc04a7ec",
+                "operation": "scenario_narration_challenger",
+                "status": "ok",
+                "latency_ms": 4500,
+                "tokens_input": 1218,
+                "tokens_output": 371,
+                "sql_us": 1797035141392944
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:25:36.897733597+08:00",
+                  "request_id": "req-c5239e9995bee73b",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 3200,
+                  "ttfb_ms": 1263,
+                  "attempts": 1,
+                  "prompt_tokens": 1218,
+                  "completion_tokens": 371,
+                  "total_tokens": 1589,
+                  "credit_known": true,
+                  "credit": 0.08,
+                  "cache_hit_tokens": 512,
+                  "cache_miss_tokens": 706
+                }
+              ],
+              "upstream_http": 200,
+              "gateway": {
+                "start_us": 1797035136889361,
+                "end_us": 1797035140106124,
+                "total_ms": 3216.763,
+                "before_external_ms": 4.804,
+                "after_external_ms": 4.565,
+                "internal_ms": 15.766
+              },
+              "reserved": {
+                "at_us": 1797035136894130,
+                "bound": 6842
+              },
+              "external": {
+                "start_us": 1797035136894165,
+                "end_us": 1797035140101559,
+                "raw_ms": 3207.394,
+                "callback_ms": 6.397,
+                "wait_ms": 3200.997,
+                "ttfb_ms": 1268.707,
+                "headers_ms": 1268.75,
+                "first_frame_ms": 1268.782
+              },
+              "workflow_outside_gateway_ms": 1283.237
+            },
+            {
+              "node": "scenario_narration_guardian",
+              "step": "scenario_narration_guardian",
+              "number": 0,
+              "database": {
+                "action_id": "battle:34dad584-5f2f-45de-91ac-80adcc04a7ec",
+                "node": "scenario_narration_guardian",
+                "step": "scenario_narration_guardian",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 1218,
+                "tokens_output": 406,
+                "estimated": false,
+                "accepted": true,
+                "charged": 1624,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "34dad584-5f2f-45de-91ac-80adcc04a7ec",
+                "operation": "scenario_narration_guardian",
+                "status": "ok",
+                "latency_ms": 4546,
+                "tokens_input": 1218,
+                "tokens_output": 406,
+                "sql_us": 1797035141426488
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:25:36.902648053+08:00",
+                  "request_id": "req-687ce97beb91adec",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 3407,
+                  "ttfb_ms": 1186,
+                  "attempts": 1,
+                  "prompt_tokens": 1218,
+                  "completion_tokens": 406,
+                  "total_tokens": 1624,
+                  "credit_known": true,
+                  "credit": 0.08,
+                  "cache_hit_tokens": 512,
+                  "cache_miss_tokens": 706
+                }
+              ],
+              "upstream_http": 200,
+              "gateway": {
+                "start_us": 1797035136891244,
+                "end_us": 1797035140316369,
+                "total_ms": 3425.125,
+                "before_external_ms": 6.332,
+                "after_external_ms": 4.855,
+                "internal_ms": 18.045
+              },
+              "reserved": {
+                "at_us": 1797035136897543,
+                "bound": 6967
+              },
+              "external": {
+                "start_us": 1797035136897576,
+                "end_us": 1797035140311514,
+                "raw_ms": 3413.938,
+                "callback_ms": 6.858,
+                "wait_ms": 3407.08,
+                "ttfb_ms": 1193.579,
+                "headers_ms": 1193.637,
+                "first_frame_ms": 1193.681
+              },
+              "workflow_outside_gateway_ms": 1120.875
+            }
+          ],
+          "workflow": null,
+          "checkpoints": [],
+          "ms": {
+            "submit": 322.986,
+            "first_text": 33721.696,
+            "total": 33953.501,
+            "external_union": 23913.462,
+            "wall_outside_external_including_delivery": 10040.038999999997,
+            "submit_to_first_upstream": 5837.584,
+            "last_upstream_to_terminal": 771.464,
+            "settled_after_terminal": 14724.489,
+            "submit_to_claim": null
+          }
+        },
+        {
+          "client": {
+            "character": "老狼",
+            "id": "d7fbf4da-1009-44f5-9f15-61550e5a6743",
+            "start_us": 1797035107661660,
+            "variant": "original",
+            "submit_us": 1797035107950912,
+            "http": 201,
+            "sse_headers_us": 1797035128810458,
+            "first_text_us": 1797035134240576,
+            "terminal_us": 1797035134327820,
+            "sse": "done",
+            "status": "lost",
+            "events": [
+              [
+                "narration_reset",
+                "challenger",
+                1797035130143960,
+                null
+              ],
+              [
+                "narration_chunk",
+                "challenger",
+                1797035134240576,
+                null
+              ],
+              [
+                "turn",
+                "challenger",
+                1797035134325012,
+                null
+              ],
+              [
+                "done",
+                null,
+                1797035134327820,
+                "lost"
+              ]
+            ]
+          },
+          "db": {
+            "id": "d7fbf4da-1009-44f5-9f15-61550e5a6743",
+            "status": "lost",
+            "won": false,
+            "created_at": "2026-12-12 00:25:07.678810",
+            "finished_at": "2026-12-12 00:25:34.297996",
+            "is_trial": false,
+            "adjudication_source": "jev+liquid",
+            "questions": 6,
+            "unresolved": 0,
+            "skeleton": true,
+            "challenger_length": 639,
+            "guardian_length": 477,
+            "omniscient_length": 527
+          },
+          "billing": {
+            "id": "battle:d7fbf4da-1009-44f5-9f15-61550e5a6743",
+            "points": 12,
+            "held": 0,
+            "finished": true,
+            "sql_us": 1797035149835648
+          },
+          "nodes": [
+            {
+              "node": "scenario_pre_deduction",
+              "step": "scenario_pre_deduction",
+              "number": 0,
+              "database": {
+                "action_id": "battle:d7fbf4da-1009-44f5-9f15-61550e5a6743",
+                "node": "scenario_pre_deduction",
+                "step": "scenario_pre_deduction",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 1493,
+                "tokens_output": 1466,
+                "estimated": false,
+                "accepted": true,
+                "charged": 2959,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "d7fbf4da-1009-44f5-9f15-61550e5a6743",
+                "operation": "scenario_pre_deduction",
+                "status": "ok",
+                "latency_ms": 7670,
+                "tokens_input": 1493,
+                "tokens_output": 1466,
+                "sql_us": 1797035122193907
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:25:13.495452539+08:00",
+                  "request_id": "req-8a2c101efa207eb9",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 7506,
+                  "attempts": 1,
+                  "prompt_tokens": 1493,
+                  "completion_tokens": 1466,
+                  "total_tokens": 2959,
+                  "credit_known": true,
+                  "credit": 0.21,
+                  "cache_hit_tokens": 1408,
+                  "cache_miss_tokens": 85
+                }
+              ],
+              "upstream_http": 200,
+              "gateway": {
+                "start_us": 1797035113471714,
+                "end_us": 1797035121015514,
+                "total_ms": 7543.8,
+                "before_external_ms": 14.714,
+                "after_external_ms": 11.265,
+                "internal_ms": 25.979
+              },
+              "reserved": {
+                "at_us": 1797035113486358,
+                "bound": 10181
+              },
+              "external": {
+                "start_us": 1797035113486428,
+                "end_us": 1797035121004249,
+                "raw_ms": 7517.821,
+                "callback_ms": 0.0,
+                "wait_ms": 7517.821,
+                "ttfb_ms": 7517.036,
+                "headers_ms": 7517.151,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": 126.2
+            },
+            {
+              "node": "scenario_jev_decision",
+              "step": "scenario_jev_decision",
+              "number": 0,
+              "database": {
+                "action_id": "battle:d7fbf4da-1009-44f5-9f15-61550e5a6743",
+                "node": "scenario_jev_decision",
+                "step": "scenario_jev_decision",
+                "number": 0,
+                "source": "platform",
+                "provider": "openrouter",
+                "model": "typesafe/jev-1.14",
+                "bucket": "decision",
+                "state": "failed",
+                "tokens_input": null,
+                "tokens_output": null,
+                "estimated": false,
+                "accepted": false,
+                "charged": 0,
+                "uncertain": null
+              },
+              "trace": null,
+              "wb": [],
+              "upstream_http": 403,
+              "gateway": {
+                "start_us": 1797035122190577,
+                "end_us": 1797035122731103,
+                "total_ms": 540.526,
+                "before_external_ms": 11.041,
+                "after_external_ms": 5.083,
+                "internal_ms": 16.124
+              },
+              "reserved": {
+                "at_us": 1797035122201519,
+                "bound": 11452
+              },
+              "external": {
+                "start_us": 1797035122201618,
+                "end_us": 1797035122726020,
+                "raw_ms": 524.402,
+                "callback_ms": 0.0,
+                "wait_ms": 524.402,
+                "ttfb_ms": 524.214,
+                "headers_ms": 524.287,
+                "first_frame_ms": null
+              }
+            },
+            {
+              "node": "scenario_liquid_decision",
+              "step": "scenario_liquid_decision",
+              "number": 0,
+              "database": {
+                "action_id": "battle:d7fbf4da-1009-44f5-9f15-61550e5a6743",
+                "node": "scenario_liquid_decision",
+                "step": "scenario_liquid_decision",
+                "number": 0,
+                "source": "platform",
+                "provider": "openrouter",
+                "model": "liquid/d1.3-ultra",
+                "bucket": "decision",
+                "state": "succeeded",
+                "tokens_input": 1837,
+                "tokens_output": 0,
+                "estimated": false,
+                "accepted": true,
+                "charged": 1837,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "d7fbf4da-1009-44f5-9f15-61550e5a6743",
+                "operation": "scenario_liquid_decision",
+                "status": "ok",
+                "latency_ms": 1717,
+                "tokens_input": 1837,
+                "tokens_output": 0,
+                "sql_us": 1797035124470430
+              },
+              "wb": [],
+              "upstream_http": 200,
+              "gateway": {
+                "start_us": 1797035123993616,
+                "end_us": 1797035124446809,
+                "total_ms": 453.193,
+                "before_external_ms": 7.07,
+                "after_external_ms": 4.831,
+                "internal_ms": 11.901
+              },
+              "reserved": {
+                "at_us": 1797035124000623,
+                "bound": 11452
+              },
+              "external": {
+                "start_us": 1797035124000686,
+                "end_us": 1797035124441978,
+                "raw_ms": 441.292,
+                "callback_ms": 0.0,
+                "wait_ms": 441.292,
+                "ttfb_ms": 433.163,
+                "headers_ms": 433.221,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": 1263.807
+            },
+            {
+              "node": "scenario_battle_skeleton",
+              "step": "scenario_battle_skeleton",
+              "number": 0,
+              "database": {
+                "action_id": "battle:d7fbf4da-1009-44f5-9f15-61550e5a6743",
+                "node": "scenario_battle_skeleton",
+                "step": "scenario_battle_skeleton",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 2242,
+                "tokens_output": 696,
+                "estimated": false,
+                "accepted": true,
+                "charged": 2938,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "d7fbf4da-1009-44f5-9f15-61550e5a6743",
+                "operation": "scenario_battle_skeleton",
+                "status": "ok",
+                "latency_ms": 4313,
+                "tokens_input": 2242,
+                "tokens_output": 696,
+                "sql_us": 1797035128871107
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:25:24.562278142+08:00",
+                  "request_id": "req-89245b7f2c0d87f0",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 4292,
+                  "attempts": 1,
+                  "prompt_tokens": 2242,
+                  "completion_tokens": 696,
+                  "total_tokens": 2938,
+                  "credit_known": true,
+                  "credit": 0.18,
+                  "cache_miss_tokens": 2242
+                }
+              ],
+              "upstream_http": 200,
+              "gateway": {
+                "start_us": 1797035124550121,
+                "end_us": 1797035128862003,
+                "total_ms": 4311.882,
+                "before_external_ms": 10.6,
+                "after_external_ms": 5.199,
+                "internal_ms": 15.799
+              },
+              "reserved": {
+                "at_us": 1797035124560672,
+                "bound": 10883
+              },
+              "external": {
+                "start_us": 1797035124560721,
+                "end_us": 1797035128856804,
+                "raw_ms": 4296.083,
+                "callback_ms": 0.0,
+                "wait_ms": 4296.083,
+                "ttfb_ms": 4294.843,
+                "headers_ms": 4294.933,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": 1.118
+            },
+            {
+              "node": "scenario_narration_global",
+              "step": "scenario_narration_global",
+              "number": 0,
+              "database": {
+                "action_id": "battle:d7fbf4da-1009-44f5-9f15-61550e5a6743",
+                "node": "scenario_narration_global",
+                "step": "scenario_narration_global",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 1728,
+                "tokens_output": 345,
+                "estimated": false,
+                "accepted": true,
+                "charged": 2073,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "d7fbf4da-1009-44f5-9f15-61550e5a6743",
+                "operation": "scenario_narration_global",
+                "status": "ok",
+                "latency_ms": 4014,
+                "tokens_input": 1728,
+                "tokens_output": 345,
+                "sql_us": 1797035134194654
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:25:30.162714038+08:00",
+                  "request_id": "req-c71da0129121be5f",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 2920,
+                  "ttfb_ms": 945,
+                  "attempts": 1,
+                  "prompt_tokens": 1728,
+                  "completion_tokens": 345,
+                  "total_tokens": 2073,
+                  "credit_known": true,
+                  "credit": 0.1,
+                  "cache_hit_tokens": 256,
+                  "cache_miss_tokens": 1472
+                }
+              ],
+              "upstream_http": 200,
+              "gateway": {
+                "start_us": 1797035130156638,
+                "end_us": 1797035133088940,
+                "total_ms": 2932.302,
+                "before_external_ms": 4.882,
+                "after_external_ms": 4.708,
+                "internal_ms": 23.369
+              },
+              "reserved": {
+                "at_us": 1797035130161407,
+                "bound": 10006
+              },
+              "external": {
+                "start_us": 1797035130161520,
+                "end_us": 1797035133084232,
+                "raw_ms": 2922.712,
+                "callback_ms": 13.779,
+                "wait_ms": 2908.933,
+                "ttfb_ms": 947.178,
+                "headers_ms": 947.235,
+                "first_frame_ms": 947.268
+              },
+              "workflow_outside_gateway_ms": 1081.698
+            },
+            {
+              "node": "scenario_narration_challenger",
+              "step": "scenario_narration_challenger",
+              "number": 0,
+              "database": {
+                "action_id": "battle:d7fbf4da-1009-44f5-9f15-61550e5a6743",
+                "node": "scenario_narration_challenger",
+                "step": "scenario_narration_challenger",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 1139,
+                "tokens_output": 425,
+                "estimated": false,
+                "accepted": true,
+                "charged": 1564,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "d7fbf4da-1009-44f5-9f15-61550e5a6743",
+                "operation": "scenario_narration_challenger",
+                "status": "ok",
+                "latency_ms": 4093,
+                "tokens_input": 1139,
+                "tokens_output": 425,
+                "sql_us": 1797035134243027
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:25:30.167334622+08:00",
+                  "request_id": "req-87750b35217ecfca",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 3781,
+                  "ttfb_ms": 878,
+                  "attempts": 1,
+                  "prompt_tokens": 1139,
+                  "completion_tokens": 425,
+                  "total_tokens": 1564,
+                  "credit_known": true,
+                  "credit": 0.07,
+                  "cache_hit_tokens": 768,
+                  "cache_miss_tokens": 371
+                }
+              ],
+              "upstream_http": 200,
+              "gateway": {
+                "start_us": 1797035130158147,
+                "end_us": 1797035133954778,
+                "total_ms": 3796.631,
+                "before_external_ms": 7.607,
+                "after_external_ms": 4.513,
+                "internal_ms": 33.438
+              },
+              "reserved": {
+                "at_us": 1797035130165716,
+                "bound": 6566
+              },
+              "external": {
+                "start_us": 1797035130165754,
+                "end_us": 1797035133950265,
+                "raw_ms": 3784.511,
+                "callback_ms": 21.318,
+                "wait_ms": 3763.193,
+                "ttfb_ms": 863.661,
+                "headers_ms": 863.72,
+                "first_frame_ms": 881.146
+              },
+              "workflow_outside_gateway_ms": 296.369
+            },
+            {
+              "node": "scenario_narration_guardian",
+              "step": "scenario_narration_guardian",
+              "number": 0,
+              "database": {
+                "action_id": "battle:d7fbf4da-1009-44f5-9f15-61550e5a6743",
+                "node": "scenario_narration_guardian",
+                "step": "scenario_narration_guardian",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 1164,
+                "tokens_output": 328,
+                "estimated": false,
+                "accepted": true,
+                "charged": 1492,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "d7fbf4da-1009-44f5-9f15-61550e5a6743",
+                "operation": "scenario_narration_guardian",
+                "status": "ok",
+                "latency_ms": 3594,
+                "tokens_input": 1164,
+                "tokens_output": 328,
+                "sql_us": 1797035133771245
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:25:30.176053774+08:00",
+                  "request_id": "req-61626c9e31decf45",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 3145,
+                  "ttfb_ms": 1363,
+                  "attempts": 1,
+                  "prompt_tokens": 1164,
+                  "completion_tokens": 328,
+                  "total_tokens": 1492,
+                  "credit_known": true,
+                  "credit": 0.06,
+                  "cache_hit_tokens": 896,
+                  "cache_miss_tokens": 268
+                }
+              ],
+              "upstream_http": 200,
+              "gateway": {
+                "start_us": 1797035130163582,
+                "end_us": 1797035133329492,
+                "total_ms": 3165.91,
+                "before_external_ms": 6.342,
+                "after_external_ms": 5.869,
+                "internal_ms": 17.153
+              },
+              "reserved": {
+                "at_us": 1797035130169890,
+                "bound": 6664
+              },
+              "external": {
+                "start_us": 1797035130169924,
+                "end_us": 1797035133323623,
+                "raw_ms": 3153.699,
+                "callback_ms": 4.942,
+                "wait_ms": 3148.757,
+                "ttfb_ms": 1371.185,
+                "headers_ms": 1371.233,
+                "first_frame_ms": 1371.274
+              },
+              "workflow_outside_gateway_ms": 428.09
+            }
+          ],
+          "workflow": null,
+          "checkpoints": [],
+          "ms": {
+            "submit": 289.252,
+            "first_text": 26578.916,
+            "total": 26666.16,
+            "external_union": 16568.343,
+            "wall_outside_external_including_delivery": 10097.817,
+            "submit_to_first_upstream": 5826.371,
+            "last_upstream_to_terminal": 375.952,
+            "settled_after_terminal": 15509.431,
+            "submit_to_claim": null
+          }
+        }
+      ],
+      "budgets": [
+        {
+          "day": "2026-12-12",
+          "bucket": "decision",
+          "consumed": 4475,
+          "reserved": 0
+        },
+        {
+          "day": "2026-12-12",
+          "bucket": "global",
+          "consumed": 28894,
+          "reserved": 0
+        }
+      ],
+      "pending": 0,
+      "vm_clock_calibration_us": [
+        1172,
+        -1603
+      ]
+    },
+    "tls-cap": {
+      "cases": [
+        {
+          "client": {
+            "character": "者",
+            "id": "9fe16395-eeb1-4ce6-9b17-9427b7019b86",
+            "start_us": 1797034088180360,
+            "variant": "tls",
+            "submit_us": 1797034088544166,
+            "http": 201,
+            "sse_headers_us": 1797034108437471,
+            "first_text_us": 1797034120944558,
+            "terminal_us": 1797034121239041,
+            "sse": "done",
+            "status": "lost",
+            "events": [
+              [
+                "narration_reset",
+                "challenger",
+                1797034114513275,
+                null
+              ],
+              [
+                "narration_chunk",
+                "challenger",
+                1797034120944558,
+                null
+              ],
+              [
+                "turn",
+                "challenger",
+                1797034121221404,
+                null
+              ],
+              [
+                "done",
+                null,
+                1797034121239041,
+                "lost"
+              ]
+            ]
+          },
+          "db": {
+            "id": "9fe16395-eeb1-4ce6-9b17-9427b7019b86",
+            "status": "lost",
+            "won": false,
+            "created_at": "2026-12-12 00:08:08.199815",
+            "finished_at": "2026-12-12 00:08:41.147124",
+            "is_trial": false,
+            "adjudication_source": "jev+liquid",
+            "questions": 8,
+            "unresolved": 0,
+            "skeleton": true,
+            "challenger_length": 498,
+            "guardian_length": 0,
+            "omniscient_length": 722
+          },
+          "billing": {
+            "id": "battle:9fe16395-eeb1-4ce6-9b17-9427b7019b86",
+            "points": 0,
+            "held": 14,
+            "finished": false,
+            "sql_us": 1797034120146273
+          },
+          "nodes": [
+            {
+              "node": "scenario_pre_deduction",
+              "step": "scenario_pre_deduction",
+              "number": 0,
+              "database": {
+                "action_id": "battle:9fe16395-eeb1-4ce6-9b17-9427b7019b86",
+                "node": "scenario_pre_deduction",
+                "step": "scenario_pre_deduction",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 1490,
+                "tokens_output": 2541,
+                "estimated": false,
+                "accepted": true,
+                "charged": 4031,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "9fe16395-eeb1-4ce6-9b17-9427b7019b86",
+                "operation": "scenario_pre_deduction",
+                "status": "ok",
+                "latency_ms": 14952,
+                "tokens_input": 1490,
+                "tokens_output": 2541,
+                "sql_us": 1797034108337594
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:08:13.517833492+08:00",
+                  "request_id": "req-3b83c072a8a30706",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 14801,
+                  "attempts": 1,
+                  "prompt_tokens": 1490,
+                  "completion_tokens": 2541,
+                  "total_tokens": 4031,
+                  "credit_known": true,
+                  "credit": 0.37,
+                  "cache_hit_tokens": 1280,
+                  "cache_miss_tokens": 210
+                }
+              ],
+              "gateway": {
+                "start_us": 1797034093495747,
+                "end_us": 1797034108324626,
+                "total_ms": 14828.879,
+                "before_external_ms": 13.861,
+                "after_external_ms": 3.608,
+                "internal_ms": 17.469
+              },
+              "reserved": {
+                "at_us": 1797034093509562,
+                "bound": 10132
+              },
+              "external": {
+                "start_us": 1797034093509608,
+                "end_us": 1797034108321018,
+                "raw_ms": 14811.41,
+                "callback_ms": 0.0,
+                "wait_ms": 14811.41,
+                "ttfb_ms": 14811.067,
+                "headers_ms": 14811.154,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": 123.121
+            },
+            {
+              "node": "scenario_jev_decision",
+              "step": "scenario_jev_decision",
+              "number": 0,
+              "database": {
+                "action_id": "battle:9fe16395-eeb1-4ce6-9b17-9427b7019b86",
+                "node": "scenario_jev_decision",
+                "step": "scenario_jev_decision",
+                "number": 0,
+                "source": "platform",
+                "provider": "openrouter",
+                "model": "typesafe/jev-1.14",
+                "bucket": "decision",
+                "state": "failed",
+                "tokens_input": null,
+                "tokens_output": null,
+                "estimated": false,
+                "accepted": false,
+                "charged": 0,
+                "uncertain": null
+              },
+              "trace": null,
+              "wb": [],
+              "gateway": {
+                "start_us": 1797034108332681,
+                "end_us": 1797034108463733,
+                "total_ms": 131.052,
+                "before_external_ms": 4.09,
+                "after_external_ms": 3.731,
+                "internal_ms": 7.821
+              },
+              "reserved": {
+                "at_us": 1797034108336731,
+                "bound": 14903
+              },
+              "external": {
+                "start_us": 1797034108336771,
+                "end_us": 1797034108460002,
+                "raw_ms": 123.231,
+                "callback_ms": 0.0,
+                "wait_ms": 123.231,
+                "ttfb_ms": 123.124,
+                "headers_ms": 123.193,
+                "first_frame_ms": null
+              }
+            },
+            {
+              "node": "scenario_liquid_decision",
+              "step": "scenario_liquid_decision",
+              "number": 0,
+              "database": {
+                "action_id": "battle:9fe16395-eeb1-4ce6-9b17-9427b7019b86",
+                "node": "scenario_liquid_decision",
+                "step": "scenario_liquid_decision",
+                "number": 0,
+                "source": "platform",
+                "provider": "openrouter",
+                "model": "liquid/d1.3-ultra",
+                "bucket": "decision",
+                "state": "succeeded",
+                "tokens_input": 2762,
+                "tokens_output": 0,
+                "estimated": false,
+                "accepted": true,
+                "charged": 2762,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "9fe16395-eeb1-4ce6-9b17-9427b7019b86",
+                "operation": "scenario_liquid_decision",
+                "status": "ok",
+                "latency_ms": 1045,
+                "tokens_input": 2762,
+                "tokens_output": 0,
+                "sql_us": 1797034109523572
+              },
+              "wb": [],
+              "gateway": {
+                "start_us": 1797034108468707,
+                "end_us": 1797034109517117,
+                "total_ms": 1048.41,
+                "before_external_ms": 4.748,
+                "after_external_ms": 3.691,
+                "internal_ms": 8.439
+              },
+              "reserved": {
+                "at_us": 1797034108473420,
+                "bound": 14903
+              },
+              "external": {
+                "start_us": 1797034108473455,
+                "end_us": 1797034109513426,
+                "raw_ms": 1039.971,
+                "callback_ms": 0.0,
+                "wait_ms": 1039.971,
+                "ttfb_ms": 1039.808,
+                "headers_ms": 1039.882,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": -3.41
+            },
+            {
+              "node": "scenario_battle_skeleton",
+              "step": "scenario_battle_skeleton",
+              "number": 0,
+              "database": {
+                "action_id": "battle:9fe16395-eeb1-4ce6-9b17-9427b7019b86",
+                "node": "scenario_battle_skeleton",
+                "step": "scenario_battle_skeleton",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 2536,
+                "tokens_output": 787,
+                "estimated": false,
+                "accepted": true,
+                "charged": 3323,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "9fe16395-eeb1-4ce6-9b17-9427b7019b86",
+                "operation": "scenario_battle_skeleton",
+                "status": "ok",
+                "latency_ms": 4890,
+                "tokens_input": 2536,
+                "tokens_output": 787,
+                "sql_us": 1797034114438681
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:08:29.568877197+08:00",
+                  "request_id": "req-647e35b2d4e80be1",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 4853,
+                  "attempts": 1,
+                  "prompt_tokens": 2536,
+                  "completion_tokens": 787,
+                  "total_tokens": 3323,
+                  "credit_known": true,
+                  "credit": 0.2,
+                  "cache_miss_tokens": 2536
+                }
+              ],
+              "gateway": {
+                "start_us": 1797034109561252,
+                "end_us": 1797034114426043,
+                "total_ms": 4864.791,
+                "before_external_ms": 6.09,
+                "after_external_ms": 5.382,
+                "internal_ms": 11.472
+              },
+              "reserved": {
+                "at_us": 1797034109567308,
+                "bound": 11947
+              },
+              "external": {
+                "start_us": 1797034109567342,
+                "end_us": 1797034114420661,
+                "raw_ms": 4853.319,
+                "callback_ms": 0.0,
+                "wait_ms": 4853.319,
+                "ttfb_ms": 4853.197,
+                "headers_ms": 4853.248,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": 25.209
+            },
+            {
+              "node": "scenario_narration_global",
+              "step": "scenario_narration_global",
+              "number": 0,
+              "database": {
+                "action_id": "battle:9fe16395-eeb1-4ce6-9b17-9427b7019b86",
+                "node": "scenario_narration_global",
+                "step": "scenario_narration_global",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 2074,
+                "tokens_output": 493,
+                "estimated": false,
+                "accepted": true,
+                "charged": 2567,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "9fe16395-eeb1-4ce6-9b17-9427b7019b86",
+                "operation": "scenario_narration_global",
+                "status": "ok",
+                "latency_ms": 4016,
+                "tokens_input": 2074,
+                "tokens_output": 493,
+                "sql_us": 1797034118544377
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:08:34.530663392+08:00",
+                  "request_id": "req-3af6b54a9f33cee3",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 3992,
+                  "ttfb_ms": 1655,
+                  "attempts": 1,
+                  "prompt_tokens": 2074,
+                  "completion_tokens": 493,
+                  "total_tokens": 2567,
+                  "credit_known": true,
+                  "credit": 0.14,
+                  "cache_miss_tokens": 2074
+                }
+              ],
+              "gateway": {
+                "start_us": 1797034114521183,
+                "end_us": 1797034118529715,
+                "total_ms": 4008.532,
+                "before_external_ms": 5.676,
+                "after_external_ms": 5.697,
+                "internal_ms": 19.116
+              },
+              "reserved": {
+                "at_us": 1797034114526821,
+                "bound": 11282
+              },
+              "external": {
+                "start_us": 1797034114526859,
+                "end_us": 1797034118524018,
+                "raw_ms": 3997.159,
+                "callback_ms": 7.743,
+                "wait_ms": 3989.416,
+                "ttfb_ms": 1665.495,
+                "headers_ms": 1665.542,
+                "first_frame_ms": 1665.56
+              },
+              "workflow_outside_gateway_ms": 7.468
+            },
+            {
+              "node": "scenario_narration_challenger",
+              "step": "scenario_narration_challenger",
+              "number": 0,
+              "database": {
+                "action_id": "battle:9fe16395-eeb1-4ce6-9b17-9427b7019b86",
+                "node": "scenario_narration_challenger",
+                "step": "scenario_narration_challenger",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 1172,
+                "tokens_output": 314,
+                "estimated": false,
+                "accepted": false,
+                "charged": 1486,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "9fe16395-eeb1-4ce6-9b17-9427b7019b86",
+                "operation": "scenario_narration_challenger",
+                "status": "ok",
+                "latency_ms": 6422,
+                "tokens_input": 1172,
+                "tokens_output": 314,
+                "sql_us": 1797034120973004
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:08:34.531491917+08:00",
+                  "request_id": "req-c4cdb9adcd36be62",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 6390,
+                  "ttfb_ms": 1986,
+                  "attempts": 1,
+                  "prompt_tokens": 1172,
+                  "completion_tokens": 314,
+                  "total_tokens": 1486,
+                  "credit_known": true,
+                  "credit": 0.09,
+                  "cache_miss_tokens": 1172
+                }
+              ],
+              "gateway": {
+                "start_us": 1797034114522662,
+                "end_us": 1797034120937126,
+                "total_ms": 6414.464,
+                "before_external_ms": 7.515,
+                "after_external_ms": 5.112,
+                "internal_ms": 24.762
+              },
+              "reserved": {
+                "at_us": 1797034114530144,
+                "bound": 6668
+              },
+              "external": {
+                "start_us": 1797034114530177,
+                "end_us": 1797034120932014,
+                "raw_ms": 6401.837,
+                "callback_ms": 12.135,
+                "wait_ms": 6389.702,
+                "ttfb_ms": 1988.715,
+                "headers_ms": 1988.758,
+                "first_frame_ms": 1988.78
+              },
+              "workflow_outside_gateway_ms": 7.536
+            },
+            {
+              "node": "scenario_narration_guardian",
+              "step": "scenario_narration_guardian",
+              "number": 0,
+              "database": {},
+              "trace": {
+                "trace_id": "9fe16395-eeb1-4ce6-9b17-9427b7019b86",
+                "operation": "scenario_narration_guardian",
+                "status": "fail",
+                "latency_ms": 16,
+                "tokens_input": 0,
+                "tokens_output": 0,
+                "sql_us": 1797034114543822
+              },
+              "wb": [],
+              "gateway": {
+                "start_us": 1797034114530131,
+                "end_us": 1797034114532510,
+                "total_ms": 2.379
+              },
+              "workflow_outside_gateway_ms": 13.621
+            },
+            {
+              "node": "scenario_narration_guardian",
+              "step": "repair:scenario_narration_guardian",
+              "number": 0,
+              "database": {},
+              "trace": null,
+              "wb": [],
+              "gateway": {
+                "start_us": 1797034121285493,
+                "end_us": 1797034121288215,
+                "total_ms": 2.722
+              }
+            }
+          ],
+          "workflow": null,
+          "checkpoints": [],
+          "ms": {
+            "submit": 363.806,
+            "first_text": 32764.198,
+            "total": 33058.681,
+            "external_union": 27233.086,
+            "wall_outside_external_including_delivery": 5825.5949999999975,
+            "submit_to_first_upstream": 5328.677,
+            "last_upstream_to_terminal": 307.598,
+            "settled_after_terminal": null,
+            "submit_to_claim": null
+          }
+        },
+        {
+          "client": {
+            "character": "老狼",
+            "id": "02df8e09-1e46-4747-9d51-da552ed2fdd4",
+            "start_us": 1797034088185898,
+            "variant": "tls",
+            "submit_us": 1797034088522454,
+            "http": 201,
+            "sse_headers_us": 1797034108437471,
+            "first_text_us": 1797034116669262,
+            "terminal_us": 1797034116845239,
+            "sse": "done",
+            "status": "lost",
+            "events": [
+              [
+                "narration_reset",
+                "challenger",
+                1797034110271658,
+                null
+              ],
+              [
+                "narration_chunk",
+                "challenger",
+                1797034116669262,
+                null
+              ],
+              [
+                "turn",
+                "challenger",
+                1797034116815233,
+                null
+              ],
+              [
+                "done",
+                null,
+                1797034116845239,
+                "lost"
+              ]
+            ]
+          },
+          "db": {
+            "id": "02df8e09-1e46-4747-9d51-da552ed2fdd4",
+            "status": "lost",
+            "won": false,
+            "created_at": "2026-12-12 00:08:08.200117",
+            "finished_at": "2026-12-12 00:08:36.753245",
+            "is_trial": false,
+            "adjudication_source": "jev+liquid",
+            "questions": 7,
+            "unresolved": 0,
+            "skeleton": true,
+            "challenger_length": 488,
+            "guardian_length": 491,
+            "omniscient_length": 709
+          },
+          "billing": {
+            "id": "battle:02df8e09-1e46-4747-9d51-da552ed2fdd4",
+            "points": 12,
+            "held": 0,
+            "finished": true,
+            "sql_us": 1797034120146275
+          },
+          "nodes": [
+            {
+              "node": "scenario_pre_deduction",
+              "step": "scenario_pre_deduction",
+              "number": 0,
+              "database": {
+                "action_id": "battle:02df8e09-1e46-4747-9d51-da552ed2fdd4",
+                "node": "scenario_pre_deduction",
+                "step": "scenario_pre_deduction",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 1493,
+                "tokens_output": 1537,
+                "estimated": false,
+                "accepted": true,
+                "charged": 3030,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "02df8e09-1e46-4747-9d51-da552ed2fdd4",
+                "operation": "scenario_pre_deduction",
+                "status": "ok",
+                "latency_ms": 7875,
+                "tokens_input": 1493,
+                "tokens_output": 1537,
+                "sql_us": 1797034101205771
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:08:13.535481936+08:00",
+                  "request_id": "req-9e581cbf6a4cac4b",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 7639,
+                  "attempts": 1,
+                  "prompt_tokens": 1493,
+                  "completion_tokens": 1537,
+                  "total_tokens": 3030,
+                  "credit_known": true,
+                  "credit": 0.22,
+                  "cache_hit_tokens": 1408,
+                  "cache_miss_tokens": 85
+                }
+              ],
+              "gateway": {
+                "start_us": 1797034093506128,
+                "end_us": 1797034101183022,
+                "total_ms": 7676.894,
+                "before_external_ms": 22.157,
+                "after_external_ms": 6.14,
+                "internal_ms": 28.297
+              },
+              "reserved": {
+                "at_us": 1797034093528215,
+                "bound": 10181
+              },
+              "external": {
+                "start_us": 1797034093528285,
+                "end_us": 1797034101176882,
+                "raw_ms": 7648.597,
+                "callback_ms": 0.0,
+                "wait_ms": 7648.597,
+                "ttfb_ms": 7648.454,
+                "headers_ms": 7648.508,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": 198.106
+            },
+            {
+              "node": "scenario_jev_decision",
+              "step": "scenario_jev_decision",
+              "number": 0,
+              "database": {
+                "action_id": "battle:02df8e09-1e46-4747-9d51-da552ed2fdd4",
+                "node": "scenario_jev_decision",
+                "step": "scenario_jev_decision",
+                "number": 0,
+                "source": "platform",
+                "provider": "openrouter",
+                "model": "typesafe/jev-1.14",
+                "bucket": "decision",
+                "state": "failed",
+                "tokens_input": null,
+                "tokens_output": null,
+                "estimated": false,
+                "accepted": false,
+                "charged": 0,
+                "uncertain": null
+              },
+              "trace": null,
+              "wb": [],
+              "gateway": {
+                "start_us": 1797034101202268,
+                "end_us": 1797034101620093,
+                "total_ms": 417.825,
+                "before_external_ms": 5.304,
+                "after_external_ms": 6.563,
+                "internal_ms": 11.867
+              },
+              "reserved": {
+                "at_us": 1797034101207526,
+                "bound": 11536
+              },
+              "external": {
+                "start_us": 1797034101207572,
+                "end_us": 1797034101613530,
+                "raw_ms": 405.958,
+                "callback_ms": 0.0,
+                "wait_ms": 405.958,
+                "ttfb_ms": 405.828,
+                "headers_ms": 405.933,
+                "first_frame_ms": null
+              }
+            },
+            {
+              "node": "scenario_liquid_decision",
+              "step": "scenario_liquid_decision",
+              "number": 0,
+              "database": {
+                "action_id": "battle:02df8e09-1e46-4747-9d51-da552ed2fdd4",
+                "node": "scenario_liquid_decision",
+                "step": "scenario_liquid_decision",
+                "number": 0,
+                "source": "platform",
+                "provider": "openrouter",
+                "model": "liquid/d1.3-ultra",
+                "bucket": "decision",
+                "state": "succeeded",
+                "tokens_input": 1916,
+                "tokens_output": 0,
+                "estimated": false,
+                "accepted": true,
+                "charged": 1916,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "02df8e09-1e46-4747-9d51-da552ed2fdd4",
+                "operation": "scenario_liquid_decision",
+                "status": "ok",
+                "latency_ms": 1000,
+                "tokens_input": 1916,
+                "tokens_output": 0,
+                "sql_us": 1797034102645264
+              },
+              "wb": [],
+              "gateway": {
+                "start_us": 1797034101625949,
+                "end_us": 1797034102629078,
+                "total_ms": 1003.129,
+                "before_external_ms": 4.544,
+                "after_external_ms": 7.214,
+                "internal_ms": 11.758
+              },
+              "reserved": {
+                "at_us": 1797034101630448,
+                "bound": 11536
+              },
+              "external": {
+                "start_us": 1797034101630493,
+                "end_us": 1797034102621864,
+                "raw_ms": 991.371,
+                "callback_ms": 0.0,
+                "wait_ms": 991.371,
+                "ttfb_ms": 991.204,
+                "headers_ms": 991.259,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": -3.129
+            },
+            {
+              "node": "scenario_battle_skeleton",
+              "step": "scenario_battle_skeleton",
+              "number": 0,
+              "database": {
+                "action_id": "battle:02df8e09-1e46-4747-9d51-da552ed2fdd4",
+                "node": "scenario_battle_skeleton",
+                "step": "scenario_battle_skeleton",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 2269,
+                "tokens_output": 809,
+                "estimated": false,
+                "accepted": true,
+                "charged": 3078,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "02df8e09-1e46-4747-9d51-da552ed2fdd4",
+                "operation": "scenario_battle_skeleton",
+                "status": "ok",
+                "latency_ms": 7547,
+                "tokens_input": 2269,
+                "tokens_output": 809,
+                "sql_us": 1797034110235363
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:08:22.68824327+08:00",
+                  "request_id": "req-11b8dc93b1924317",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 7516,
+                  "attempts": 1,
+                  "prompt_tokens": 2269,
+                  "completion_tokens": 809,
+                  "total_tokens": 3078,
+                  "credit_known": true,
+                  "credit": 0.2,
+                  "cache_miss_tokens": 2269
+                }
+              ],
+              "gateway": {
+                "start_us": 1797034102681597,
+                "end_us": 1797034110213097,
+                "total_ms": 7531.5,
+                "before_external_ms": 4.654,
+                "after_external_ms": 7.165,
+                "internal_ms": 11.819
+              },
+              "reserved": {
+                "at_us": 1797034102686205,
+                "bound": 10932
+              },
+              "external": {
+                "start_us": 1797034102686251,
+                "end_us": 1797034110205932,
+                "raw_ms": 7519.681,
+                "callback_ms": 0.0,
+                "wait_ms": 7519.681,
+                "ttfb_ms": 7519.501,
+                "headers_ms": 7519.583,
+                "first_frame_ms": null
+              },
+              "workflow_outside_gateway_ms": 15.5
+            },
+            {
+              "node": "scenario_narration_global",
+              "step": "scenario_narration_global",
+              "number": 0,
+              "database": {
+                "action_id": "battle:02df8e09-1e46-4747-9d51-da552ed2fdd4",
+                "node": "scenario_narration_global",
+                "step": "scenario_narration_global",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 1781,
+                "tokens_output": 472,
+                "estimated": false,
+                "accepted": true,
+                "charged": 2253,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "02df8e09-1e46-4747-9d51-da552ed2fdd4",
+                "operation": "scenario_narration_global",
+                "status": "ok",
+                "latency_ms": 3563,
+                "tokens_input": 1781,
+                "tokens_output": 472,
+                "sql_us": 1797034113833616
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:08:30.293040722+08:00",
+                  "request_id": "req-3838f615dcfb7235",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 3486,
+                  "ttfb_ms": 1460,
+                  "attempts": 1,
+                  "prompt_tokens": 1781,
+                  "completion_tokens": 472,
+                  "total_tokens": 2253,
+                  "credit_known": true,
+                  "credit": 0.13,
+                  "cache_miss_tokens": 1781
+                }
+              ],
+              "gateway": {
+                "start_us": 1797034110278625,
+                "end_us": 1797034113794815,
+                "total_ms": 3516.19,
+                "before_external_ms": 5.516,
+                "after_external_ms": 5.847,
+                "internal_ms": 18.532
+              },
+              "reserved": {
+                "at_us": 1797034110284105,
+                "bound": 10194
+              },
+              "external": {
+                "start_us": 1797034110284141,
+                "end_us": 1797034113788968,
+                "raw_ms": 3504.827,
+                "callback_ms": 7.169,
+                "wait_ms": 3497.658,
+                "ttfb_ms": 1481.864,
+                "headers_ms": 1481.913,
+                "first_frame_ms": 1481.934
+              },
+              "workflow_outside_gateway_ms": 46.81
+            },
+            {
+              "node": "scenario_narration_guardian",
+              "step": "scenario_narration_guardian",
+              "number": 0,
+              "database": {
+                "action_id": "battle:02df8e09-1e46-4747-9d51-da552ed2fdd4",
+                "node": "scenario_narration_guardian",
+                "step": "scenario_narration_guardian",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 1205,
+                "tokens_output": 329,
+                "estimated": false,
+                "accepted": true,
+                "charged": 1534,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "02df8e09-1e46-4747-9d51-da552ed2fdd4",
+                "operation": "scenario_narration_guardian",
+                "status": "ok",
+                "latency_ms": 3000,
+                "tokens_input": 1205,
+                "tokens_output": 329,
+                "sql_us": 1797034113300550
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:08:30.321165869+08:00",
+                  "request_id": "req-fbe0cc7ccb2c8be2",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 2947,
+                  "ttfb_ms": 1173,
+                  "attempts": 1,
+                  "prompt_tokens": 1205,
+                  "completion_tokens": 329,
+                  "total_tokens": 1534,
+                  "credit_known": true,
+                  "credit": 0.09,
+                  "cache_miss_tokens": 1205
+                }
+              ],
+              "gateway": {
+                "start_us": 1797034110292832,
+                "end_us": 1797034113280678,
+                "total_ms": 2987.846,
+                "before_external_ms": 6.572,
+                "after_external_ms": 5.663,
+                "internal_ms": 17.328
+              },
+              "reserved": {
+                "at_us": 1797034110299367,
+                "bound": 6874
+              },
+              "external": {
+                "start_us": 1797034110299404,
+                "end_us": 1797034113275015,
+                "raw_ms": 2975.611,
+                "callback_ms": 5.093,
+                "wait_ms": 2970.518,
+                "ttfb_ms": 1180.983,
+                "headers_ms": 1181.045,
+                "first_frame_ms": 1227.119
+              },
+              "workflow_outside_gateway_ms": 12.154
+            },
+            {
+              "node": "scenario_narration_challenger",
+              "step": "scenario_narration_challenger",
+              "number": 0,
+              "database": {
+                "action_id": "battle:02df8e09-1e46-4747-9d51-da552ed2fdd4",
+                "node": "scenario_narration_challenger",
+                "step": "scenario_narration_challenger",
+                "number": 0,
+                "source": "platform",
+                "provider": "platform",
+                "model": "cn:deepseek-v4.1-flash",
+                "bucket": "global",
+                "state": "succeeded",
+                "tokens_input": 1186,
+                "tokens_output": 340,
+                "estimated": false,
+                "accepted": true,
+                "charged": 1526,
+                "uncertain": null
+              },
+              "trace": {
+                "trace_id": "02df8e09-1e46-4747-9d51-da552ed2fdd4",
+                "operation": "scenario_narration_challenger",
+                "status": "ok",
+                "latency_ms": 6391,
+                "tokens_input": 1186,
+                "tokens_output": 340,
+                "sql_us": 1797034116683954
+              },
+              "wb": [
+                {
+                  "time": "2026-12-12T08:08:30.320837378+08:00",
+                  "request_id": "req-084563125dc37f0d",
+                  "status": 200,
+                  "outcome": "success",
+                  "duration_ms": 6332,
+                  "ttfb_ms": 1310,
+                  "attempts": 1,
+                  "prompt_tokens": 1186,
+                  "completion_tokens": 340,
+                  "total_tokens": 1526,
+                  "credit_known": true,
+                  "credit": 0.09,
+                  "cache_miss_tokens": 1186
+                }
+              ],
+              "gateway": {
+                "start_us": 1797034110292990,
+                "end_us": 1797034116655895,
+                "total_ms": 6362.905,
+                "before_external_ms": 10.776,
+                "after_external_ms": 3.205,
+                "internal_ms": 27.617
+              },
+              "reserved": {
+                "at_us": 1797034110303736,
+                "bound": 6763
+              },
+              "external": {
+                "start_us": 1797034110303766,
+                "end_us": 1797034116652690,
+                "raw_ms": 6348.924,
+                "callback_ms": 13.636,
+                "wait_ms": 6335.288,
+                "ttfb_ms": 1329.394,
+                "headers_ms": 1329.439,
+                "first_frame_ms": 1329.447
+              },
+              "workflow_outside_gateway_ms": 28.095
+            }
+          ],
+          "workflow": null,
+          "checkpoints": [],
+          "ms": {
+            "submit": 336.556,
+            "first_text": 28483.364,
+            "total": 28659.341,
+            "external_union": 22934.156,
+            "wall_outside_external_including_delivery": 5725.185000000001,
+            "submit_to_first_upstream": 5341.816,
+            "last_upstream_to_terminal": 193.12,
+            "settled_after_terminal": 3300.465,
+            "submit_to_claim": null
+          }
+        }
+      ],
+      "budgets": [
+        {
+          "day": "2026-12-12",
+          "bucket": "decision",
+          "consumed": 4678,
+          "reserved": 0
+        },
+        {
+          "day": "2026-12-12",
+          "bucket": "global",
+          "consumed": 27506,
+          "reserved": 0
+        }
+      ],
+      "pending": 1,
+      "vm_clock_calibration_us": [
+        555,
+        571
+      ]
+    }
+  }
+}

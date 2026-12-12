@@ -1,0 +1,121 @@
+diff --git a/app/services/llm/client.py b/app/services/llm/client.py
+index d0e6a02..7e6a2e4 100644
+--- a/app/services/llm/client.py
++++ b/app/services/llm/client.py
+@@ -6,7 +6,7 @@ import httpx
+ from langchain_openai import ChatOpenAI
+ 
+ from app.core.config import get_settings
+-from app.services.llm.gateway import gateway_url, on_chat_request
++from app.services.llm.gateway import GATEWAY_TLS, gateway_url, on_chat_request
+ 
+ _clients: dict[asyncio.AbstractEventLoop, httpx.AsyncClient] = {}
+ 
+@@ -15,6 +15,7 @@ def chat_http_client() -> httpx.AsyncClient:
+     loop = asyncio.get_running_loop()
+     if loop not in _clients:
+         _clients[loop] = httpx.AsyncClient(
++            verify=GATEWAY_TLS,
+             trust_env=False,
+             limits=httpx.Limits(max_connections=256, max_keepalive_connections=64),
+             event_hooks={"request": [on_chat_request]},
+diff --git a/app/services/llm/decisions.py b/app/services/llm/decisions.py
+index 4f2b2ad..0c9457a 100644
+--- a/app/services/llm/decisions.py
++++ b/app/services/llm/decisions.py
+@@ -8,7 +8,15 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
+ 
+ from app.core.config import get_settings
+ from app.core.metrics import record_llm_call
+-from app.services.llm.gateway import Attempt, accept, apply_call_headers, attempt_step, current_attempt, gateway_url
++from app.services.llm.gateway import (
++    GATEWAY_TLS,
++    Attempt,
++    accept,
++    apply_call_headers,
++    attempt_step,
++    current_attempt,
++    gateway_url,
++)
+ from app.services.llm.reliability import ChainFailure, spawn_trace
+ 
+ DECISION_TIMEOUT_SECONDS = 40
+@@ -139,7 +147,9 @@ async def decide(
+     marker = current_attempt.set(attempt)
+     start = time.monotonic()
+     try:
+-        async with httpx.AsyncClient(timeout=DECISION_TIMEOUT_SECONDS, trust_env=False) as client:
++        async with httpx.AsyncClient(
++            verify=GATEWAY_TLS, timeout=DECISION_TIMEOUT_SECONDS, trust_env=False
++        ) as client:
+             request = client.build_request("POST", gateway_url("/v1/decisions"), json=body,
+                                            headers={"X-Decision-Role": role})
+             apply_call_headers(request)
+diff --git a/app/services/llm/gateway.py b/app/services/llm/gateway.py
+index d71a4da..1ae6bad 100644
+--- a/app/services/llm/gateway.py
++++ b/app/services/llm/gateway.py
+@@ -20,6 +20,9 @@ from app.models.llm_settlement import LlmSettlement
+ 
+ logger = get_logger("llm_gateway")
+ 
++# Process-local CA store. Only TLS configuration is shared across event loops.
++GATEWAY_TLS = httpx.create_ssl_context(trust_env=False)
++
+ MESSAGES = {
+     "credential_missing": "请输入可用的模型密钥并确认模型配置。",
+     "profile_not_found": "方案不存在。",
+@@ -122,7 +125,9 @@ def gateway_url(path: str) -> str:
+ 
+ async def call_gateway(method: str, path: str, *, user: int | None = None, body: dict | None = None):
+     try:
+-        async with httpx.AsyncClient(timeout=40 if path.endswith("/test") else 4, trust_env=False) as client:
++        async with httpx.AsyncClient(
++            verify=GATEWAY_TLS, timeout=40 if path.endswith("/test") else 4, trust_env=False
++        ) as client:
+             response = await client.request(method, gateway_url(path), headers=headers(user), json=body)
+     except httpx.HTTPError as exc:
+         raise AppError("LLM_GATEWAY_UNAVAILABLE", "模型服务暂时不可用。", 503) from exc
+diff --git a/tests/test_gateway_tls.py b/tests/test_gateway_tls.py
+new file mode 100644
+index 0000000..c54c37a
+--- /dev/null
++++ b/tests/test_gateway_tls.py
+@@ -0,0 +1,37 @@
++import ssl
++
++import httpx
++import pytest
++
++from app.services.llm import client, decisions, gateway
++
++
++@pytest.mark.asyncio
++async def test_all_gateway_clients_reuse_verified_tls_context(monkeypatch):
++    original = httpx.AsyncClient
++    contexts = []
++
++    def create_client(**kwargs):
++        contexts.append(kwargs["verify"])
++        assert kwargs["trust_env"] is False
++        transport = httpx.MockTransport(
++            lambda _: httpx.Response(
++                200,
++                json={
++                    "model": "stub",
++                    "answers": {"q": {"type": "noul", "noul": 0.9}},
++                },
++            )
++        )
++        return original(transport=transport, **kwargs)
++
++    monkeypatch.setattr(httpx, "AsyncClient", create_client)
++    client.chat_http_client()
++    await client.close_chat_http_client()
++    await gateway.call_gateway("GET", "/health")
++    with gateway.billing_scope("battle:test", 42):
++        await decisions.decide("上下文", {"q": decisions.noul("是否成立？")})
++
++    assert contexts == [gateway.GATEWAY_TLS] * 3
++    assert gateway.GATEWAY_TLS.verify_mode == ssl.CERT_REQUIRED
++    assert gateway.GATEWAY_TLS.check_hostname

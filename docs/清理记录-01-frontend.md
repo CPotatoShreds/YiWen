@@ -1,5 +1,7 @@
 # 清理记录 · 第一站：frontend/
 
+> 历史清理记录。现役数据库和接口见 [现役模型与 API](current-model-api.md)。
+
 > 2026-09-18 清理。本文用大白话讲清楚这站做了什么、为什么，以及清理后 `frontend/` 里每个文件是干什么的。
 > 验证方式：`npm run lint`（0 错误）+ `npm run build`（tsc 全量类型检查 + Vite 打包通过）。
 
