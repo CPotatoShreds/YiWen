@@ -30,7 +30,7 @@ if errorlevel 1 (
 )
 echo === 应用数据库迁移 ===
 rem Use the current local schema in both Python and Go.
-docker compose exec -T db psql -X -At -U ynfight -d postgres -c "SELECT 1 FROM pg_database WHERE datname = 'ynfight_dev'" | findstr /x 1 >nul
+docker compose exec -T db psql -X -At -U ynfight -d postgres -c "SELECT 1 FROM pg_database WHERE datname = 'ynfight_dev'" | findstr /b 1 >nul
 if errorlevel 1 (
     docker compose exec -T db createdb -U ynfight ynfight_dev
     if errorlevel 1 exit /b 1
