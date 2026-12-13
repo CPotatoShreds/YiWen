@@ -68,7 +68,10 @@ function SessionRoutes() {
   const previousPath = useRef(pathname);
   useEffect(() => {
     if (pathname === previousPath.current) return;
+    // 名册与卷面之间的焦点由异闻录自己管理。
+    const withinBook = previousPath.current.startsWith("/yiwenlu") && pathname.startsWith("/yiwenlu");
     previousPath.current = pathname;
+    if (withinBook) return;
     document.getElementById("main-content")?.focus({ preventScroll: true });
   }, [pathname]);
   return (

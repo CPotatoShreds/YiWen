@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, api } from "../api";
-import { BookIcon, ChevronLeftIcon, ChevronRightIcon, PencilIcon, PlusIcon, TrashIcon, XIcon } from "../components/icons";
+import { BookIcon, ChevronRightIcon, PencilIcon, PlusIcon, TrashIcon, XIcon } from "../components/icons";
 import { EmptyScroll, SealStamp } from "../components/Ornaments";
 import PageShell from "../components/PageShell";
+import "./Yiwenlu.css";
 
 type Kind = "character" | "ability";
 type Ability = {
@@ -17,13 +18,13 @@ type CharacterDetail = Character & { abilities: Ability[] };
 const SLOTS = 4;
 const LABEL: Record<Kind, string> = { character: "奇人", ability: "奇术" };
 const SEGMENT: Record<Kind, string> = { character: "characters", ability: "abilities" };
-const UNIT: Record<Kind, string> = { character: "位", ability: "门" };
 const LIMIT = { name: { character: 30, ability: 10 }, bio: 500, effect: 50, detail: 500 };
 
 const BLANK = { name: "", bio: "", effect: "", detail: "", ability_ids: [] as string[] };
 type Form = typeof BLANK;
 
 const pathOf = (kind: Kind, id?: string | null) => (id ? `/yiwenlu/${SEGMENT[kind]}/${id}` : `/yiwenlu?p=${kind}`);
+const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
  * 异闻录工作台：左栏名册（奇人篇 / 奇术篇），右栏同一张卷面查看与编辑。
@@ -50,8 +51,6 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
   const [editing, setEditing] = useState(false);
   const [isNew, setIsNew] = useState(false);
   const [form, setForm] = useState<Form>(BLANK);
-  /** 来处栈：互跳时压入上一个落点，右栏顶部的「← 回到 X」出栈返回。 */
-  const [trail, setTrail] = useState<{ kind: Kind; id: string; name: string }[]>([]);
   const activeRef = useRef<HTMLButtonElement>(null);
 
   const paramKind = params.get("p") === "ability" ? "ability" : params.get("p") === "character" ? "character" : null;
@@ -77,7 +76,6 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
   const current = selectedId ? list.find((item) => item.id === selectedId) ?? null : null;
   const currentCharacter = kind === "character" ? (current as Character | null) : null;
   const currentAbility = kind === "ability" ? (current as Ability | null) : null;
-  const ordinal = selectedId ? list.findIndex((item) => item.id === selectedId) + 1 : 0;
   const understandingPending = currentAbility?.understanding_pending;
   useEffect(() => {
     if (!selectedId || !understandingPending) return;
@@ -120,6 +118,81 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
   // 名册在窄屏折成横向条：当前项保持在可见区，免得「我在看谁」丢失
   useEffect(() => { activeRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [selectedId, kind, list.length]);
 
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 1650);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const sheet = useRef<HTMLElement>(null);
+  const nameField = useRef<HTMLInputElement>(null);
+  const effectField = useRef<HTMLTextAreaElement>(null);
+  const previous = useRef({ kind, selectedId, editing, isNew });
+  const [invalid, setInvalid] = useState<"name" | "effect" | null>(null);
+
+  useLayoutEffect(() => {
+    if (busy || !invalid) return;
+    const field = invalid === "name" ? nameField : effectField;
+    field.current?.focus();
+  }, [busy, invalid]);
+
+  useLayoutEffect(() => {
+    const old = previous.current;
+    previous.current = { kind, selectedId, editing, isNew };
+    const node = sheet.current;
+    if (!node) return;
+    node.scrollTop = 0;
+    setInvalid(null);
+    if (editing) nameField.current?.focus();
+    else if (old.editing && old.kind === kind && old.selectedId === selectedId) {
+      const target = old.isNew ? ".codex__create button" : ".codex__actions button";
+      node.closest(".codex__body")?.querySelector<HTMLButtonElement>(target)?.focus();
+    } else if (old.kind !== kind && document.activeElement === document.body) {
+      node.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+    }
+    if (!old.selectedId || reduceMotion()) return;
+    const chapter = old.kind !== kind;
+    const offset = chapter ? (kind === "ability" ? 14 : -14) : 0;
+    const animated = Array.from(node.querySelectorAll<HTMLElement>(".codex__head,.codex__view,.codex__edit"));
+    const roster = activeRef.current?.parentElement;
+    if (chapter && roster) animated.push(roster);
+    const motions = animated.map((el) => el.animate([
+      { opacity: 0.28, transform: `translateX(${offset}px)` },
+      { opacity: 1, transform: "none" },
+    ], { duration: chapter ? 185 : 145, easing: "cubic-bezier(.23,.6,.45,1)" }));
+    return () => motions.forEach((animation) => animation.cancel());
+  }, [kind, selectedId, editing, isNew]);
+
+  // 短文用自然高度。长文按整行内滚，余量不足两行时改由卷面滚动。
+  useLayoutEffect(() => {
+    const view = sheet.current?.querySelector<HTMLElement>(".codex__view");
+    const paragraph = view?.querySelector<HTMLElement>(".codex__bio, .codex__detail");
+    const links = view?.lastElementChild;
+    if (!view || !paragraph || !links) return;
+    view.scrollTop = paragraph.scrollTop = 0;
+    const fit = () => {
+      const available = view.getBoundingClientRect().bottom - links.getBoundingClientRect().bottom
+        - view.scrollTop + paragraph.getBoundingClientRect().height;
+      const lines = Math.floor((available + 0.5) / parseFloat(getComputedStyle(paragraph).lineHeight));
+      paragraph.style.setProperty("--reading-limit", lines >= 2 ? lines + "lh" : "none");
+      if (paragraph.scrollHeight > paragraph.clientHeight + 1) {
+        paragraph.tabIndex = 0;
+        paragraph.setAttribute("role", "region");
+        paragraph.setAttribute("aria-label", kind === "character" ? "奇人介绍" : "奇术详述");
+      } else {
+        paragraph.removeAttribute("tabindex");
+        paragraph.removeAttribute("role");
+        paragraph.removeAttribute("aria-label");
+      }
+    };
+    fit();
+    const resize = new ResizeObserver(fit);
+    resize.observe(view);
+    resize.observe(links);
+    if (view.firstElementChild) resize.observe(view.firstElementChild);
+    return () => resize.disconnect();
+  }, [kind, selectedId, editing, currentCharacter?.bio, currentAbility?.detail]);
+
   /* ---------- 编辑 ---------- */
   const dirty = editing && (isNew
     ? form.name.trim() !== "" || form.bio.trim() !== "" || form.effect.trim() !== "" || form.detail.trim() !== "" || form.ability_ids.length > 0
@@ -127,10 +200,17 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
       || (kind === "character" && (form.bio !== currentCharacter?.bio || form.ability_ids.join(",") !== (currentCharacter?.ability_ids ?? []).join(",")))
       || (kind === "ability" && (form.effect !== currentAbility?.effect || form.detail !== currentAbility?.detail))));
 
-  const patch = (next: Partial<Form>) => setForm((prev) => ({ ...prev, ...next }));
+  const patch = (next: Partial<Form>) => {
+    if (!invalid || invalid in next) { setInvalid(null); setError(""); }
+    setForm((prev) => ({ ...prev, ...next }));
+  };
 
   const guarded = (action: () => void) => {
     if (editing && dirty && !window.confirm("放弃未保存的修改？")) return;
+    setEditing(false);
+    setIsNew(false);
+    setError("");
+    setNotice("");
     action();
   };
 
@@ -151,6 +231,7 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
 
   const enterCreate = (target: Kind = kind) => {
     if (editing && dirty && !window.confirm("放弃未保存的修改？")) return;
+    setInvalid(null);
     setError("");
     setNotice("");
     setForm({ ...BLANK });
@@ -168,30 +249,43 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
 
   const go = (target: Kind, id: string) => guarded(() => {
     if (target === kind && id === selectedId) return;
-    if (current) setTrail((prev) => [...prev.slice(-4), { kind, id: current.id, name: current.name }]);
     navigate(pathOf(target, id));
   });
 
-  const backTo = (entry: { kind: Kind; id: string }) => guarded(() => {
-    setTrail((prev) => prev.slice(0, -1));
-    navigate(pathOf(entry.kind, entry.id));
-  });
+  const switchKind = (target: Kind) => {
+    if (target !== kind) guarded(() => navigate("/yiwenlu?p=" + target));
+  };
 
-  const switchKind = (target: Kind) => guarded(() => {
-    if (target === kind) return;
-    setTrail([]);
-    navigate(`/yiwenlu?p=${target}`);
-  });
-
-  const toggleAbility = (id: string) => setForm((prev) => (
-    prev.ability_ids.includes(id)
-      ? { ...prev, ability_ids: prev.ability_ids.filter((item) => item !== id) }
-      : prev.ability_ids.length >= SLOTS ? prev : { ...prev, ability_ids: [...prev.ability_ids, id] }
-  ));
+  const toggleAbility = (id: string, button: HTMLButtonElement) => {
+    const list = button.closest(".codex__pick,.codex__slots");
+    const selector = button.classList.contains("codex__pick-item") ? ".codex__pick-item" : ".codex__slot-remove";
+    const index = Array.from(list?.querySelectorAll(selector) ?? []).indexOf(button);
+    const keyboard = button.matches(":focus-visible");
+    setForm((prev) => (
+      prev.ability_ids.includes(id)
+        ? { ...prev, ability_ids: prev.ability_ids.filter((item) => item !== id) }
+        : prev.ability_ids.length >= SLOTS ? prev : { ...prev, ability_ids: [...prev.ability_ids, id] }
+    ));
+    requestAnimationFrame(() => {
+      const options = list?.querySelectorAll<HTMLButtonElement>(selector + ":enabled");
+      const moved = sheet.current?.querySelector<HTMLButtonElement>('[data-ability="' + id + '"]');
+      if (keyboard) (options?.[index] ?? options?.[index - 1] ?? moved)?.focus();
+      if (moved && !reduceMotion()) {
+        const row = moved.closest(".codex__slot") ?? moved;
+        row.animate([{ backgroundColor: "#e7baa1" }, {}], { duration: 180 });
+      }
+    });
+  };
 
   const save = async () => {
     if (!form.name.trim()) {
+      setInvalid("name");
       setError(`先给${LABEL[kind]}起个名字。`);
+      return;
+    }
+    if (kind === "ability" && !form.effect.trim()) {
+      setInvalid("effect");
+      setError("请写下这门奇术的效果。");
       return;
     }
     setBusy(true);
@@ -211,6 +305,7 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
       setNotice(isNew ? `已收录${LABEL[kind]}` : "已保存");
       if (isNew || saved.id !== selectedId) navigate(pathOf(kind, saved.id));
     } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 409) setInvalid("name");
       setError(cause instanceof ApiError && cause.status === 409 ? "名称已存在，请换一个名称。" : cause instanceof Error ? cause.message : "保存失败");
     } finally {
       setBusy(false);
@@ -232,7 +327,6 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
       await api(`/creator/${SEGMENT[kind]}/${current.id}`, { method: "DELETE" });
       setEditing(false);
       setIsNew(false);
-      setTrail([]);
       setNotice(`已删除${LABEL[kind]}`);
       navigate(`/yiwenlu?p=${kind}`);
       setRevision((value) => value + 1);
@@ -263,9 +357,7 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
 
   const sealChar = (editing ? form.name : current?.name ?? "").slice(0, 1) || (kind === "character" ? "奇" : "术");
   const nameMax = LIMIT.name[kind];
-  const slotsShown = editing && kind === "character" ? form.ability_ids.length : equipped.length;
-  const emptySlots = Math.max(0, SLOTS - slotsShown);
-  const lastTrail = trail[trail.length - 1];
+  const emptySlots = Math.max(0, SLOTS - form.ability_ids.length);
 
   return (
     <PageShell
@@ -275,15 +367,37 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
       subtitle={<span>奇人 <b>{characters.length}</b> 位 · 奇术 <b>{abilities.length}</b> 门</span>}
       back={level ? { onClick: () => guarded(() => route(`/levels/${level}`)), label: "返回关卡" } : { to: "/home", label: "返回首页" }}
     >
-      <div className="codex__body">
+      <div className="codex__body" onClickCapture={event => {
+        const button = (event.target as Element).closest("button:enabled");
+        if (button && !reduceMotion()) {
+          button.animate([{ filter: "brightness(.83) saturate(1.15)" }, { filter: "none" }], { duration: 115 });
+        }
+      }} onKeyDown={event => {
+        if (event.key === "Escape" && editing && !busy && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          cancelEdit();
+        }
+      }}>
         {/* ---------- 左：名册 ---------- */}
         <aside className="codex__rail">
-          <div className="codex__tabs" role="tablist" aria-label="异闻录篇章">
+          <div className="codex__tabs" role="tablist" onKeyDown={event => {
+            const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+            if (!keys.includes(event.key) || busy || event.altKey || event.ctrlKey || event.metaKey) return;
+            event.preventDefault();
+            const tabs = event.currentTarget.querySelectorAll("button");
+            const index = event.key === "Home" ? 0 : event.key === "End" ? 1 : event.target === tabs[0] ? 1 : 0;
+            tabs[index].focus();
+            if (!dirty && tabs[index].getAttribute("aria-selected") !== "true") tabs[index].click();
+          }} aria-label="异闻录篇章">
             {(["character", "ability"] as Kind[]).map((tab) => (
               <button
                 key={tab}
                 type="button"
                 role="tab"
+                id={`tab-${tab}`}
+                aria-controls="codex-roster"
+                tabIndex={tab === kind ? 0 : -1}
+                disabled={busy}
                 aria-selected={kind === tab}
                 className={`codex__tab${kind === tab ? " is-active" : ""}`}
                 onClick={() => switchKind(tab)}
@@ -293,7 +407,12 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
               </button>
             ))}
           </div>
-          <nav className="codex__list" aria-label={`${LABEL[kind]}名册`}>
+          <div className="codex__create">
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => enterCreate()}>
+              <PlusIcon size={14} /> 新建{LABEL[kind]}
+            </button>
+          </div>
+          <div id="codex-roster" role="tabpanel" aria-labelledby={`tab-${kind}`} className="codex__list">
             {list.length === 0 ? (
               <p className="codex__list-empty">这一篇还没有{LABEL[kind]}。</p>
             ) : kind === "character" ? (
@@ -304,12 +423,12 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
                   ref={entry.id === selectedId ? activeRef : undefined}
                   className={`codex__item${entry.id === selectedId ? " is-active" : ""}`}
                   aria-current={entry.id === selectedId ? "true" : undefined}
-                  onClick={() => go("character", entry.id)}
+                  disabled={busy} onClick={() => go("character", entry.id)}
                 >
                   <SealStamp char={entry.name.slice(0, 1) || "奇"} size={22} className="codex__item-seal" />
                   <span className="codex__item-body">
                     <span className="codex__item-name">{entry.name}</span>
-                    <span className="codex__item-meta">奇术 {entry.ability_ids.length}/{SLOTS}</span>
+                    <span className="codex__item-meta">{entry.bio.trim().replace(/\s+/g, " ") || "暂无介绍"}</span>
                   </span>
                 </button>
               ))
@@ -321,7 +440,7 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
                   ref={entry.id === selectedId ? activeRef : undefined}
                   className={`codex__item${entry.id === selectedId ? " is-active" : ""}`}
                   aria-current={entry.id === selectedId ? "true" : undefined}
-                  onClick={() => go("ability", entry.id)}
+                  disabled={busy} onClick={() => go("ability", entry.id)}
                 >
                   <SealStamp char={entry.name.slice(0, 1) || "术"} size={22} className="codex__item-seal" />
                   <span className="codex__item-body">
@@ -331,26 +450,13 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
                 </button>
               ))
             )}
-          </nav>
-          <div className="codex__rail-foot">
-            <button className="btn btn-primary" disabled={busy} onClick={() => enterCreate()}>
-              <PlusIcon size={14} /> 新建{LABEL[kind]}
-            </button>
           </div>
         </aside>
 
         {/* ---------- 右：查看 / 编辑一体 ---------- */}
         <div className="codex__main">
-          {lastTrail && !isNew && (
-            /* 这不是「返回上一层」，而是同一页内退回刚看过的那一条，所以用文字形态 */
-            <button type="button" className="nav-inline" onClick={() => backTo(lastTrail)} aria-label={`回到 ${lastTrail.name}`}>
-              <ChevronLeftIcon size={14} />
-              <span>回到 {lastTrail.name}</span>
-            </button>
-          )}
-
-          <article className="codex__sheet">
-            {(error || notice) && (
+          <article ref={sheet} aria-busy={busy} className="codex__sheet">
+            {!editing && (error || notice) && (
               <p className={error ? "err" : "codex__notice"} role={error ? "alert" : "status"}>{error || notice}</p>
             )}
 
@@ -368,11 +474,12 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
                 <div className="codex__head">
                   <SealStamp char={sealChar} size={46} className="codex__seal" />
                   <div className="codex__identity">
-                    <p className="eyebrow">
-                      {kind === "character" ? "奇人卷" : "奇术卷"}{isNew ? " · 新录" : ordinal ? ` · 第 ${ordinal} ${UNIT[kind]}` : ""}
-                    </p>
                     {editing ? (
                       <input
+                        ref={nameField}
+                        required
+                        aria-invalid={invalid === "name"}
+                        aria-describedby={invalid === "name" ? "entry-error" : undefined}
                         className="input codex__name-input"
                         maxLength={nameMax}
                         disabled={busy}
@@ -382,7 +489,7 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
                         onChange={(event) => patch({ name: event.target.value })}
                       />
                     ) : (
-                      <h2>{current?.name}</h2>
+                      <h2 tabIndex={-1} aria-live="polite">{current?.name}</h2>
                     )}
                   </div>
                   {!editing && current && (
@@ -414,7 +521,7 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
                         <span>介绍<small>{form.bio.length}/{LIMIT.bio}</small></span>
                         <textarea
                           className="textarea"
-                          rows={6}
+                          rows={3}
                           maxLength={LIMIT.bio}
                           disabled={busy}
                           value={form.bio}
@@ -429,6 +536,10 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
                           <textarea
                             className="textarea"
                             rows={2}
+                            ref={effectField}
+                            required
+                            aria-invalid={invalid === "effect"}
+                            aria-describedby={invalid === "effect" ? "entry-error" : undefined}
                             maxLength={LIMIT.effect}
                             disabled={busy}
                             value={form.effect}
@@ -455,13 +566,13 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
                       <div className="codex__section">
                         <div className="codex__section-head">
                           <h3>装配奇术</h3>
-                          <span className="codex__count">{form.ability_ids.length}/{SLOTS}</span>
+                          <span className="codex__count" aria-live="polite">{form.ability_ids.length}/{SLOTS}</span>
                         </div>
                         <div className="codex__slots">
                           {form.ability_ids.map((id) => {
                             const ability = abilities.find((item) => item.id === id);
                             return (
-                              <div className="codex__slot" key={id}>
+                              <div className="codex__slot" key={id} title={ability?.effect}>
                                 <span className="codex__slot-body">
                                   <b>{ability?.name ?? "已删除奇术"}</b>
                                   {ability && <small>{ability.effect}</small>}
@@ -472,7 +583,7 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
                                   title="摘下"
                                   aria-label={`摘下 ${ability?.name ?? "奇术"}`}
                                   disabled={busy}
-                                  onClick={() => toggleAbility(id)}
+                                  data-ability={id} onClick={event => toggleAbility(id, event.currentTarget)}
                                 >
                                   <XIcon size={13} />
                                 </button>
@@ -483,8 +594,8 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
                             <span className="codex__slot is-empty" key={`empty-${index}`}>空位</span>
                           ))}
                         </div>
-                        <p className="codex__pick-hint">
-                          {form.ability_ids.length >= SLOTS ? "四门已满，先摘下一门再补。" : "点一门补入：装上的奇术就是这位奇人的手段。"}
+                        <p className="codex__pick-hint" aria-live="polite">
+                          可选奇术 <small>{form.ability_ids.length >= SLOTS ? "已满，摘下后可换" : "点击装配"}</small>
                         </p>
                         <div className="codex__pick">
                           {abilities.filter((item) => !form.ability_ids.includes(item.id)).map((item) => (
@@ -493,7 +604,7 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
                               key={item.id}
                               className="codex__pick-item"
                               disabled={busy || form.ability_ids.length >= SLOTS}
-                              onClick={() => toggleAbility(item.id)}
+                              title={item.effect} data-ability={item.id} onClick={event => toggleAbility(item.id, event.currentTarget)}
                             >
                               <span className="codex__slot-body">
                                 <b>{item.name}</b>
@@ -508,6 +619,7 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
                     )}
 
                     <div className="codex__edit-actions">
+                      {error && <p id="entry-error" className="err" role="alert">{error}</p>}
                       {!isNew && (
                         <button className="btn btn-danger" disabled={busy} onClick={() => void remove()}>
                           <TrashIcon size={14} /> 删除
@@ -515,7 +627,7 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
                       )}
                       <button className="btn btn-ghost" disabled={busy} onClick={cancelEdit}>取消</button>
                       <button className="btn btn-primary" disabled={busy} onClick={() => void save()}>
-                        {isNew ? "收录" : "保存"}
+                        {busy ? "处理中" : isNew ? "收录" : "保存"}
                       </button>
                     </div>
                   </div>
@@ -544,17 +656,10 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
                             <ChevronRightIcon size={14} />
                           </button>
                         ))}
-                        {Array.from({ length: emptySlots }).map((_, index) => (
-                          <span className="codex__slot is-empty" key={`empty-${index}`}>空位</span>
-                        ))}
                       </div>
-                      <p className="codex__hint">
-                        {equipped.length === 0
-                          ? "尚未装配。点右上铅笔补上——装上的奇术就是这位奇人的手段。"
-                          : equipped.length < SLOTS
-                            ? "点任一门可跳到奇术卷看详述。"
-                            : "四门已满。"}
-                      </p>
+                      {equipped.length === 0 && (
+                        <p className="codex__hint">尚未装配。点右上铅笔补上——装上的奇术就是这位奇人的手段。</p>
+                      )}
                     </div>
                   </div>
                 ) : (
@@ -563,32 +668,28 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
                     <div className="codex__section">
                       <div className="codex__section-head"><h3>详述</h3></div>
                       <p className="codex__detail">
-                        {currentAbility?.detail?.trim() ? currentAbility.detail : <span className="muted">尚未写下详述。</span>}
+                        {currentAbility?.detail?.trim() ? currentAbility.detail : "暂无"}
                       </p>
                     </div>
                     <div className="codex__section">
                       <div className="codex__section-head">
-                        <h3>载于名帖</h3>
-                        <span className="codex__count">{carriers.length} 位</span>
+                        <h3>被下列奇人掌握</h3>
                       </div>
                       {carriers.length ? (
-                        <>
-                          <div className="codex__carriers">
-                            {carriers.map((entry) => (
-                              <button
-                                type="button"
-                                className="codex__carrier"
-                                key={entry.id}
-                                onClick={() => go("character", entry.id)}
-                              >
-                                <SealStamp char={entry.name.slice(0, 1) || "奇"} size={20} />
-                                <span>{entry.name}</span>
-                                <ChevronRightIcon size={13} />
-                              </button>
-                            ))}
-                          </div>
-                          <p className="codex__hint">这门奇术被以上 {carriers.length} 位奇人共用，改名会同步到他们的名帖。</p>
-                        </>
+                        <div className="codex__carriers">
+                          {carriers.map((entry) => (
+                            <button
+                              type="button"
+                              className="codex__carrier"
+                              key={entry.id}
+                              onClick={() => go("character", entry.id)}
+                            >
+                              <SealStamp char={entry.name.slice(0, 1) || "奇"} size={20} />
+                              <span>{entry.name}</span>
+                              <ChevronRightIcon size={13} />
+                            </button>
+                          ))}
+                        </div>
                       ) : (
                         <p className="codex__hint">还没有奇人装配它。先去「奇人篇」为某位奇人装上。</p>
                       )}
