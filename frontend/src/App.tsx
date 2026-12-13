@@ -1,33 +1,39 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "./auth";
+import { queryClient } from "./queryClient";
 import UserMenu from "./components/UserMenu";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
-import ForgotPassword from "./pages/ForgotPassword";
-import Terms from "./pages/Terms";
-import Privacy from "./pages/Privacy";
-import { Levels, LevelDetail } from "./pages/Levels";
-import { AdminLevels, EditLevel } from "./pages/admin/AdminLevels";
 import "./levels.css";
 import Home from "./pages/Home";
 import Onboarding, { OnboardingLayout } from "./pages/Onboarding";
-import Me from "./pages/Me";
-import Yiwenlu from "./pages/Yiwenlu";
-import Settings from "./pages/Settings";
-import Scenarios from "./pages/Scenarios";
-import ScenarioDetail from "./pages/ScenarioDetail";
-import ScenarioRosterDetail from "./pages/ScenarioRosterDetail";
-import ScenarioBattle from "./pages/ScenarioBattle";
-import ScenarioRecords from "./pages/ScenarioRecords";
-import ScenarioComposer from "./pages/ScenarioComposer";
-import AdminLayout from "./components/AdminLayout";
-import AdminDashboard from "./pages/admin/Dashboard";
-import AdminUsers from "./pages/admin/AdminUsers";
-import AdminAbilities from "./pages/admin/AdminAbilities";
-import AdminTraffic from "./pages/admin/AdminTraffic";
-import AdminScenarios from "./pages/admin/AdminScenarios";
-import AdminScenarioNew from "./pages/admin/AdminScenarioNew";
 import InkLandscape from "./components/InkLandscape";
+
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const Terms = lazy(() => import("./pages/Terms"));
+const Privacy = lazy(() => import("./pages/Privacy"));
+const Me = lazy(() => import("./pages/Me"));
+const Yiwenlu = lazy(() => import("./pages/Yiwenlu"));
+const Settings = lazy(() => import("./pages/Settings"));
+const Levels = lazy(() => import("./pages/Levels").then(module => ({ default: module.Levels })));
+const LevelDetail = lazy(() => import("./pages/Levels").then(module => ({ default: module.LevelDetail })));
+const Scenarios = lazy(() => import("./pages/Scenarios"));
+const ScenarioDetail = lazy(() => import("./pages/ScenarioDetail"));
+const ScenarioRosterDetail = lazy(() => import("./pages/ScenarioRosterDetail"));
+const ScenarioBattle = lazy(() => import("./pages/ScenarioBattle"));
+const ScenarioRecords = lazy(() => import("./pages/ScenarioRecords"));
+const ScenarioComposer = lazy(() => import("./pages/ScenarioComposer"));
+const AdminLayout = lazy(() => import("./components/AdminLayout"));
+const AdminDashboard = lazy(() => import("./pages/admin/Dashboard"));
+const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
+const AdminAbilities = lazy(() => import("./pages/admin/AdminAbilities"));
+const AdminTraffic = lazy(() => import("./pages/admin/AdminTraffic"));
+const AdminScenarios = lazy(() => import("./pages/admin/AdminScenarios"));
+const AdminScenarioNew = lazy(() => import("./pages/admin/AdminScenarioNew"));
+const AdminLevels = lazy(() => import("./pages/admin/AdminLevels").then(module => ({ default: module.AdminLevels })));
+const EditLevel = lazy(() => import("./pages/admin/AdminLevels").then(module => ({ default: module.EditLevel })));
 
 /** 会话恢复中的占位。不可 return null —— 那会让刷新后出现一瞬白屏。 */
 function AppLoading() {
@@ -112,7 +118,11 @@ export default function App() {
           <UserMenu />
           <div className="eaves" aria-hidden="true" />
           <main className="container">
-            <SessionRoutes />
+            <QueryClientProvider client={queryClient}>
+              <Suspense fallback={<AppLoading />}>
+                <SessionRoutes />
+              </Suspense>
+            </QueryClientProvider>
           </main>
         </div>
       </BrowserRouter>

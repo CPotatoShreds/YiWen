@@ -1,9 +1,10 @@
-// API 客户端：Cookie 会话 + 统一错误处理 + 连接超时 + GET 网络失败重试 + GET 内存 SWR 缓存
+import { queryClient } from "./queryClient";
+
+// API 客户端：Cookie 会话、统一错误、超时及 GET 网络失败重试。
 export const API_BASE = import.meta.env.VITE_API_BASE || "/api";
 
 const CONNECT_TIMEOUT_MS = 15000;
 const GET_RETRIES = 2;
-const CACHE_TTL_MS = 30_000;
 
 export class ApiError extends Error {
   public readonly status: number;
@@ -15,49 +16,11 @@ export class ApiError extends Error {
   }
 }
 
-// ── GET 客户端缓存（staleness-while-revalidate）──
-// 读多写少的稳定数据做内存缓存：TTL 内命中直接返回；过期返回旧值并后台刷新；
-// 无缓存时 in-flight 去重。进行中的推演由 SSE 实时驱动、管理端要实时，均豁免。
-type CacheEntry = { data: unknown; at: number };
-const cacheStore = new Map<string, CacheEntry>();
-const inflight = new Map<string, Promise<unknown>>();
-const refreshing = new Set<string>();
-
-// 状态敏感的读路径用短 TTL：跨场进度随推演结果变化，短暂过期可接受且后台自愈
-const CACHE_TTL_BY_PREFIX: [string, number][] = [["/scenarios", 10_000]];
-
-function ttlFor(path: string): number {
-  for (const [prefix, ttl] of CACHE_TTL_BY_PREFIX) {
-    if (path.startsWith(prefix)) return ttl;
-  }
-  return CACHE_TTL_MS;
-}
-
-function cachePolicyFor(path: string): "cache" | "skip" {
-  return /^\/scenarios(?:\/[^/?]+(?:\/rosters)?)?$/.test(path) ? "cache" : "skip";
-}
-
-// 变更请求成功后按前缀失效缓存：同一资源的 POST/DELETE 后，缓存数据已过期
-const MUTATE_PREFIXES = [
-  "/auth",
-  "/creator",
-  "/llm-profiles",
-  "/scenarios",
-];
-
-function invalidateCache(): void {
-  for (const key of cacheStore.keys()) {
-    if (MUTATE_PREFIXES.some((p) => key.startsWith(p))) cacheStore.delete(key);
-  }
-}
-
 let sessionGeneration = 0;
 
 export function clearApiCache(): void {
   sessionGeneration++;
-  cacheStore.clear();
-  inflight.clear();
-  refreshing.clear();
+  queryClient.clear();
 }
 
 function detailMessage(detail: unknown, status: number): string {
@@ -111,21 +74,22 @@ function tryRefreshSession(): Promise<boolean> {
 export async function fetchWithSession(path: string, opts: RequestInit): Promise<Response> {
   const generation = sessionGeneration;
   const send = () => fetch(`${API_BASE}${path}`, {
-    cache: cachePolicyFor(path) === "skip" ? "no-store" : "default", ...opts, credentials: "include",
+    cache: "no-store", ...opts, credentials: "include",
   });
   let response = await send();
   const allowRefresh = !/^\/auth\/(?:login|register|refresh|logout)(?:$|\?)/.test(path);
   if (response.status === 401 && allowRefresh && generation === sessionGeneration && !opts.signal?.aborted) {
     if (await tryRefreshSession() && generation === sessionGeneration && !opts.signal?.aborted) response = await send();
   }
-  if (generation !== sessionGeneration && cachePolicyFor(path) === "skip") {
+  if (generation !== sessionGeneration) {
     await response.body?.cancel();
     throw new ApiError(0, "会话已变更");
   }
   return response;
 }
 
-async function rawFetch<T>(path: string, fetchOpts: RequestInit, connectTimeout: number, method: string): Promise<T> {  const maxAttempts = method === "GET" ? GET_RETRIES + 1 : 1;
+async function rawFetch<T>(path: string, fetchOpts: RequestInit, connectTimeout: number, method: string): Promise<T> {
+  const maxAttempts = method === "GET" ? GET_RETRIES + 1 : 1;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const ctrl = new AbortController();
     const timer = window.setTimeout(() => ctrl.abort(), connectTimeout);
@@ -144,7 +108,7 @@ async function rawFetch<T>(path: string, fetchOpts: RequestInit, connectTimeout:
         throw new ApiError(res.status, detailMessage(detail, res.status));
       }
       if (res.status === 204 || res.status === 205) return null as T;
-      return res.json() as Promise<T>;
+      return await res.json() as T;
     } catch (error) {
       const retryable = method === "GET" && attempt < maxAttempts - 1 && !fetchOpts.signal?.aborted && !(error instanceof ApiError);
       if (retryable) {
@@ -163,52 +127,20 @@ async function rawFetch<T>(path: string, fetchOpts: RequestInit, connectTimeout:
   throw new Error("请求失败");
 }
 
-function scheduleRefetch(path: string): void {
-  if (refreshing.has(path)) return;
-  refreshing.add(path);
-  const generation = sessionGeneration;
-  rawFetch<unknown>(path, {}, CONNECT_TIMEOUT_MS, "GET")
-    .then((data) => {
-      if (data != null && generation === sessionGeneration) cacheStore.set(path, { data, at: Date.now() });
-    })
-    .catch(() => {
-      // 静默：旧值继续可用，下轮再刷
-    })
-    .finally(() => { if (generation === sessionGeneration) refreshing.delete(path); });
-}
-
 export async function api<T>(path: string, opts: RequestInit & { timeout?: number } = {}): Promise<T> {
   const { timeout, ...fetchOpts } = opts;
   const connectTimeout = timeout ?? CONNECT_TIMEOUT_MS;
   const method = (fetchOpts.method || "GET").toUpperCase();
 
-  if (method === "GET" && fetchOpts.cache !== "no-store" && cachePolicyFor(path) === "cache") {
-    const hit = cacheStore.get(path);
-    if (hit) {
-      if (Date.now() - hit.at < ttlFor(path)) return hit.data as T; // TTL 内：直接命中
-      scheduleRefetch(path); // 过期：旧值先用，后台刷新
-      return hit.data as T;
-    }
-    const inFlight = inflight.get(path);
-    if (inFlight) return inFlight as Promise<T>;
-    const generation = sessionGeneration;
-    const p = rawFetch<T>(path, fetchOpts, connectTimeout, method).then((data) => {
-      if (data != null && generation === sessionGeneration) cacheStore.set(path, { data, at: Date.now() });
-      return data;
-    });
-    inflight.set(path, p);
-    try {
-      return await p;
-    } finally {
-      if (inflight.get(path) === p) inflight.delete(path);
-    }
-  }
-
   const generation = sessionGeneration;
   const data = await rawFetch<T>(path, fetchOpts, connectTimeout, method);
-  if (generation !== sessionGeneration && cachePolicyFor(path) === "skip") {
+  if (generation !== sessionGeneration) {
     throw new ApiError(0, "会话已变更");
   }
-  if (method !== "GET") invalidateCache();
+  if (method !== "GET" && /^\/(?:admin|creator)\/scenarios(?:\/|$)|^\/scenario-rosters\/[^/]+\/challenges$/.test(path)) {
+    const affected = { queryKey: ["scenarios"] };
+    await queryClient.cancelQueries(affected);
+    void queryClient.invalidateQueries(affected);
+  }
   return data;
 }

@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api } from "../api";
+import { ApiError, api } from "../api";
+import { scenarioQuery } from "../scenarioQueries";
 import PageShell from "../components/PageShell";
 import { EmptyScroll } from "../components/Ornaments";
 
@@ -16,39 +18,24 @@ type Ability = { id: string; name: string };
 export default function ScenarioComposer() {
   const navigate = useNavigate();
   const { slug = "" } = useParams();
-  const [scenario, setScenario] = useState<Scenario | null>(null);
-  const [characters, setCharacters] = useState<Character[] | null>(null);
-  const [abilities, setAbilities] = useState<Ability[]>([]);
   const [characterId, setCharacterId] = useState("");
   const [guidance, setGuidance] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [broken, setBroken] = useState(false);
 
   const backTo = `/scenarios/${encodeURIComponent(slug)}`;
-
-  useEffect(() => {
-    let alive = true;
-    setBroken(false);
-    Promise.all([
-      api<Scenario>(`/scenarios/${encodeURIComponent(slug)}`),
-      api<Character[]>("/creator/characters"),
-      api<Ability[]>("/creator/abilities"),
-    ])
-      .then(([item, rows, arts]) => {
-        if (!alive) return;
-        setScenario(item);
-        setCharacters(rows);
-        setAbilities(arts);
-        setError("");
-      })
-      .catch((cause: Error) => {
-        if (!alive) return;
-        setBroken(true);
-        setError(cause.message);
-      });
-    return () => { alive = false; };
-  }, [slug]);
+  const volume = useQuery(scenarioQuery<Scenario>(backTo));
+  const people = useQuery({
+    queryKey: ["composer", "characters"],
+    queryFn: ({ signal }) => api<Character[]>("/creator/characters", { signal }),
+    gcTime: 0,
+  });
+  const { data: abilities = [] } = useQuery({
+    queryKey: ["composer", "abilities"],
+    queryFn: ({ signal }) => api<Ability[]>("/creator/abilities", { signal }),
+    gcTime: 0,
+  });
+  const scenario = volume.data;
 
   const abilityNames = new Map(abilities.map((ability) => [ability.id, ability.name]));
   // 与对战页同款：右缘只露前两门奇术名，其余折成 +N
@@ -77,16 +64,19 @@ export default function ScenarioComposer() {
     }
   };
 
-  if (broken || !scenario) {
+  const missing = volume.error instanceof ApiError && volume.error.status === 404;
+  if (missing || !scenario) {
+    if (volume.isPending) return <div className="skeleton" style={{ height: 260 }} role="status" aria-label="正在读取卷正文" />;
     return (
-      <section className="scenario-composer panel">
-        <div className="empty empty--scroll composer-empty">          <EmptyScroll size={150} />
-          <h3>这一卷不在架上</h3>
-          <p>它可能尚未发布、已被撤下，或链接有误。刻印必须依附于一卷小天下集，请先挑一卷。</p>
-          {error && <p className="err" role="alert">{error}</p>}
-          <Link className="btn btn-primary" to="/scenarios">浏览小天下集</Link>
-        </div>
-      </section>
+      <PageShell title={missing ? "这一卷不在架上" : "暂时无法读取卷正文"} back={{ to: "/scenarios", label: "返回小天下集" }}>
+        {missing ? (
+          <div className="empty empty--scroll composer-empty">
+            <EmptyScroll size={150} />
+            <p>它可能尚未发布、已被撤下，或链接有误。</p>
+            <Link className="btn btn-primary" to="/scenarios">浏览小天下集</Link>
+          </div>
+        ) : <button className="btn btn-ghost" disabled={volume.isFetching} onClick={() => void volume.refetch()}>重试</button>}
+      </PageShell>
     );
   }
 
@@ -96,9 +86,9 @@ export default function ScenarioComposer() {
         <section className="scenario-console">
           <div className="scenario-picker">
             <div className="scenario-picker__list" role="radiogroup" aria-label="奇人">
-              {characters === null
+              {people.isPending
                 ? [0, 1, 2].map((row) => <span className="scenario-picker__ghost" key={row} />)
-                : characters.map((character) => (
+                : people.data?.map((character) => (
                     <label className="scenario-picker__row" key={character.id}>
                       <input
                         type="radio"
@@ -117,7 +107,11 @@ export default function ScenarioComposer() {
                     </label>
                   ))}
             </div>
-            {characters !== null && !characters.length && (
+            {people.isError && <>
+              <p className="err" role="alert">暂时无法读取奇人名册。</p>
+              <button className="btn btn-ghost" disabled={people.isFetching} onClick={() => void people.refetch()}>重试名册</button>
+            </>}
+            {people.isSuccess && !people.data.length && (
               <p className="scenario-picker__empty">
                 尚无可用奇人，先去<Link to="/yiwenlu">异闻录</Link>收录一位。
               </p>
@@ -137,7 +131,7 @@ export default function ScenarioComposer() {
               placeholder="挑战者会读到这段提示，它决定推演时刻印的应对方向；留空则不设指导。"
             />
             <div className="scenario-sheet__foot">
-              <button className="btn btn-primary" disabled={busy || !characterId} onClick={() => void create()}>
+              <button className="btn btn-primary" disabled={busy || !people.data?.some(character => character.id === characterId)} onClick={() => void create()}>
                 {busy ? "正在刻印…" : "刻印"}
               </button>
             </div>
