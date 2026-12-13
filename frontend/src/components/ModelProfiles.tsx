@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { CheckIcon, PencilIcon, PlusIcon, TestTubeIcon, TrashIcon, XIcon } from "./icons";
+import { PaperDialog } from "./Guide";
 import type { LlmProfile } from "../types";
 
 type Provider = { id: string; name: string; models: { id: string }[] };
@@ -288,17 +289,17 @@ export default function ModelProfiles() {
         </p>
       )}
       {msg && <p className="summary" style={{ marginTop: 10 }}>{msg}</p>}
-      {err && <p className="err" style={{ marginTop: 10 }}>{err}</p>}
+      {err && !formOpen && <p className="err" style={{ marginTop: 10 }}>{err}</p>}
 
       {formOpen && (
-        <div className="modal-overlay" onClick={() => !busy && closeForm()}>
-          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="llm-profile-title" onClick={(e) => e.stopPropagation()}>
-            <div className="modal__head">
-              <h3 id="llm-profile-title">{editing ? `编辑方案「${editing.label}」` : "新建配置方案"}</h3>
-              <button className="modal__close" onClick={closeForm} aria-label="关闭" disabled={busy}>
-                <XIcon size={16} />
-              </button>
-            </div>
+        <PaperDialog className="modal" label={editing ? `编辑方案「${editing.label}」` : "新建配置方案"} close={() => { if (!busy) closeForm(); }} dismissOnBackdrop>
+          <div className="modal__head">
+            <h3>{editing ? `编辑方案「${editing.label}」` : "新建配置方案"}</h3>
+            <button type="button" className="modal__close" onClick={closeForm} aria-label="关闭" disabled={busy}>
+              <XIcon size={16} />
+            </button>
+          </div>
+          <form onSubmit={event => { event.preventDefault(); if (!busy && valid) void save(); }}>
             <div className="field">
               <label htmlFor="llm-profile-name">方案名称</label>
               <input
@@ -306,7 +307,7 @@ export default function ModelProfiles() {
                 value={form.label}
                 onChange={(e) => setForm({ ...form, label: e.target.value })}
                 placeholder="如：我的 DeepSeek"
-                autoFocus
+                data-dialog-focus
               />
             </div>
             <div className="field">
@@ -339,18 +340,18 @@ export default function ModelProfiles() {
                 {selectedProvider?.models.map((item) => <option key={item.id} value={item.id}>{item.id}</option>)}
               </select>
             </div>
-            {err && <p className="err" style={{ marginTop: 2 }}>{err}</p>}
+            {err && <p className="err" role="alert" style={{ marginTop: 2 }}>{err}</p>}
             <div className="modal-actions">
-              <button className="btn btn-ghost" onClick={closeForm} disabled={busy}>
+              <button type="button" className="btn btn-ghost" onClick={closeForm} disabled={busy}>
                 作罢
               </button>
-              <button className="btn btn-primary" onClick={save} disabled={busy || !valid}>
+              <button type="submit" className="btn btn-primary" disabled={busy || !valid}>
                 <CheckIcon size={15} />
                 {busy ? "保存中…" : "保存"}
               </button>
             </div>
-          </div>
-        </div>
+          </form>
+        </PaperDialog>
       )}
     </div>
   );

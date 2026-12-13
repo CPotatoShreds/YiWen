@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "./auth";
@@ -64,6 +64,13 @@ function RequireAdmin({ children }: { children: React.ReactElement }) {
 
 function SessionRoutes() {
   const { user } = useAuth();
+  const { pathname } = useLocation();
+  const previousPath = useRef(pathname);
+  useEffect(() => {
+    if (pathname === previousPath.current) return;
+    previousPath.current = pathname;
+    document.getElementById("main-content")?.focus({ preventScroll: true });
+  }, [pathname]);
   return (
     <Routes key={user?.id ?? "visitor"}>
       <Route path="/login" element={<Login />} />
@@ -115,9 +122,10 @@ export default function App() {
         <div className="app">
           {/* 全站底景：整站一张宣纸，路由切换不重挂（画稿是模块级单例） */}
           <InkLandscape />
+          <a className="skip-link" href="#main-content">跳到正文</a>
           <UserMenu />
           <div className="eaves" aria-hidden="true" />
-          <main className="container">
+          <main className="container" id="main-content" tabIndex={-1}>
             <QueryClientProvider client={queryClient}>
               <Suspense fallback={<AppLoading />}>
                 <SessionRoutes />

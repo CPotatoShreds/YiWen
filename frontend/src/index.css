@@ -133,6 +133,20 @@ a:hover { text-decoration: underline; }
   border-radius: 4px;
 }
 
+.skip-link {
+  position: fixed;
+  z-index: 60;
+  top: 8px;
+  left: 16px;
+  transform: translateY(calc(-100% - 16px));
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.skip-link:focus { transform: none; }
+#main-content:focus { outline: none; }
+
 /* ---------- 檐下滴水（古镇檐口：瓦当 + 滴水，页面顶部装饰） ---------- */
 /* 24×22 的瓦当/滴水单元平铺；单元内自带透明度，故此处不再整体降透明 */
 .eaves {
@@ -1194,21 +1208,20 @@ button.codex__slot:hover svg { transform: translateX(2px); }
 .char-card .toggle__label { font-size: 12px; }
 
 /* ---------- 悬浮表单（modal） ---------- */
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: grid;
-  place-items: center;
-  padding: 20px;
+.modal::backdrop {
   background: rgba(var(--ink-rgb), 0.42);
   backdrop-filter: blur(4px);
   animation: fadeIn 0.18s var(--ease) both;
 }
+body:has(.modal[open]) { overflow: hidden; }
 .modal {
-  width: 100%;
+  width: calc(100% - 40px);
   max-width: var(--width-narrow);
+  max-height: calc(100dvh - 40px);
+  margin: auto;
+  overflow-y: auto;
   background: var(--surface);
+  color: var(--ink);
   border: 1px solid var(--line);
   border-top: 3px solid var(--accent);
   border-radius: 18px;
@@ -1429,7 +1442,7 @@ button.codex__slot:hover svg { transform: translateX(2px); }
 
 /* ---------- 尊重减少动效 ---------- */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *, *::before, *::after, .modal::backdrop {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
