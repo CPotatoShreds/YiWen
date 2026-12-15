@@ -146,6 +146,13 @@ func publicCards(cards []object, showMissing bool) []object {
 		if len(feedback) > 0 {
 			item["feedback"] = feedback
 		}
+		var verifies []object
+		for _, v := range list(card, "verifies") {
+			verifies = append(verifies, pick(v, "id", "created_at", "round", "cracked", "valid"))
+		}
+		if len(verifies) > 0 {
+			item["verifies"] = verifies
+		}
 		result = append(result, item)
 	}
 	return result

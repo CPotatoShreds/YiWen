@@ -67,6 +67,8 @@ func beginGuess(ctx context.Context, tx pgx.Tx, user int64, c, p, data object, v
 			return nil, apiError{400, "请先道出猜测"}
 		}
 		kind = "verify"
+		payload["created_at"] = timestamp()
+		out["verification_id"] = ref
 		out["verify_in_flight"] = true
 		if _, err := tx.Exec(ctx, "UPDATE scenario_challenge_runs SET verify_in_flight=true WHERE id=$1", id); err != nil {
 			return nil, err
@@ -231,7 +233,8 @@ func (s *server) applyGuess(parent context.Context, j job, prefix string, arts, 
 					} else if cracked {
 						v.Missing = ""
 					}
-					result.match = object{"round": len(rounds), "cracked": cracked, "missing": v.Missing, "valid": result.err == nil}
+					result.match = object{"id": j.Payload["round"], "created_at": j.Payload["created_at"],
+						"round": len(rounds), "cracked": cracked, "missing": v.Missing, "valid": result.err == nil}
 				} else {
 					text := str(atoms[ai], "text")
 					var m struct{ Text, Verdict, Reason string }
@@ -435,7 +438,9 @@ func (s *server) inquiry(ctx context.Context, j job) error {
 	for i, step := range steps {
 		var rec object
 		if step["kind"] == "guess" {
-			rec = object{"id": step["id"], "text": step["text"], "status": "complete", "atoms": splitAtoms(str(step, "text")), "comments": []object{}}
+			rec = object{"id": step["id"], "created_at": step["created_at"], "text": step["text"], "status": "complete", "atoms": splitAtoms(str(step, "text")), "comments": []object{}}
+		} else {
+			j.Payload["round"], j.Payload["created_at"] = step["id"], step["created_at"]
 		}
 		a, e := s.applyGuess(ctx, j, fmt.Sprintf("step-%d:", i+1), arts, cards, rounds, rec, nil)
 		if e != nil {

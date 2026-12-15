@@ -42,7 +42,7 @@ export function OnboardingLayout() {
           : location.pathname === levelPath
             ? "选好出战奇人。推演结束后，试着从行迹中找线索，道出一次猜测。"
             : location.pathname === `${levelPath}/battle`
-              ? "可写下临阵策略。读过推演后，试着在「看破奇术」道出猜测。"
+              ? "可写下临阵策略。读过推演后，点「猜测」悬浮球道出猜测。"
               : "新手引导进行中。"}</p>
         <Link to="/onboarding" className="btn btn-ghost">返回引导</Link>
       </aside>

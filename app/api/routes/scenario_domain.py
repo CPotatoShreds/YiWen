@@ -34,6 +34,7 @@ from app.schemas.scenario_domain import (
     ScenarioOut,
     ScenarioRosterDetailOut,
     ScenarioRosterProgressOut,
+    InquiryJobOut,
 )
 from app.services.accounts import now as _now
 from app.services.scenario.normalization import normalize_title, slugify_title
@@ -366,12 +367,19 @@ async def public_roster_detail(
         raise HTTPException(404, "刻印不存在")
 
     response.headers["Cache-Control"] = "private, no-store"
-    progress = await db.get(ScenarioRosterProgress, {"roster_id": roster.id, "challenger_id": current.id})
     my_query = select(ScenarioChallengeRun).where(ScenarioChallengeRun.roster_id == roster.id, ScenarioChallengeRun.challenger_id == current.id).order_by(desc(ScenarioChallengeRun.created_at), desc(ScenarioChallengeRun.id)).limit(100)
     my_rows = list((await db.execute(my_query)).scalars())
     my_history = [await _challenge_history_out(db, row) for row in my_rows]
 
     owner_view = roster.owner_id == current.id
+    # 先读任务，再读进度。若两次查询之间结算，客户端最多多轮询一次。
+    active = None
+    if not owner_view:
+        active = await db.scalar(my_query.where(
+            ScenarioChallengeRun.is_trial.is_(False),
+            ScenarioChallengeRun.guess_in_flight | ScenarioChallengeRun.verify_in_flight,
+        ).limit(1))
+    progress = await db.get(ScenarioRosterProgress, {"roster_id": roster.id, "challenger_id": current.id})
     progress_out = None
     if owner_view:
         # 作者看自己的刻印：这套奇术是他自己写的，卡面恒为已知。这里不写 progress，
@@ -390,6 +398,7 @@ async def public_roster_detail(
         )
     elif progress is not None:
         progress_out = ScenarioRosterProgressOut(
+            job=InquiryJobOut(kind="verify" if active.verify_in_flight else "guess", challenge_id=active.id) if active else None,
             roster_id=progress.roster_id,
             challenger_id=progress.challenger_id,
             attempts=progress.attempts,

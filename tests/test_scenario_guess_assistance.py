@@ -10,13 +10,15 @@ def test_public_guess_payload_hides_missing_and_normalizes_uncertain_verdict():
                 "cracked": False,
                 "name": "不应公开",
                 "missing": "不应公开",
+                "verifies": [{"round": 1, "cracked": False, "valid": True, "missing": "内部"}],
                 "feedback": [{"text": "范围", "verdict": "不能确定", "reason": "内部"}],
             },
             {"index": 2, "cracked": True, "name": "墨影", "effect": "留痕", "missing": ""},
         ]
     )
     assert cards == [
-        {"index": 1, "cracked": False, "feedback": [{"text": "范围", "verdict": "不确定", "round": None}]},
+        {"index": 1, "cracked": False, "verifies": [{"round": 1, "cracked": False, "valid": True}],
+         "feedback": [{"text": "范围", "verdict": "不确定", "round": None}]},
         {"index": 2, "cracked": True, "name": "墨影", "effect": "留痕"},
     ]
 

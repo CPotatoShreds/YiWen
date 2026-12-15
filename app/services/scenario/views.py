@@ -34,6 +34,12 @@ def public_cards(cards: list[dict] | None) -> list[dict]:
                 feedback.append({"text": str(entry.get("text", "")), "verdict": public_verdict(entry.get("verdict")), "round": entry.get("round")})
         if feedback:
             item["feedback"] = feedback
+        verifies = [
+            {key: v[key] for key in ("id", "created_at", "round", "cracked", "valid") if key in v}
+            for v in card.get("verifies") or [] if isinstance(v, dict)
+        ]
+        if verifies:
+            item["verifies"] = verifies
         result.append(item)
     return result
 

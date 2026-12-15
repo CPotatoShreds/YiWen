@@ -239,6 +239,16 @@ def test_roster_requires_session_and_member_export_follows_visibility():
                      f"/api/scenarios/{scenario['slug']}/rosters", nested):
             assert anonymous.get(path).status_code == 401
         _, challenger = _user(client, "viewchall")
+        author_path = f"/api/creator/scenarios/rosters/{roster['id']}"
+        admin_path = f"/api/admin/scenarios/{scenario['id']}/rosters"
+        assert client.get(author_path, headers=author).json()["guidance"] == "作者私有策略"
+        assert client.get(author_path, headers=challenger).status_code == 404
+        assert client.get(admin_path, headers=admin).json()[0]["guidance"] == "作者私有策略"
+        assert client.get(admin_path, headers=challenger).status_code == 403
+        assert "作者私有策略" not in client.get(nested, headers=admin).text
+        for path in (nested, f"/api/scenarios/{scenario['slug']}/rosters"):
+            response = client.get(path, headers=challenger)
+            assert response.is_success and "作者私有策略" not in response.text and "guidance" not in response.text
         other_character = _character(client, challenger, "听风")
         payload = _challenge_body(other_character)
         assert anonymous.post(challenges, json=payload).status_code == 401
@@ -253,6 +263,7 @@ def test_roster_requires_session_and_member_export_follows_visibility():
         assert export.status_code == 200
         assert export.json()["challenges"][0]["messages"] == detail["messages"]
         assert "对侧叙述" not in export.text and "全局密文" not in export.text
+        assert "作者私有策略" not in export.text and "guidance" not in detail["roster"]
         assert client.post(f"/api/admin/scenarios/{scenario['id']}/delete", headers=admin).status_code == 200
         assert client.get(nested, headers=challenger).status_code == 404
         assert client.post(challenges, headers=challenger, json=_challenge_body(other_character)).status_code == 404
@@ -334,7 +345,8 @@ def test_go_battle_privacy_and_atomic_settlement(ai_service, trial, repair):
         if trial:
             assert state["messages"][-1]["guardian_text"] and state["messages"][-1]["omniscient"]
             return
-        assert "隐藏策略" not in str(state) and "guardian_text" not in stream.text
+        assert "隐藏策略" not in str(state) + stream.text and "guardian_text" not in stream.text
+        nested = f"/api/scenarios/{scene['slug']}/rosters/{roster['id']}"
         guardian_view = client.get(detail, headers=owner)
         assert guardian_view.status_code == 200 and "翻墙" not in guardian_view.text
         assert "omniscient" not in guardian_view.text and "challenger_text" not in guardian_view.text
@@ -357,6 +369,9 @@ def test_go_battle_privacy_and_atomic_settlement(ai_service, trial, repair):
             ai_service.fail_lanes.add("PairMatch")
             try:
                 failed = client.post(detail + "/guess", headers=player, json={"text": "先听"}).json()
+                assert client.get(nested, headers=player).json()["my_progress"]["job"] == {
+                    "kind": "guess", "challenge_id": body["request_id"],
+                }
                 concurrent = client.post(second_detail + "/guess", headers=player, json={"text": "重试"})
                 assert concurrent.status_code == 409 and "正在进行" in concurrent.text
                 ai_service.resume.set()
@@ -374,6 +389,14 @@ def test_go_battle_privacy_and_atomic_settlement(ai_service, trial, repair):
         assert state["guess_credits"] == guess_credits - 1
         assert len(state["guess_rounds"][-1]["matches"]) == 2
         assert "隐藏分析" not in str(state)
-        assert client.post(detail + "/guess/verify", headers=player).status_code == 202
+        verification = client.post(detail + "/guess/verify", headers=player)
+        assert verification.status_code == 202
         state = wait_for(get, lambda x: not x["verify_in_flight"])
         assert state["god_unlocked"] and state["messages"][-1]["omniscient"]
+        progress = client.get(nested, headers=player).json()["my_progress"]
+        assert not progress["job"]
+        check = progress["cracked_cards"][0]["verifies"][-1]
+        assert check == state["guess_cards"][0]["verifies"][-1]
+        assert check["id"] == verification.json()["verification_id"] and check["created_at"]
+        assert check["valid"] and check["cracked"] and "missing" not in check
+        assert "隐藏策略" not in str(state) + str(progress) + client.get("/api/auth/me/export", headers=player).text

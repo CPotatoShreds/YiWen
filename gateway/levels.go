@@ -205,7 +205,7 @@ func (s *server) level(w http.ResponseWriter, r *http.Request, u identity) {
 		panel := object{"attempts": num(p, "attempts"), "guess_credits": num(p, "guess_credits"), "cracked_cards": publicCards(aligned(list(p, "cracked_cards"), arts, false), true), "guess_rounds": publicRounds(list(p, "guess_rounds")), "needs_refresh": len(list(p, "operations")) > 0 && p["synced_revision"] != scene["ability_revision"], "job": nil, "error": str(marker, "error")}
 		if marker["token"] != nil {
 			if num(marker, "expires") > int(time.Now().Unix()) {
-				panel["job"] = pick(marker, "done", "total")
+				panel["job"] = object{"kind": obj(marker, "operation")["kind"], "done": marker["done"], "total": marker["total"]}
 			} else {
 				panel["error"] = "询问已中断，请重试。"
 			}
@@ -317,7 +317,7 @@ func beginInquiry(ctx context.Context, tx pgx.Tx, l, b object, arts []object, ui
 		return invalid("询问类型错误")
 	}
 	token := "inquiry:" + uuid.NewString()
-	marker := object{"token": token, "operation": object{"kind": kind, "text": text, "id": uuid.NewString()}, "revision": l["ability_revision"], "done": 0, "total": total, "expires": time.Now().Unix() + 1800}
+	marker := object{"token": token, "operation": object{"kind": kind, "text": text, "id": uuid.NewString(), "created_at": timestamp()}, "revision": l["ability_revision"], "done": 0, "total": total, "expires": time.Now().Unix() + 1800}
 	if _, err = tx.Exec(ctx, "UPDATE scenario_roster_progress SET inquiry_job=$3 WHERE roster_id=$1 AND challenger_id=$2", id, uid, marker); err != nil {
 		return err
 	}

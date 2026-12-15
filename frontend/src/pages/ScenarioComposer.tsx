@@ -11,7 +11,7 @@ type Character = { id: string; name: string; bio: string; ability_ids: string[] 
 type Ability = { id: string; name: string };
 
 /**
- * 刻印奇人：依托某一卷小天下集，选一位自家奇人守卷并写下给挑战者的指导。
+ * 刻印奇人：依托某一卷小天下集，选一位自家奇人守卷并写下刻印的应对策略。
  * 操作区与对战页起笔台同款（scenario-console：选人册 + 落策略的格线纸），卷的
  * slug 由路径参数给出，所以不存在「无卷可依」这一屏——读取失败按错误处理。
  */
@@ -128,7 +128,7 @@ export default function ScenarioComposer() {
               rows={8}
               value={guidance}
               onChange={(event) => setGuidance(event.target.value)}
-              placeholder="挑战者会读到这段提示，它决定推演时刻印的应对方向；留空则不设指导。"
+              placeholder="刻印策略（可选）"
             />
             <div className="scenario-sheet__foot">
               <button className="btn btn-primary" disabled={busy || !people.data?.some(character => character.id === characterId)} onClick={() => void create()}>

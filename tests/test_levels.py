@@ -80,6 +80,9 @@ def test_levels(ai_service):
         assert panel()["guess_credits"] == 6 and not panel()["job"]
         send("guess")
         send("verify")
+        first_check = panel()["cracked_cards"][0]["verifies"][0]
+        assert first_check["id"] and first_check["created_at"] and first_check["round"] == 1
+        assert panel()["guess_rounds"][0]["created_at"]
         assert c.get(detail).json()["god_unlocked"]
         assert panel()["guess_credits"] == 5
         assert c.put(edit, json={**data, "background": "新背景"}).is_success
@@ -103,6 +106,8 @@ def test_levels(ai_service):
         assert panel()["guess_credits"] == 7
         assert not panel()["needs_refresh"]
         assert panel()["cracked_cards"][0]["effect"] == "新答案"
+        assert all(card["verifies"][0]["id"] == first_check["id"] and card["verifies"][0]["created_at"] == first_check["created_at"]
+                   for card in panel()["cracked_cards"])
         data["abilities"].pop()
         assert c.put(edit, json=data).is_success
         assert len(panel()["cracked_cards"]) == 1

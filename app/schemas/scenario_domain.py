@@ -54,7 +54,13 @@ class RosterOut(PublicRosterOut):
     guidance: str
 
 
+class InquiryJobOut(BaseModel):
+    kind: Literal["guess", "verify"]
+    challenge_id: UUID
+
+
 class ScenarioRosterProgressOut(BaseModel):
+    job: InquiryJobOut | None = None
     roster_id: UUID
     challenger_id: int
     attempts: int
