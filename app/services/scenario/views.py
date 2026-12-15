@@ -34,10 +34,20 @@ def public_cards(cards: list[dict] | None) -> list[dict]:
                 feedback.append({"text": str(entry.get("text", "")), "verdict": public_verdict(entry.get("verdict")), "round": entry.get("round")})
         if feedback:
             item["feedback"] = feedback
-        verifies = [
-            {key: v[key] for key in ("id", "created_at", "round", "cracked", "valid") if key in v}
-            for v in card.get("verifies") or [] if isinstance(v, dict)
-        ]
+        # 仅公开检定的顺序、结果与有效性；缺口和模型分析继续留在服务端。
+        verifies = []
+        for entry in card.get("verifies") or []:
+            if not isinstance(entry, dict) or type(entry.get("round")) is not int or type(entry.get("cracked")) is not bool:
+                continue
+            visible = {"round": entry["round"], "cracked": entry["cracked"]}
+            for key in ("id", "created_at"):
+                if isinstance(entry.get(key), str):
+                    visible[key] = entry[key]
+            if "valid" in entry:
+                if type(entry["valid"]) is not bool:
+                    continue
+                visible["valid"] = entry["valid"]
+            verifies.append(visible)
         if verifies:
             item["verifies"] = verifies
         result.append(item)
