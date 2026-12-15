@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 144" fill="#302a23" stroke-linecap="round">
+  <title>推演 · 双鱼入墨</title>
+  <style>
+    .pair {transform-origin:100px 72px;animation:swim 6s linear infinite}
+    .tail {transform-origin:123px 40px;animation:flick 1.5s ease-in-out infinite}
+    .ripple {transform-origin:100px 72px;animation:spread 2s ease-out infinite}
+    @keyframes swim {to{transform:rotate(360deg)}}
+    @keyframes flick {50%{transform:rotate(-14deg)}}
+    @keyframes spread {from{transform:scale(.2);opacity:.65}to{transform:scale(1.12);opacity:0}}
+    @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+  </style>
+  <defs>
+    <filter id="edge" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+      <feTurbulence baseFrequency=".23 .31" type="fractalNoise" numOctaves="4" seed="9" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="2.3" xChannelSelector="R" yChannelSelector="G" result="edge"/>
+      <feColorMatrix in="n" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  2 1.5 1.5 0 -1.44"/>
+      <feComposite in="edge" operator="in"/>
+    </filter>
+  </defs>
+  <defs>
+    <g id="fish">
+      <path opacity=".54" d="M85 31Q93 22 87 16Q105 17 97 33M92 42Q90 52 106 56L100 37"/>
+      <path d="M66 44Q70 30 93 28Q114 27 130 47C113 34 107 40 90 44Q79 48 66 44"/>
+      <path class="tail" d="M116 38Q135 49 151 34Q146 47 134 49L147 59Q131 57 124 45Z"/>
+      <circle cx="74" cy="39" r="1.75" fill="#fff4da"/>
+      <path fill="none" stroke="#f1e6d1" stroke-width=".9" d="M83 33Q89 36 85 42M91 34L110 33" opacity=".68"/>
+      <path d="M76 43Q56 41 51 55Q60 44 76 45Z"/>
+    </g>
+  </defs>
+  <g fill="none" stroke="#575044">
+    <ellipse class="ripple" cx="100" cy="72" rx="82" ry="54" stroke-width="1.2" opacity=".2"/>
+    <ellipse class="ripple" style="animation-delay:-1s" cx="100" cy="72" rx="82" ry="54" opacity=".26"/>
+  </g>
+  <g class="pair" filter="url(#edge)">
+    <path d="M32 84Q15 38 88 16Q29 37 32 84M145 105Q173 84 165 55Q181 85 145 105" opacity=".56"/>
+    <use href="#fish"/>
+    <use href="#fish" transform="rotate(180 100 72)" fill="#a53922"/>
+  </g>
+  <circle cx="99" cy="72" r="2" fill="#a43920"/>
+</svg>
