@@ -1,116 +1,128 @@
-"""双实例 SSE 事件总线验收脚本。
+"""跨进程任务接管、共享额度、结算和 SSE 验收，使用隔离库和模拟上游。"""
 
-挑战在实例 A 创建（后台比对任务立即发布 stage:compare，LLM 是否可用不影响
-本验收），观众以 SSE 连到实例 B，应能经 Redis 总线 + 回放流收到 A 发布的事件。
-
-用法：
-  1) docker compose up -d
-  2) uv run uvicorn app.main:app --port 8102   # 实例 A
-  3) uv run uvicorn app.main:app --port 8103   # 实例 B
-  4) uv run python scripts/dual_instance_check.py
-
-说明：脚本会用 docker exec 把本脚本注册的管理员账号提为 is_admin（仅本地开发库）。
-"""
-
+import argparse
 import json
-import random
-import string
-import subprocess
-import sys
 import time
+from pathlib import Path
+from uuid import uuid4
 
 import httpx
 
-A = "http://localhost:8102/api"
-B = "http://localhost:8103/api"
-PG_CONTAINER = "ynfight-postgres"
+from scripts.benchmark_ai import stack
+from tests.ai_runtime import free_port, process, simulator, wait_for
 
 
-def _suffix() -> str:
-    return "".join(random.choices(string.ascii_lowercase + string.digits, k=6))
-
-
-def _register_and_login(client: httpx.Client, username: str) -> None:
-    r = client.post(f"{A}/auth/register", json={"username": username, "email": f"{username}@test.dev", "password": "check123"})
-    if r.status_code not in (201, 400):  # 400=已存在（重跑）
-        raise AssertionError(f"注册失败 {r.status_code} {r.text}")
-    r = client.post(f"{A}/auth/login", json={"username": username, "email": f"{username}@test.dev", "password": "check123"})
-    assert r.status_code == 200, f"登录失败 {r.status_code} {r.text}"
-
-
-def _promote_admin(username: str) -> None:
-    subprocess.run(
-        ["docker", "exec", PG_CONTAINER, "psql", "-U", "ynfight", "-d", "ynfight",
-         "-tAc", f"UPDATE users SET role = 'admin' WHERE username = '{username}'"],
-        check=True, capture_output=True,
+def verify_shared_budget(first, client, second, character, fake):
+    budget = int(first.env["LLM_DAILY_TOKEN_BUDGET"])
+    first.db.execute(
+        """INSERT INTO llm_gateway.budgets (day, bucket, consumed)
+           VALUES ((now() AT TIME ZONE 'Asia/Shanghai')::date, 'platform_tokens:0', %s)
+           ON CONFLICT (day, bucket) DO UPDATE SET consumed=EXCLUDED.consumed""",
+        (budget,),
     )
+    calls = fake.counts.copy()
+    credits = client.get(f"{first.ai}/api/llm/credits").raise_for_status().json()
+    for address in (first.ai, second):
+        request = str(uuid4())
+        client.post(
+            f"{address}/api/scenario-rosters/{first.roster}/challenges",
+            json={"character_id": character, "strategy": "先观察", "request_id": request},
+        ).raise_for_status()
+        job = "battle:" + request
+        failure = wait_for(
+            lambda job=job: first.db.execute(
+                "SELECT state, last_error FROM llm_gateway.jobs WHERE id=%s", (job,)
+            ).fetchone(),
+            lambda state: state is not None and state[0] in ("done", "failed"),
+        )
+        assert failure == ("failed", "budget_exhausted"), failure
+        balance = client.get(f"{address}/api/llm/credits").raise_for_status().json()
+        assert (balance["points"], balance["available"]) == (credits["points"], credits["available"])
+    assert fake.counts == calls
 
 
-def _must(r: httpx.Response, what: str) -> dict:
-    assert r.status_code < 300, f"{what} 失败 {r.status_code} {r.text[:300]}"
-    return r.json() if r.content else {}
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pg-port", type=int, default=5432)
+    parser.add_argument("--redis-port", type=int, default=6380)
+    parser.add_argument("--kill-during-provider", action="store_true")
+    args = parser.parse_args()
+    args.profile_python = None
+    # The original instance occupies its only worker until the provider is
+    # released. It cannot reclaim the expired job before the second instance.
+    args.inflight = 1
 
-
-def main() -> int:
-    suffix = _suffix()
-    admin_name, challenger_name = f"buschk_a_{suffix}", f"buschk_b_{suffix}"
-
-    with httpx.Client(base_url=A, timeout=15) as admin, httpx.Client(base_url=A, timeout=15) as challenger:
-        _register_and_login(admin, admin_name)
-        _promote_admin(admin_name)
-        ability = _must(admin.post("/creator/abilities", json={
-            "name": "验界", "effect": "划定验收边界", "detail": "总线验收用奇术"}), "创建奇术")
-        character = _must(admin.post("/creator/characters", json={
-            "name": "验收官", "bio": "总线验收用奇人", "ability_ids": [ability["id"]]}), "创建奇人")
-        scenario = _must(admin.post("/admin/scenarios", json={
-            "name": f"总线验收卷{suffix[0:4]}", "subtitle": "跨实例", "introduction": "验收",
-            "background": "验证事件总线跨实例投递。",
-            "rules": ["收到事件即通过"], "victory_condition": "实例 B 收到实例 A 的事件",
-            "judgement_rules": ["以脚本断言为准"]}), "创建卷")
-        _must(admin.post(f"/admin/scenarios/{scenario['id']}/publish"), "发布卷")
-        roster = _must(admin.post(f"/creator/scenarios/{scenario['id']}/rosters", json={
-            "character_id": character["id"], "guidance": "守住总线"}), "创建刻印")
-
-        _register_and_login(challenger, challenger_name)
-        c_ability = _must(challenger.post("/creator/abilities", json={
-            "name": "穿界", "effect": "跨越实例边界", "detail": ""}), "创建挑战者奇术")
-        c_character = _must(challenger.post("/creator/characters", json={
-            "name": "穿界人", "bio": "", "ability_ids": [c_ability["id"]]}), "创建挑战者奇人")
-
-        challenge = _must(challenger.post(f"/scenario-rosters/{roster['id']}/challenges", json={
-            "character_id": c_character["id"]}), "创建挑战")
-        print(f"挑战已创建于实例 A：{challenge['id']}")
-
-        # 观众侧：连实例 B 的 SSE（晚于创建也行——stage:compare 在回放流里）
-        cookies = challenger.cookies
-        got: list[dict] = []
-        deadline = time.time() + 30
-        with (
-            httpx.Client(base_url=B, cookies=cookies, timeout=httpx.Timeout(35, read=35)) as viewer,
-            viewer.stream("GET", f"/scenario-challenges/{challenge['id']}/stream") as resp,
-        ):
-            assert resp.status_code == 200, f"SSE 连接失败 {resp.status_code}"
-            event_type = ""
-            for line in resp.iter_lines():
-                if time.time() > deadline:
-                    break
-                if line.startswith("event:"):
-                    event_type = line[6:].strip()
-                elif line.startswith("data:") and event_type not in ("", "message"):
-                    data = json.loads(line[5:].strip())
-                    got.append({"type": event_type, **data})
-                    if data.get("type") in ("done", "error"):
-                        break
-                elif line == "" and got:
-                    break
-
-    types = [e["type"] for e in got]
-    if not types:
-        print("FAIL：实例 B 未收到任何事件")
-        return 1
-    print(f"PASS：实例 B 收到实例 A 的事件序列 {types}")
-    return 0
+    with simulator() as fake, stack(args, fake, Path.cwd(), 2, 9) as first:
+        character, player = first.actors[1]
+        challenge = str(uuid4())
+        path = f"/api/scenario-challenges/{challenge}"
+        fake.delay = 1
+        fake.pause_lane = "PreDeductionQuestionSet"
+        with httpx.Client(timeout=20, trust_env=False, headers=player) as client:
+            client.post(
+                f"{first.ai}/api/scenario-rosters/{first.roster}/challenges",
+                json={"character_id": character, "strategy": "先观察", "request_id": challenge},
+            ).raise_for_status()
+            # Start the second process only after the first has claimed the workflow.
+            wait_for(lambda: fake.counts["PreDeductionQuestionSet"], lambda n: n == 1)
+            if args.kill_during_provider:
+                first.processes[1].kill()
+                first.processes[1].wait(timeout=5)
+                first.db.execute(
+                    "UPDATE llm_gateway.attempts SET recovery_at=now() WHERE action_id=%s",
+                    ("battle:" + challenge,),
+                )
+            internal = f"127.0.0.1:{free_port()}"
+            public = f"127.0.0.1:{free_port()}"
+            env = dict(first.env, LLM_GATEWAY_LISTEN=internal, AI_PUBLIC_LISTEN=public)
+            with process([first.binary], env, f"http://{internal}/health"):
+                first.db.execute(
+                    "UPDATE llm_gateway.jobs SET available_at=now() WHERE id=%s",
+                    ("battle:" + challenge,),
+                )
+                wait_for(
+                    lambda: first.db.execute(
+                        "SELECT version FROM llm_gateway.jobs WHERE id=%s", ("battle:" + challenge,)
+                    ).fetchone()[0],
+                    lambda version: version == 2,
+                )
+                fake.resume.set()
+                events = []
+                deadline = time.monotonic() + 30
+                with client.stream("GET", f"http://{public}{path}/stream") as stream:
+                    stream.raise_for_status()
+                    for line in stream.iter_lines():
+                        if time.monotonic() > deadline:
+                            raise TimeoutError(f"SSE did not finish: {events}")
+                        if not line.startswith("data:"):
+                            continue
+                        event = json.loads(line[5:])
+                        events.append(event["type"])
+                        assert not event["type"].startswith("deduction_")
+                        assert "guardian-end" not in line and "global-end" not in line
+                        if event["type"] == "narration_chunk":
+                            assert (
+                                event["side"] == "challenger" and event["text"] == "challenger-end"
+                            )
+                        if event["type"] in ("done", "error"):
+                            break
+                assert "narration_chunk" in events and events[-1] == "done", events
+                state = client.get(f"http://{public}{path}").raise_for_status().json()
+                assert state["status"] == "won" and not state["god_unlocked"]
+                assert fake.counts["PreDeductionQuestionSet"] == 1
+                assert sum(fake.counts.values()) == (5 if args.kill_during_provider else 6)
+                assert first.db.execute(
+                    "SELECT finished, held, points FROM llm_gateway.actions WHERE id=%s",
+                    ("battle:" + challenge,),
+                ).fetchone() == (True, 0, 1)
+                shared_budget = not args.kill_during_provider
+                if shared_budget:
+                    verify_shared_budget(first, client, f"http://{public}", character, fake)
+                print(json.dumps({
+                    "events": events, "calls": fake.counts, "database": first.name,
+                    "shared_budget_rejections": 2 if shared_budget else 0,
+                }))
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

@@ -1,10 +1,9 @@
 """奇术因果槽位节点：把奇术效果忠实解析为三相结构化 JSON 槽位（编排见 ability/understanding）。"""
 
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.runnables import Runnable
 from pydantic import BaseModel, Field
 
-from app.services.nodes.registry import NodeSpec, build_node
+from app.services.nodes.registry import NodeSpec
 
 
 class Phase(BaseModel):
@@ -141,13 +140,3 @@ SPEC = NodeSpec(
     schema=AbilitySlot,
     pipes_template=False,
 )
-
-
-def build_understanding_chain(llm_config: dict | None = None) -> Runnable:
-    """奇术因果槽位生成链：结构化输出 AbilitySlot（method="function_calling"——DeepSeek 唯一可用方式）。
-
-    temperature=0：槽位需完全忠实于异闻师原文，确定性解析，不做创意发挥。
-    不把 UNDERSTANDING_TEMPLATE 用 `|` 拼进链，调用方用
-    format_messages 生成消息后 ainvoke，保留对 build_chat_model 的桩兼容。
-    """
-    return build_node(SPEC, llm_config=llm_config)

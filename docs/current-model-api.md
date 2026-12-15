@@ -1,8 +1,6 @@
 # 当前数据模型与接口
 
-> 状态：2026-10-02 复核，与迁移 head `e5f6a7b8c9d0` 对齐（本轮：推演/叙述/检定三站解耦 + 术语更替）。
-
-本文以 `app/models`、`app/schemas` 和 `app/api/routes` 的当前实现为准。
+> 2026-12-13 更新，当前基线为 `0f2e48a6c1bd`。平台路由见 `app/api/routes`，AI 路由见 `gateway/public.go`，同源分流见 [执行架构](ai-execution.md)。
 
 ## 领域边界
 
@@ -14,7 +12,7 @@
 
 | 表 | 关键字段与关系 |
 |---|---|
-| `users` | `id`, `username`, `password_hash`, `email`（可空，非空唯一）, `role`（`user`/`admin`）, `deleted_at`（注销软删）, `active_profile_id -> llm_profiles.id`, `created_at` |
+| `users` | `id`、`username`、`password_hash`、`role`、`deleted_at`、`onboarding_status`、`created_at` |
 | `abilities` | `id`, `owner_id -> users.id`, `name`, `effect`, `detail`, `understanding`, `created_at`, `updated_at` |
 | `characters` | `id`, `owner_id -> users.id`, `name`, `bio`, `created_at`, `updated_at` |
 | `character_abilities` | `(character_id, ability_id)` 联合主键，`position` 保证绑定顺序；接口限制最多 4 门 |
@@ -22,14 +20,17 @@
 | `scenario_rosters` | 卷下的刻印，引用 `character_id`，并保存名称、介绍和奇术快照；不区分官方/玩家 |
 | `scenario_roster_revisions` | 刻印修订快照（`revision_number` 唯一递增）；仅属于小天下集内容域 |
 | `scenario_roster_abilities` / `scenario_roster_revision_abilities` | 刻印当前/修订的奇术快照，不随用户资产修改而变化 |
-| `scenario_challenge_runs` | 单次挑战的卷、刻印、挑战者快照，以及消息、猜词、派生结果 JSON 和 `deduction_text`（推演站 checkpoint，终局保留审计） |
+| `scenario_challenge_runs` | 卷、刻印和挑战者快照、状态、消息、猜测与派生结果。全局正文存于 `messages[].omniscient`。分支终审 `adjudication_json` 与胜负骨架 `deduction_json` 仅供内部使用 |
 | `scenario_roster_progress` | `(roster_id, challenger_id)` 维度的挑战进度和看破卡片 |
-| `llm_profiles` | 用户自配模型方案，api_key 经 Fernet 加密落库 |
+| `llm_gateway.profiles` / `wallets` | 官方厂商方案（Key 经版本化 AES-GCM 加密）、激活方案、签到余额和路由偏好 |
+| `llm_gateway.actions` / `attempts` / `budgets` | 按业务动作保留用量与结算，按日预留平台成本 |
+| `llm_gateway.jobs` | 一条用户命令对应一个持久任务，记录版本、租约、状态和目标。 |
+| `llm_gateway.model_minute_limits` | 模型出站的共享分钟计数 |
 | `refresh_tokens` | 刷新令牌 sha256 哈希，支持旋转与吊销 |
 | `admin_audit_logs` | 管理操作审计（操作者/动作/对象/详情） |
 | `llm_traces` / `request_logs` | LLM 与 HTTP 审计记录 |
 
-`Ability.understanding` 是由可靠性层异步生成的三相因果槽位 JSON；编辑奇术后会重新调度生成。当前仅用于 API 回显（创作者/管理员查看），**未进入**逐对比对与推演输入（比对渲染见 `services/ability/pair_comparison.py` 的 `render_ability`，只含 name/effect/detail）。奇人介绍 `bio` 沿用旧版奇人风格字段的语义；`style`/`tactic` 已从当前模型删除。
+`Ability.understanding` 是由 Go 按理解版本异步生成的三相因果槽位 JSON；编辑奇术后会重新调度生成。当前仅用于 API 回显（创作者/管理员查看），**未进入**预推演与推演输入；预推演与推演直接读奇术原文（name/effect/detail）。奇人介绍存于 `bio`。
 
 删除奇术会先解除所有奇人绑定；删除奇人会使已发布刻印的 `character_id` 置空，但刻印和挑战快照继续保留。
 
@@ -52,28 +53,61 @@
 
 ## 小天下集接口
 
-公开读取：`GET /scenarios`、`GET /scenarios/{id}`、`GET /scenarios/{id}/rosters`、`GET /scenarios/{id}/rosters/{roster_id}`。
+登录后可读取已发布的卷、刻印列表及详情。刻印详情根据账号返回作者或挑战者视图，并仅返回该账号有权读取的进度与历史。
 
 用户刻印：`GET/POST /creator/scenarios/{scenario_id}/rosters`、`GET /creator/scenarios/rosters/{roster_id}`、复制和软删除刻印；请求体使用 `character_id`。
 
 管理员卷：`/admin/scenarios/**`，只有管理员可创建、编辑、发布或下线卷；新建默认 `draft`，需 `POST /admin/scenarios/{id}/publish` 才进入公开列表。
 
-挑战：`POST /scenario-rosters/{roster_id}/challenges`（请求体使用 `character_id`）、`GET /scenario-challenges/{id}`、`GET /scenario-challenges/{id}/stream`（SSE 事件：`deduction_chunk`/`deduction_snapshot`/`narration_chunk`/`narration_snapshot`/`turn`/`done`/`error`）、以及 `actions`、`guess`、`guess/verify`、`derive`。术语注：原「上帝视角」现称「推演」、原「视角转写」现称「叙述」；API 字段 `omniscient`（turn JSON 内）与 `god_unlocked`（详情响应）为兼容保留旧名。
+`POST /scenario-rosters/{roster_id}/challenges` 接受 `character_id`、`strategy`（可为空串）和 `request_id`（UUID），一次创建并启动推演。同一标识重试返回原对局，提交内容不一致返回 `409`。策略最多 1000 字。
 
-可见性口径（`services/scenario/views.py`）：知识状态 `sees_all(progress, abilities, owner_view)`——刻印作者恒为真，其余人需全破；侧别 `challenger|guardian|both`——`both` 的判据是「挑战者本人就是刻印作者」。二者读时按关系现算，与 `scenario_challenge_runs.is_trial` 无关，后者仅表示「试炼局，不计入统计」。
+对局的 `guess` 和关卡的 `inquiries`（`kind=guess`）每次最多接收 1000 字，按换行、逗号、分号和顿号拆分后最多 32 条非空猜测。超限返回 `422`，不入队、不扣次数。关卡刷新仍按原文重放已有操作。
+
+`GET /scenario-challenges/{id}` 返回当前观看者可见的回合和 `narration_status`，各视角状态为 `ready`、`retrying` 或 `unavailable`。`GET /scenario-challenges/{id}/stream` 保留 `deduction_chunk`、`deduction_snapshot`、`narration_chunk`、`narration_snapshot`、`turn`、`done`、`error`。胜负取 `deduction_json.outcome`，`reason` 是从胜负生成的公开文案。`omniscient` 及 `god_unlocked` 继续承载推演正文及解锁状态，`adjudication_json`、`deduction_json` 和转写检查点仅供服务端使用。
+
+日额度失败的对局详情和 SSE `error` 带有 `status: "failed"` 和 `failure_reason`。已耗尽为 `budget_exhausted`，暂缓期满为 `budget_pending`。同一玩家在同一刻印已有活跃猜测或检定时，新提交返回 `409`。整轮失败的猜测为 `failed` 并退回次数，可带同样的 `failure_reason`。检定的额度失败通过详情中的 `verify_failure_reason` 返回，关卡询问使用 `my_progress.error`。奇术接口提供 `understanding_pending` 与 `understanding_failure_reason`。
+
+可见性口径（Go 对局详情与 Python 个人导出一致）：知识状态 `sees_all(progress, abilities, owner_view)`——刻印作者恒为真，其余人需全破；侧别 `challenger|guardian|both`——`both` 的判据是「挑战者本人就是刻印作者」。二者读时按关系现算，与 `scenario_challenge_runs.is_trial` 无关，后者仅表示「试炼局，不计入统计」。
 
 ## 认证接口
 
-`POST /auth/register`、`POST /auth/login`、`POST /auth/refresh`（旋转，重用即吊销全令牌）、`POST /auth/logout`、`GET /auth/me`、`DELETE /auth/me`（注销，口令确认）、`GET /auth/me/export`（数据导出）、`POST /auth/me/email` + `GET /auth/verify-email`（邮箱绑定）、`POST /auth/forgot-password` + `POST /auth/reset-password`。
+平台的 `/api/health` 与 `/api/ready` 分别报告 `stream_redis` 和 `limiter_redis`。数据库可读时仍返回 HTTP 200，依赖异常通过 `status=degraded` 和分项反映。限流实例不可用时，登录和注册返回 `503 LIMITER_UNAVAILABLE`。
+
+`POST /auth/register` 只接收 `username`、`password`，成功后建立 Cookie 会话，并在同一事务赠送 100 点。`POST /auth/login` 和 `POST /auth/refresh` 同时支持 Cookie 与令牌客户端。刷新在同一事务中旋转令牌。退出撤销当前会话，改密和注销撤销账号所有会话。
+
+个人接口为 `GET /auth/me`、`PUT /auth/me/password`（原密码和新密码）、`DELETE /auth/me`（密码确认）、`GET /auth/me/export`（对局内容沿用本人可见范围）。忘记密码联系管理员，经核验后通过管理端重置。
 
 ## 管理与模型方案
 
 管理员保留 `/admin/stats`、`/admin/users`、`/admin/abilities`（含 `backfill`）、`/admin/audit-logs`、`/admin/traffic` 和 `/admin/llm-traces`。
 
-用户模型方案保留 `/llm-profiles/public-key`、`GET/POST/PUT/DELETE /llm-profiles`、`activate` 和 `test`。
+用户通过 `GET /llm/providers` 取得官方厂商与模型目录。方案使用 `GET/POST /llm-profiles`、`PUT/DELETE /llm-profiles/{id}`，以及 `POST /llm-profiles/{id}/activate` 或 `test`。写入选择厂商和模型，地址由网关决定。
+
+`GET /llm/credits` 返回余额、可用点数和今日签到状态。`POST /llm/credits/check-in` 按上海日历日发放 30 点，签到最多累积到 300 点。超过 300 点的存量余额仍可使用。使用正倍率平台模型时，按动作汇总正式交付采纳的 Token 乘以模型倍率，每 1,000 个折算 Token 扣 1 点，汇总后向上取整。单次扣点用量以预留为上限。对局须交付至少一份挑战者可见的正文。零倍率模型和自带 Key 单独记量，免项目点数及共享日额度，终审默认倍率为 0。`PUT /llm/preference` 接受 `personal` 或 `platform`。`GET /llm/usage` 返回最近结算的业务动作、点数以及各节点用量来源，缺失用量的估算值单独标记。
 
 所有非公开接口需要登录；`/admin/**` 需要管理员权限。
 
 ## 迁移
 
-当前 Alembic head 为 `6102d944c525`（模型与库结构零漂移）。全链 35 个迁移的编年史见 [清理记录-02-migrations.md](清理记录-02-migrations.md)。
+迁移 `0f2e48a6c1bd` 初始化 Python 平台与 Go 网关的现役结构，并预置正式第一关。
+
+## 正式关卡
+
+| 方法及路径 | 契约 |
+|---|---|
+| `GET /api/levels` | 登录后返回已发布关卡及编号、通关和解锁状态 |
+| `GET /api/levels/{id}` | 返回背景、公开对手、当前奇术门数、个人询问进度和对局摘要。未解锁返回 403，草稿返回 404 |
+| `POST /api/levels/{id}/challenges` | 提交 `character_id`、可为空字符串的 `strategy` 和幂等 `request_id`。对局详情和实时流复用 `/api/scenario-challenges/{id}` |
+| `POST /api/levels/{id}/inquiries` | 提交 `kind` 为 `guess`、`verify` 或 `refresh`。猜测额外提交 `text`。成功受理返回 202，轮询关卡详情读取 `my_progress.job`、结果和错误 |
+| `GET/POST /api/admin/levels` | 管理员读取列表或创建草稿 |
+| `GET/PUT /api/admin/levels/{id}` | 管理员读取或保存完整配置。保存已发布关卡即时生效 |
+| `POST /api/admin/levels/{id}/publish` | 按发布顺序排号，尚无已发布关卡时从 1 开始 |
+
+关卡复用卷和对局的存储结构。非空 `level_number` 区分关卡，0 表示尚未排序的草稿。官方对手与关卡共用 UUID，所有者为空。奇术修订号只在配置生效且奇术清单变化时递增。通关使用首次胜利记录，关卡结算和猜测并发时按同一顺序锁定进度与对局。猜测刷新保留操作日志，成功后覆盖结果，不改余额。历史对局以快照与各局的全文解锁标记为准。
+
+
+## 新手引导
+
+`GET /api/auth/me` 和注册响应提供 `onboarding_status`，初次注册为 `pending`。`POST /api/auth/me/onboarding` 接收 `{"action":"start"}` 或 `{"action":"finish"}`。开始后为 `started`，完成或跳过后为 `done`，重复请求不会重新赠点。
+
+「山道遇匪」作为正式第一关发布。新手引导与设置重玩复用正式资产、关卡、对局和询问接口。

@@ -41,15 +41,9 @@ def run_migrations_offline() -> None:
 
 
 def do_run_migrations(connection: Connection) -> None:
-    def include_object(object_, name, type_, reflected, compare_to):
-        # SQLite runs with foreign_keys disabled; ORM-only relationship FKs are intentionally
-        # not materialized in the live schema and should not produce endless autogenerate drift.
-        return not (type_ == "foreign_key_constraint" and connection.dialect.name == "sqlite")
-
     context.configure(
         connection=connection,
         target_metadata=target_metadata,
-        include_object=include_object,
     )
     with context.begin_transaction():
         context.run_migrations()

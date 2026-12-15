@@ -7,7 +7,6 @@ from datetime import UTC, datetime, timedelta
 import psycopg
 from fastapi.testclient import TestClient
 
-from app.core.metrics import record_llm_call
 from app.core.retention import purge_expired
 from app.db.base import async_session_factory
 from app.main import app
@@ -17,12 +16,12 @@ from app.models.request_log import RequestLog
 
 def _register(client: TestClient, prefix: str = "p2p3") -> str:
     name = f"{prefix}_{uuid.uuid4().hex[:8]}"
-    assert client.post("/api/auth/register", json={"username": name, "email": f"{name}@test.dev", "password": "secret123"}).status_code == 201
+    assert client.post("/api/auth/register", json={"username": name,"password": "secret123"}).status_code == 201
     return name
 
 
 def _login(client: TestClient, name: str) -> dict[str, str]:
-    r = client.post("/api/auth/login", json={"username": name, "email": f"{name}@test.dev", "password": "secret123"})
+    r = client.post("/api/auth/login", json={"username": name,"password": "secret123"})
     assert r.status_code == 200
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
@@ -73,7 +72,7 @@ def test_account_deletion_and_export():
 
         # 旧 access token 立即失效（deleted_at 拦截）；旧名号登录被拒（名号已匿名化）
         assert client.get("/api/auth/me", headers=headers).status_code == 401
-        r2 = client.post("/api/auth/login", json={"username": name, "email": f"{name}@test.dev", "password": "secret123"})
+        r2 = client.post("/api/auth/login", json={"username": name,"password": "secret123"})
         assert r2.status_code == 401 and r2.json()["code"] == "AUTH_INVALID_CREDENTIALS"
 
 
@@ -94,8 +93,7 @@ def test_retention_purge_expired_rows():
 
 
 def test_metrics_endpoint_exposed():
-    record_llm_call("metrics_probe", "ok")
     with TestClient(app) as client:
         r = client.get("/metrics")
     assert r.status_code == 200
-    assert "ynfight_llm_calls_total" in r.text
+    assert "http_request_duration_seconds" in r.text

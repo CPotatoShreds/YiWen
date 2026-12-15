@@ -1,26 +1,30 @@
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth";
-import { BookIcon, ScrollIcon } from "../components/icons";
+import { BookIcon, ScrollIcon, TargetIcon } from "../components/icons";
 import { SealStamp } from "../components/Ornaments";
 
-/** 首页只保留两个入口，内容收在上半屏，山水与孤舟留给下半屏。 */
+/** 登录后首页：居中问候，三个入口；底景水墨山水由 App 统一铺。 */
 export default function Home() {
   const { user } = useAuth();
-  if (!user) return null;
   return (
-    <section className="home-gate">
-      <header className="home-gate__greeting">
-        <SealStamp char="异" size={34} />
-        <h1>欢迎回来，{user.username}</h1>
-      </header>
+    <section className={"home-gate"}>
+      <span className="home-gate__seal" aria-hidden="true">
+        <SealStamp char="异" size={44} />
+      </span>
+      <h1 className="section-title">{`欢迎回来，${user?.username}`}</h1>
       <div className="home-gate__actions">
-        <Link className="home-gate__choice home-gate__choice--world" to="/scenarios">
-          <ScrollIcon size={24} />
+        <Link className="home-gate__choice" to="/levels">
+          <TargetIcon size={20} />
+          <strong>关卡模式</strong>
+          <span>逐关试术</span>
+        </Link>
+        <Link className="home-gate__choice" to="/scenarios">
+          <ScrollIcon size={20} />
           <strong>小天下集</strong>
           <span>天下异闻，尽汇于此</span>
         </Link>
-        <Link className="home-gate__choice home-gate__choice--codex" to="/yiwenlu">
-          <BookIcon size={24} />
+        <Link className="home-gate__choice" to="/yiwenlu">
+          <BookIcon size={20} />
           <strong>异闻录</strong>
           <span>奇人奇术，化为己用</span>
         </Link>

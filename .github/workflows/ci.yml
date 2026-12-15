@@ -9,7 +9,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     env:
-      # 测试库由 lifespan 的 create_all 建立（conftest 不跑 Alembic），需 DEBUG=true
+      # conftest 在隔离库执行 Alembic 迁移。
       DEBUG: "1"
       SECRET_KEY: ci-test-secret
       # LLM 相关单测均为打桩；密钥仅防止配置校验类分支走偏
@@ -37,8 +37,21 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
+      limiter-redis:
+        image: redis:7-alpine
+        ports:
+          - 6382:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: gateway/go.mod
+          cache-dependency-path: gateway/go.sum
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
@@ -50,7 +63,19 @@ jobs:
         continue-on-error: true  # P2.6 渐进策略：先观察噪音再收紧
         run: uv run mypy
       - name: 测试
-        run: uv run pytest
+        env:
+          YNFIGHT_TEST_AI_ROLE: llm_gateway
+        run: |
+          uv run python -c "import psycopg; psycopg.connect('postgresql://ynfight:ynfight@127.0.0.1/postgres', autocommit=True).execute('CREATE ROLE llm_gateway NOLOGIN')"
+          uv run pytest
+      - name: 跨实例 SSE 与正文权限
+        run: uv run python -m scripts.dual_instance_check
+      - name: AI 执行器与账务
+        working-directory: gateway
+        env:
+          LLM_TEST_DATABASE_URL: postgresql://ynfight:ynfight@127.0.0.1:5432/ynfight_test?sslmode=disable
+          LLM_TEST_REDIS_URL: redis://127.0.0.1:6380/14
+        run: go test -race ./... && go vet ./...
       - uses: actions/setup-node@v4
         with:
           node-version: '24'

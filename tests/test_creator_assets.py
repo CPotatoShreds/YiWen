@@ -7,8 +7,8 @@ from app.main import app
 
 def _auth(client: TestClient, prefix: str) -> dict[str, str]:
     username = f"{prefix}_{uuid4().hex[:8]}"
-    assert client.post("/api/auth/register", json={"username": username, "email": f"{username}@test.dev", "password": "secret123"}).status_code == 201
-    token = client.post("/api/auth/login", json={"username": username, "email": f"{username}@test.dev", "password": "secret123"}).json()["access_token"]
+    assert client.post("/api/auth/register", json={"username": username,"password": "secret123"}).status_code == 201
+    token = client.post("/api/auth/login", json={"username": username,"password": "secret123"}).json()["access_token"]
     return {"Authorization": f"Bearer {token}"}
 
 

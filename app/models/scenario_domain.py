@@ -37,7 +37,9 @@ class RosterState:
 class Scenario(Base):
     __tablename__ = "scenarios"
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
-    created_by: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    level_number: Mapped[int | None] = mapped_column(Integer, index=True)  # NULL 为卷，0 为待排序草稿，正数为关序
+    ability_revision: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     name: Mapped[str] = mapped_column(String(30))
     slug: Mapped[str] = mapped_column(String(80))
     normalized_name: Mapped[str] = mapped_column(String(30))
@@ -54,8 +56,10 @@ class Scenario(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 
     __table_args__ = (
-        Index("uq_scenarios_name", "normalized_name", unique=True, postgresql_where=text("deleted_at IS NULL"), sqlite_where=text("deleted_at IS NULL")),
+        Index("uq_scenarios_name", "normalized_name", unique=True, postgresql_where=text("deleted_at IS NULL")),
         Index("uq_scenarios_slug", "slug", unique=True),
+        Index("uq_level_order", "level_number", unique=True,
+              postgresql_where=text("level_number > 0")),
     )
 
 
@@ -63,7 +67,7 @@ class ScenarioRoster(Base):
     __tablename__ = "scenario_rosters"
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     scenario_id: Mapped[UUID] = mapped_column(ForeignKey("scenarios.id", ondelete="RESTRICT"), index=True)
-    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     name: Mapped[str] = mapped_column(String(30))
     state: Mapped[str] = mapped_column(String(16), default=RosterState.DRAFT, index=True)
     character_id: Mapped[UUID | None] = mapped_column(ForeignKey("characters.id", ondelete="SET NULL"), nullable=True, index=True)
@@ -121,7 +125,7 @@ class ScenarioChallengeRun(Base):
     scenario_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False)
     roster_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False)
     challenger_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False)
-    status: Mapped[str] = mapped_column(String(16), default="active", index=True)
+    status: Mapped[str] = mapped_column(String(16), server_default="resolving", index=True)
     # 内部序号：正式局等于 attempts 递增结果，试炼局恒 1。只用于并发去重，
     # 不对外下发、不进 UI（见 migration 里的 partial unique index）。
     challenge_number: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
@@ -133,9 +137,12 @@ class ScenarioChallengeRun(Base):
     guesses: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     guess_in_flight: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     verify_in_flight: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
-    guess_granted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    text_unlocked: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     derived: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    deduction_text: Mapped[str | None] = mapped_column(Text, nullable=True)  # 推演站 checkpoint：推演全文，供叙述/检定读取；终局保留审计
+    # 新裁决链路：prepare 落预推演分支问题与 Jev/Liquid 答案；推演站落骨架与 outcome。
+    # 两列都不进 derived，避免 challenge_detail 整体返回时泄露问题/答案/机制。
+    adjudication_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    deduction_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     __table_args__ = (
         Index("ix_scenario_challenge_runs_roster_challenger_created", "roster_id", "challenger_id", text("created_at DESC")),
         Index("ix_scenario_challenge_runs_roster_created", "roster_id", text("created_at DESC")),
@@ -148,7 +155,6 @@ class ScenarioChallengeRun(Base):
             "challenge_number",
             unique=True,
             postgresql_where=text("is_trial = false"),
-            sqlite_where=text("is_trial = false"),
         ),
     )
 
@@ -159,6 +165,9 @@ class ScenarioRosterProgress(Base):
     challenger_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     first_victory_challenges: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    synced_revision: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    operations: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    inquiry_job: Mapped[dict | None] = mapped_column(JSON)
     guess_history: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     cracked_cards: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     guess_rounds: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")

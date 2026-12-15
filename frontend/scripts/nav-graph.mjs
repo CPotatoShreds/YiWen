@@ -15,7 +15,7 @@
  *   --self-test  先跑内置用例，验证匹配器本身正确
  *   --strict     孤岛也算失败（默认只警告）
  */
-import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -28,8 +28,8 @@ const ARGS = new Set(process.argv.slice(2));
 const ENTRY_ROUTES = new Set(["/"]);
 /** 只由重定向/外部进入的路由，允许 0 入边 */
 const EXTERNAL_ALLOWED = new Set([
-  "/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/terms", "/privacy",
-  // 旧地址兼容：只由外部书签进入，站内已无出口
+  "/login", "/register", "/forgot-password", "/terms", "/privacy",
+  // 旧单局归档地址：只由外部书签/历史链接进入，站内已无出口，由 ChallengeRedirect 兼容跳转
   "/scenario-challenges/:id",
 ]);
 /**

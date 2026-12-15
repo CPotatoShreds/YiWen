@@ -6,7 +6,6 @@ from app.api.routes import (
     auth,
     creator,
     health,
-    llm_profiles,
     scenario_domain,
 )
 
@@ -16,9 +15,5 @@ api_router.include_router(auth.router)
 api_router.include_router(creator.router)
 api_router.include_router(scenario_domain.admin_router)
 api_router.include_router(scenario_domain.creator_router)
-api_router.include_router(scenario_domain.creator_roster_router)
 api_router.include_router(scenario_domain.public_router)
-api_router.include_router(scenario_domain.public_roster_router)
-api_router.include_router(scenario_domain.challenge_router)
-api_router.include_router(llm_profiles.router)
 api_router.include_router(admin.router)

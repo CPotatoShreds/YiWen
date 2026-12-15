@@ -7,10 +7,12 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from redis.exceptions import RedisError
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -29,15 +31,13 @@ from app.core.middleware import (
 from app.core.ratelimit import limiter
 from app.core.retention import retention_loop
 from app.db.base import Base, engine
-from app.services.scenario.recovery import recover_stale_challenges
-from app.services.scenario.stream import start_scenario_event_relay
 
 logger = get_logger("main")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    setup_logging()  # 先于一切：LLM 请求日志与恢复日志都落盘
+    setup_logging()
     if not settings.DEBUG and settings.SECRET_KEY == DEV_DEFAULT_SECRET:
         # 生产漏配密钥等于允许伪造任意用户 token，宁可拒绝启动
         raise RuntimeError("SECRET_KEY 仍为开发默认值：非 DEBUG 模式必须通过环境变量配置强随机密钥")
@@ -45,14 +45,14 @@ async def lifespan(app: FastAPI):
     if settings.DEBUG:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
-    await recover_stale_challenges()  # 崩溃/重启遗留的僵尸挑战自愈（30 分钟阈值，多实例安全）
-    relay_task = asyncio.create_task(start_scenario_event_relay())  # 跨实例 SSE 事件中转
-    retention_task = asyncio.create_task(retention_loop())  # 日志/令牌保留策略（每日清理）
+    retention_task = asyncio.create_task(retention_loop())
     logger.info("app_ready pending=%s", settings.APP_NAME)
-    yield
-    for task in (relay_task, retention_task):
-        task.cancel()
-    await asyncio.gather(relay_task, retention_task, return_exceptions=True)
+    try:
+        async with httpx.AsyncClient(timeout=2.5, trust_env=False) as probe:
+            yield {"ai_probe": probe}
+    finally:
+        retention_task.cancel()
+        await asyncio.gather(retention_task, return_exceptions=True)
 
 
 app = FastAPI(
@@ -76,9 +76,7 @@ app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(RequestLoggingMiddleware)
 app.add_middleware(RequestIdMiddleware)
 
-# 限流：纯装饰器模式（@limiter.limit）。不用 SlowAPIMiddleware/BaseHTTPMiddleware——
-# 本应用有 SSE 逐字流，BaseHTTPMiddleware 会破坏流式（见 app/core/middleware.py 说明）；
-# 全局默认阈值因此不生效，改为在敏感端点（登录/注册/创建挑战）逐个收紧。
+# 登录和注册使用装饰器限流。创建挑战的入口由 Go 限流。
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
@@ -90,6 +88,13 @@ async def _app_error_handler(request: Request, exc: AppError) -> JSONResponse:
         status_code=exc.status,
         content={"detail": exc.message, "code": exc.code},
         headers={"X-Error-Code": exc.code},
+    )
+
+
+@app.exception_handler(RedisError)
+async def _limiter_error_handler(request: Request, exc: RedisError) -> JSONResponse:
+    return await _app_error_handler(
+        request, AppError("LIMITER_UNAVAILABLE", "登录与注册暂不可用，请稍后再试。", 503),
     )
 
 

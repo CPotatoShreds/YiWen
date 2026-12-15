@@ -23,8 +23,19 @@ export type GuessCard = {
   cracked: boolean;
   name?: string;
   effect?: string;
+  missing?: string;
   feedback?: { text?: string; verdict?: string; round?: number | string }[];
-  verifies?: { id?: string; round: number; cracked: boolean; created_at?: string }[];
+  verifies?: { id?: string; round: number; cracked: boolean; valid?: boolean; created_at?: string }[];
+};
+
+export type InquiryKind = "guess" | "verify" | "refresh";
+export type Panel = {
+  cracked_cards: GuessCard[];
+  guess_rounds: GuessRound[];
+  guess_credits: number;
+  needs_refresh?: boolean;
+  job?: { kind: InquiryKind; challenge_id?: string; done?: number; total?: number } | null;
+  error?: string;
 };
 
 export type GuessState = {
@@ -39,7 +50,7 @@ export type GuessState = {
 };
 
 export function verdictClass(verdict?: string) {
-  if (verdict === "是") return "verdict-yes";
+  if (verdict === "是" || verdict === "看破") return "verdict-yes";
   if (verdict === "否" || verdict === "失败") return "verdict-no";
   if (verdict === "部分是" || verdict === "半对") return "verdict-partial";
   return "verdict-neutral";
@@ -102,7 +113,7 @@ export function guessAtoms(round: GuessRound, cards: GuessCard[]): GuessAtom[] {
 export function cardClues(rounds: GuessRound[], card: GuessCard) {
   // 正序：旧轮次在上、新轮次在下（新线索追加在底部）
   const clues = [...rounds].flatMap((round, index) => guessAtoms(round, [card]).map(atom => ({
-    text: atom.text, verdict: atom.answers[0]?.label, round: `${round.id ?? rounds.length - index}/${atom.index}`,
+    text: atom.text, verdict: atom.answers[0]?.label, round: `${round.id ?? index + 1}/${atom.index}`,
   })));
   if (clues.length) return clues;
   // 只有 feedback 的旧记录，按轮次倒序，轮内保留原始顺序。
@@ -121,9 +132,9 @@ export type VerificationRow = {
 };
 export type LocalVerification = { id: string; afterRound: number; complete: boolean; legacy?: boolean };
 
-/** 检定只展示公开的布尔结果；已看破卡在后续检定中沿用已知状态。 */
+/** 检定只展示公开结果；已看破卡在后续检定中沿用已知状态，检定失败单列为“失败”。 */
 export function verificationRows(cards: GuessCard[], local?: LocalVerification, inFlight = false): VerificationRow[] {
-  const events = new Map<string, { afterRound: number; createdAt?: string; order: number; values: Map<number, boolean> }>();
+  const events = new Map<string, { afterRound: number; createdAt?: string; order: number; values: Map<number, boolean | "failed"> }>();
   for (const card of cards) {
     const occurrences = new Map<number, number>();
     for (const result of card.verifies ?? []) {
@@ -131,24 +142,25 @@ export function verificationRows(cards: GuessCard[], local?: LocalVerification, 
       occurrences.set(result.round, occurrence + 1);
       const id = result.id ?? `legacy:${result.round}:${occurrence}`;
       const event = events.get(id) ?? { afterRound: result.round, createdAt: result.created_at, order: occurrence, values: new Map() };
-      event.values.set(card.index, result.cracked);
+      event.values.set(card.index, result.valid === false ? "failed" : result.cracked);
       events.set(id, event);
     }
   }
   if (local && !events.has(local.id)) events.set(local.id, {
     afterRound: local.afterRound, order: Infinity,
-    values: new Map(local.complete && local.legacy ? cards.map(card => [card.index, card.cracked]) : []),
+    values: new Map(local.complete && local.legacy ? cards.map((card) => [card.index, card.cracked]) : []),
   });
   const known = new Set<number>();
   const ordered = [...events].sort(([, a], [, b]) => a.afterRound - b.afterRound ||
     (a.createdAt && b.createdAt ? a.createdAt.localeCompare(b.createdAt) : a.order - b.order));
   return ordered.map(([id, event], index) => ({
     id, afterRound: event.afterRound, createdAt: event.createdAt,
-    answers: [...cards].sort((a, b) => a.index - b.index).map(card => {
+    answers: [...cards].sort((a, b) => a.index - b.index).map((card) => {
       const result = event.values.get(card.index);
-      if (result) known.add(card.index);
+      if (result === true) known.add(card.index);
       const pending = (local?.id === id && !local.complete) || (inFlight && index === ordered.length - 1);
-      return { cardIndex: card.index, label: known.has(card.index) ? "看破" : result === false ? "未看破" : pending ? "检定中" : "无结果" };
+      const label = known.has(card.index) ? "看破" : result === "failed" ? "失败" : result === false ? "未看破" : pending ? "检定中" : "无结果";
+      return { cardIndex: card.index, label };
     }),
   }));
 }

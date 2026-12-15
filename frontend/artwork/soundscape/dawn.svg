@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 144" fill="#302a23" stroke-linecap="round">
+  <title>看破 · 云开见日</title>
+  <style>
+    .sun{animation:light 1.5s ease-out both}
+    .left{animation:drift 1.4s ease-out both}
+    .right{animation:east 1.8s ease-out both}
+    .flight{animation:soar 2s ease-out both}
+    @keyframes light{from{opacity:0;transform:translateY(20px)}}
+    @keyframes drift{from{transform:translateX(42px);opacity:.9}}
+    @keyframes east{from{transform:translateX(-37px);opacity:.9}}
+    @keyframes soar{0%,22%{opacity:0;transform:translate(-19px,23px)}}
+    @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+  </style>
+  <defs>
+    <filter id="edge" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+      <feTurbulence baseFrequency=".23 .31" type="fractalNoise" numOctaves="4" seed="9" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="2.3" xChannelSelector="R" yChannelSelector="G" result="edge"/>
+      <feColorMatrix in="n" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  2 1.5 1.5 0 -1.44"/>
+      <feComposite in="edge" operator="in"/>
+    </filter>
+  </defs>
+  <g filter="url(#edge)">
+    <circle class="sun" cx="116" cy="51" r="26" fill="#b4381d"/>
+    <path fill="#746c57" opacity=".36" d="M25 104L76 64 83 67 95 48 110 64 115 60 157 99 114 83 89 94Z"/>
+    <path class="right" opacity=".74" d="M75 112L118 74 127 75 148 57 151 66 162 70 191 102 145 81 128 93 136 77Z"/>
+    <path class="left" d="M12 102L44 68 47 72 61 57 76 87 106 105 60 86 53 74 38 91 57 79 42 100 46 91Z"/>
+    <path d="M9 114Q47 107 96 113L46 115ZM99 106L179 94 193 104 158 102ZM60 123L151 112 120 120Z" opacity=".65"/>
+    <path d="M28 97Q83 72 165 88Q109 86 28 97M119 100Q140 86 181 90L130 96Z" fill="#f3e7d0" opacity=".9"/>
+  </g>
+  <path class="flight" d="M35 39Q43 36 50 40Q54 32 69 31Q56 36 51 45Q45 40 35 39M72 22Q78 20 80 24Q84 18 94 19Q84 21 81 27Z"/>
+</svg>

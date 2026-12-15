@@ -7,6 +7,11 @@
  * 没有来处返回 null —— 调用方自行决定回落地址。
  */
 export function returnTo(state: unknown): string | null {
-  const from = (state as { from?: { pathname?: unknown } } | null)?.from;
-  return typeof from?.pathname === "string" && from.pathname.startsWith("/") ? from.pathname : null;
+  const from = (state as { from?: { pathname?: unknown; search?: unknown; hash?: unknown } } | null)?.from;
+  const path = from?.pathname;
+  if (!from || typeof path !== "string" || !path.startsWith("/") || path.startsWith("//") ||
+      /[\\?#]/.test(path) || [...path].some(char => char <= " ")) return null;
+  const search = typeof from.search === "string" && from.search.startsWith("?") ? from.search : "";
+  const hash = typeof from.hash === "string" && from.hash.startsWith("#") ? from.hash : "";
+  return path + search + hash;
 }

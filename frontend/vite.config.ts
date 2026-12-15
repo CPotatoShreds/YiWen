@@ -18,8 +18,18 @@ export default defineConfig({
     port: 5174,
     allowedHosts: ['frp-fun.com'],
     proxy: {
+      '^/api/((admin/)?levels|scenario-challenges|llm(-profiles)?|scenario-rosters/[^/]+/challenges)(/|[?]|$)': {
+        target: process.env.AI_API_TARGET || 'http://127.0.0.1:8111',
+        configure(proxy) {
+          proxy.on('proxyReq', (out, req) => {
+            out.removeHeader('x-llm-user')
+            out.setHeader('x-real-ip', req.socket.remoteAddress ?? '')
+            out.setHeader('x-forwarded-proto', 'http')
+          })
+        },
+      },
       '/api': {
-        target: 'http://127.0.0.1:8102',
+        target: process.env.PLATFORM_API_TARGET || 'http://127.0.0.1:8102',
         changeOrigin: true,
       },
     },

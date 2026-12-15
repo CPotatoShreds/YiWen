@@ -17,6 +17,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Readiness Check */
+        get: operations["readiness_check_api_ready_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/register": {
         parameters: {
             query?: never;
@@ -26,10 +43,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Register
-         * @description 注册：邮箱必填但不做验证（找回密码凭证）；换绑/更正邮箱走验证流程。
-         */
+        /** Register */
         post: operations["register_api_auth_register_post"];
         delete?: never;
         options?: never;
@@ -63,10 +77,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Refresh
-         * @description 旋转刷新令牌：旧令牌作废、签发新对。已旋转令牌再次出现按泄露处理，全量吊销。
-         */
+        /** Refresh */
         post: operations["refresh_api_auth_refresh_post"];
         delete?: never;
         options?: never;
@@ -98,18 +109,29 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Me
-         * @description 当前用户。
-         */
+        /** Me */
         get: operations["me_api_auth_me_get"];
         put?: never;
         post?: never;
-        /**
-         * Delete Me
-         * @description 账号注销（P3）：软删 + 匿名化。创作内容保留但归属显示为已注销。
-         */
+        /** Delete Me */
         delete: operations["delete_me_api_auth_me_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/me/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Update Onboarding */
+        post: operations["update_onboarding_api_auth_me_onboarding_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -135,7 +157,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/auth/forgot-password": {
+    "/api/auth/me/password": {
         parameters: {
             query?: never;
             header?: never;
@@ -143,66 +165,9 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
-        /**
-         * Forgot Password
-         * @description 发起密码找回。无论邮箱是否存在一律 202，不泄露账号注册情况。
-         */
-        post: operations["forgot_password_api_auth_forgot_password_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/reset-password": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Reset Password */
-        post: operations["reset_password_api_auth_reset_password_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/me/email": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Request Email Bind
-         * @description 申请绑定/换绑邮箱：向新邮箱发验证链接，验证通过才落库。
-         */
-        post: operations["request_email_bind_api_auth_me_email_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/verify-email": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Verify Email */
-        post: operations["verify_email_api_auth_verify_email_post"];
+        /** Change Password */
+        put: operations["change_password_api_auth_me_password_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -439,57 +404,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/creator/scenario-rosters/{roster_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Creator Get Roster Alias */
-        get: operations["creator_get_roster_alias_api_creator_scenario_rosters__roster_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/creator/scenario-rosters/{roster_id}/copy": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Creator Copy Roster Alias */
-        post: operations["creator_copy_roster_alias_api_creator_scenario_rosters__roster_id__copy_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/creator/scenario-rosters/{roster_id}/delete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Creator Delete Roster Alias */
-        post: operations["creator_delete_roster_alias_api_creator_scenario_rosters__roster_id__delete_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/scenarios": {
         parameters: {
             query?: never;
@@ -552,260 +466,6 @@ export interface paths {
         get: operations["public_rosters_api_scenarios__scenario_ref__rosters_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/scenarios/rosters/{roster_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Public Roster */
-        get: operations["public_roster_api_scenarios_rosters__roster_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/scenario-rosters/{roster_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Public Roster Alias */
-        get: operations["public_roster_alias_api_scenario_rosters__roster_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/scenario-rosters/{roster_id}/challenges": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create Challenge */
-        post: operations["create_challenge_api_scenario_rosters__roster_id__challenges_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/scenario-challenges/{challenge_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Challenge Detail */
-        get: operations["challenge_detail_api_scenario_challenges__challenge_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/scenario-challenges/{challenge_id}/stream": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Challenge Stream
-         * @description 小天下集推演实时流：推演正文（仅对该局已解锁者）与己方叙述逐字转写（阶段进度由前端轮询驱动）。
-         */
-        get: operations["challenge_stream_api_scenario_challenges__challenge_id__stream_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/scenario-challenges/{challenge_id}/actions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Challenge Action */
-        post: operations["challenge_action_api_scenario_challenges__challenge_id__actions_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/scenario-challenges/{challenge_id}/guess": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Challenge Guess */
-        post: operations["challenge_guess_api_scenario_challenges__challenge_id__guess_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/scenario-challenges/{challenge_id}/guess/verify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Challenge Verify */
-        post: operations["challenge_verify_api_scenario_challenges__challenge_id__guess_verify_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/scenario-challenges/{challenge_id}/derive": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Challenge Derive */
-        post: operations["challenge_derive_api_scenario_challenges__challenge_id__derive_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/llm-profiles/public-key": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Public Key
-         * @description 前端 jsencrypt 加密 api_key 所需的 RSA 公钥（公开信息，无需登录）。
-         */
-        get: operations["public_key_api_llm_profiles_public_key_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/llm-profiles": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Profiles */
-        get: operations["list_profiles_api_llm_profiles_get"];
-        put?: never;
-        /** Create Profile */
-        post: operations["create_profile_api_llm_profiles_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/llm-profiles/{profile_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Update Profile */
-        put: operations["update_profile_api_llm_profiles__profile_id__put"];
-        post?: never;
-        /** Delete Profile */
-        delete: operations["delete_profile_api_llm_profiles__profile_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/llm-profiles/{profile_id}/activate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Activate Profile */
-        post: operations["activate_profile_api_llm_profiles__profile_id__activate_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/llm-profiles/{profile_id}/test": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Test Profile
-         * @description 真实调一次 {base_url}/chat/completions（max_tokens=5）验证可用性，返回 ok/detail。
-         *
-         *     只 GET /models 会假阳性：中转站常放行列表、但真推理被拒（403），故必须走真实推理路径。
-         *     请求头 UA 与 build_chat_model 一致（ynfight/0.2）：个别中转站 WAF 拦 openai SDK 官方 UA，
-         *     用 python-httpx 默认 UA 会得出与实战不一致的结果。200 响应还会校验是否为有效 JSON 补全
-         *     （返回网页 HTML 的 200 不算数，常见于 base_url 缺 /v1）。
-         */
-        post: operations["test_profile_api_llm_profiles__profile_id__test_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1045,6 +705,13 @@ export interface components {
             /** Understanding */
             understanding: string;
             /**
+             * Understanding Pending
+             * @default false
+             */
+            understanding_pending: boolean;
+            /** Understanding Failure Reason */
+            understanding_failure_reason?: string | null;
+            /**
              * Created At
              * Format: date-time
              */
@@ -1095,45 +762,12 @@ export interface components {
             /** Is Admin */
             is_admin?: boolean | null;
         };
-        /** BindEmailRequest */
-        BindEmailRequest: {
-            /** Email */
-            email: string;
-        };
-        /** ChallengeIn */
-        ChallengeIn: {
-            /**
-             * Character Id
-             * Format: uuid
-             */
-            character_id: string;
-        };
-        /** ChallengeOut */
-        ChallengeOut: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * Roster Id
-             * Format: uuid
-             */
-            roster_id: string;
-            /**
-             * Scenario Id
-             * Format: uuid
-             */
-            scenario_id: string;
-            /** Status */
-            status: string;
-            /**
-             * Is Trial
-             * @default false
-             */
-            is_trial: boolean;
-            /** Created At */
-            created_at?: string | null;
+        /** ChangePasswordRequest */
+        ChangePasswordRequest: {
+            /** Password */
+            password: string;
+            /** New Password */
+            new_password: string;
         };
         /** CharacterCreate */
         CharacterCreate: {
@@ -1210,10 +844,7 @@ export interface components {
         };
         /** DeleteAccountRequest */
         DeleteAccountRequest: {
-            /**
-             * Password
-             * @description 确认口令
-             */
+            /** Password */
             password: string;
         };
         /** EndpointStat */
@@ -1225,82 +856,23 @@ export interface components {
             /** Avg Ms */
             avg_ms: number;
         };
-        /** ForgotPasswordRequest */
-        ForgotPasswordRequest: {
-            /** Email */
-            email: string;
-        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
-        /** LlmProfileCreate */
-        LlmProfileCreate: {
+        /** InquiryJobOut */
+        InquiryJobOut: {
             /**
-             * Label
-             * @description 方案名称
+             * Kind
+             * @enum {string}
              */
-            label: string;
+            kind: "guess" | "verify";
             /**
-             * Provider
-             * @description 预设标签（仅展示/填 base_url）
-             * @default openai
+             * Challenge Id
+             * Format: uuid
              */
-            provider: string;
-            /**
-             * Base Url
-             * @description OpenAI 兼容端点
-             */
-            base_url: string;
-            /**
-             * Api Key
-             * @description API 密钥
-             */
-            api_key: string;
-            /**
-             * Model
-             * @description 默认模型
-             */
-            model: string;
-        };
-        /** LlmProfileOut */
-        LlmProfileOut: {
-            /** Id */
-            id: number;
-            /** Label */
-            label: string;
-            /** Provider */
-            provider: string;
-            /** Base Url */
-            base_url: string;
-            /** Model */
-            model: string;
-            /** Has Api Key */
-            has_api_key: boolean;
-            /** Is Active */
-            is_active: boolean;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-        };
-        /** LlmProfileUpdate */
-        LlmProfileUpdate: {
-            /** Label */
-            label?: string | null;
-            /** Provider */
-            provider?: string | null;
-            /** Base Url */
-            base_url?: string | null;
-            /**
-             * Api Key
-             * @description 留空/None 表示保留原值
-             */
-            api_key?: string | null;
-            /** Model */
-            model?: string | null;
+            challenge_id: string;
         };
         /** LlmTraceDetailOut */
         LlmTraceDetailOut: {
@@ -1378,6 +950,77 @@ export interface components {
             /** By Operation */
             by_operation: components["schemas"]["LlmTraceOpStat"][];
         };
+        /** OnboardingUpdate */
+        OnboardingUpdate: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "start" | "finish";
+        };
+        /** PublicRosterOut */
+        PublicRosterOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Scenario Id
+             * Format: uuid
+             */
+            scenario_id: string;
+            /** Owner Name */
+            owner_name: string;
+            /** Name */
+            name: string;
+            /** Character Name */
+            character_name: string;
+            /** Character Bio */
+            character_bio: string;
+            /** Ability Count */
+            ability_count: number;
+            /** Challenge Count */
+            challenge_count: number;
+            /** Challenger Win Rate */
+            challenger_win_rate?: number | null;
+            /** First Victory Avg Challenges */
+            first_victory_avg_challenges?: number | null;
+            /** State */
+            state: string;
+            /** Published At */
+            published_at?: string | null;
+        };
+        /** PublicScenarioOut */
+        PublicScenarioOut: {
+            /** Name */
+            name: string;
+            /** Subtitle */
+            subtitle: string;
+            /** Introduction */
+            introduction: string;
+            /** Background */
+            background: string;
+            /** Rules */
+            rules: string[];
+            /** Victory Condition */
+            victory_condition: string;
+            /** Judgement Rules */
+            judgement_rules: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Status */
+            status: string;
+            /** Published At */
+            published_at?: string | null;
+            /** Created At */
+            created_at?: string | null;
+        };
         /** RefreshRequest */
         RefreshRequest: {
             /** Refresh Token */
@@ -1402,13 +1045,6 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
-        };
-        /** ResetPasswordRequest */
-        ResetPasswordRequest: {
-            /** Token */
-            token: string;
-            /** New Password */
-            new_password: string;
         };
         /** RosterIn */
         RosterIn: {
@@ -1435,8 +1071,6 @@ export interface components {
              * Format: uuid
              */
             scenario_id: string;
-            /** Owner Id */
-            owner_id: number;
             /** Owner Name */
             owner_name: string;
             /** Name */
@@ -1445,8 +1079,6 @@ export interface components {
             character_name: string;
             /** Character Bio */
             character_bio: string;
-            /** Guidance */
-            guidance: string;
             /** Ability Count */
             ability_count: number;
             /** Challenge Count */
@@ -1459,6 +1091,10 @@ export interface components {
             state: string;
             /** Published At */
             published_at?: string | null;
+            /** Owner Id */
+            owner_id: number;
+            /** Guidance */
+            guidance: string;
         };
         /** ScenarioChallengeHistoryOut */
         ScenarioChallengeHistoryOut: {
@@ -1537,25 +1173,29 @@ export interface components {
             slug: string;
             /** Status */
             status: string;
-            /** Created By */
-            created_by: number;
             /** Published At */
             published_at?: string | null;
             /** Created At */
             created_at?: string | null;
+            /** Created By */
+            created_by: number;
         };
         /** ScenarioRosterDetailOut */
         ScenarioRosterDetailOut: {
-            scenario: components["schemas"]["ScenarioOut"];
-            roster: components["schemas"]["RosterOut"];
-            /** Viewer Role */
-            viewer_role: string;
+            scenario: components["schemas"]["PublicScenarioOut"];
+            roster: components["schemas"]["PublicRosterOut"];
+            /**
+             * Viewer Role
+             * @enum {string}
+             */
+            viewer_role: "owner" | "challenger";
             my_progress?: components["schemas"]["ScenarioRosterProgressOut"] | null;
             /** My Challenges */
             my_challenges?: components["schemas"]["ScenarioChallengeHistoryOut"][];
         };
         /** ScenarioRosterProgressOut */
         ScenarioRosterProgressOut: {
+            job?: components["schemas"]["InquiryJobOut"] | null;
             /**
              * Roster Id
              * Format: uuid
@@ -1635,8 +1275,6 @@ export interface components {
             id: number;
             /** Username */
             username: string;
-            /** Email */
-            email?: string | null;
             /** Is Admin */
             is_admin: boolean;
             /**
@@ -1644,23 +1282,17 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Onboarding Status
+             * @enum {string}
+             */
+            onboarding_status: "pending" | "started" | "done";
         };
         /** UserRegister */
         UserRegister: {
-            /**
-             * Username
-             * @description 异闻师名号
-             */
+            /** Username */
             username: string;
-            /**
-             * Email
-             * @description 邮箱（找回密码凭证，注册不验证）
-             */
-            email: string;
-            /**
-             * Password
-             * @description 口令
-             */
+            /** Password */
             password: string;
         };
         /** ValidationError */
@@ -1676,11 +1308,6 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
-        /** VerifyEmailRequest */
-        VerifyEmailRequest: {
-            /** Token */
-            token: string;
-        };
     };
     responses: never;
     parameters: never;
@@ -1691,6 +1318,26 @@ export interface components {
 export type $defs = Record<string, never>;
 export interface operations {
     health_check_api_health_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    readiness_check_api_ready_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -1891,6 +1538,39 @@ export interface operations {
             };
         };
     };
+    update_onboarding_api_auth_me_onboarding_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     export_me_api_auth_me_export_get: {
         parameters: {
             query?: never;
@@ -1911,7 +1591,7 @@ export interface operations {
             };
         };
     };
-    forgot_password_api_auth_forgot_password_post: {
+    change_password_api_auth_me_password_put: {
         parameters: {
             query?: never;
             header?: never;
@@ -1920,125 +1600,16 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ForgotPasswordRequest"];
+                "application/json": components["schemas"]["ChangePasswordRequest"];
             };
         };
         responses: {
             /** @description Successful Response */
-            202: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    reset_password_api_auth_reset_password_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ResetPasswordRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    request_email_bind_api_auth_me_email_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BindEmailRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    verify_email_api_auth_verify_email_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VerifyEmailRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -2727,97 +2298,6 @@ export interface operations {
             };
         };
     };
-    creator_get_roster_alias_api_creator_scenario_rosters__roster_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                roster_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RosterOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    creator_copy_roster_alias_api_creator_scenario_rosters__roster_id__copy_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                roster_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RosterOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    creator_delete_roster_alias_api_creator_scenario_rosters__roster_id__delete_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                roster_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     public_scenarios_api_scenarios_get: {
         parameters: {
             query?: never;
@@ -2833,7 +2313,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ScenarioOut"][];
+                    "application/json": components["schemas"]["PublicScenarioOut"][];
                 };
             };
         };
@@ -2887,7 +2367,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ScenarioOut"];
+                    "application/json": components["schemas"]["PublicScenarioOut"];
                 };
             };
             /** @description Validation Error */
@@ -2918,511 +2398,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RosterOut"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    public_roster_api_scenarios_rosters__roster_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                roster_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RosterOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    public_roster_alias_api_scenario_rosters__roster_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                roster_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RosterOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_challenge_api_scenario_rosters__roster_id__challenges_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                roster_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ChallengeIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ChallengeOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    challenge_detail_api_scenario_challenges__challenge_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                challenge_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    challenge_stream_api_scenario_challenges__challenge_id__stream_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                challenge_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    challenge_action_api_scenario_challenges__challenge_id__actions_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                challenge_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    challenge_guess_api_scenario_challenges__challenge_id__guess_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                challenge_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    challenge_verify_api_scenario_challenges__challenge_id__guess_verify_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                challenge_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    challenge_derive_api_scenario_challenges__challenge_id__derive_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                challenge_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    public_key_api_llm_profiles_public_key_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-        };
-    };
-    list_profiles_api_llm_profiles_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LlmProfileOut"][];
-                };
-            };
-        };
-    };
-    create_profile_api_llm_profiles_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LlmProfileCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LlmProfileOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_profile_api_llm_profiles__profile_id__put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                profile_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LlmProfileUpdate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LlmProfileOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_profile_api_llm_profiles__profile_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                profile_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    activate_profile_api_llm_profiles__profile_id__activate_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                profile_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LlmProfileOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    test_profile_api_llm_profiles__profile_id__test_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                profile_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["PublicRosterOut"][];
                 };
             };
             /** @description Validation Error */

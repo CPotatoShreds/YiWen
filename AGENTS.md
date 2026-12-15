@@ -54,18 +54,23 @@ For multi-step tasks, state a brief plan:
 Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
 These guidelines are working if: fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
 
-## 项目交接要点（已核验，2026-09-18 随结构重构更新）
+## 项目交接要点
+
+### 正式上线前的开发期约定
+
+在项目负责人明确宣布正式上线之前，按尚无正式用户的项目开发。数据库、迁移和架构任务先按本段判断。旧测试账号和玩家资产用经过恢复验证的整库备份保全。现役开发库可以从空库重建，以最简洁的现役表结构和业务流程为准。旧测试数据、旧版接口、历史执行器和旧 UI 的兼容性无需作为开发约束。生产发布及服务器改造由项目负责人另行提出。
 
 ### 项目定位与技术栈
 
 - `ynfight` 是“异闻录”AI 奇术对战平台（现役玩法为「小天下集」）：异闻师创建奇术、装配奇人，向公开刻印发起挑战；LLM 依据双方奇术与策略一次性推演对决并检定胜利条件，挑战者可依据推演与逐轮点评猜刻印实际奇术，全部看破后解锁推演全文。
 - 后端是 Python 3.12 + FastAPI + async SQLAlchemy 2.x + Pydantic v2 + Alembic，由 `uv` 管理依赖，代码主要在 `app/api/`、`app/models/`、`app/schemas/`、`app/services/`。
 - 前端是 `frontend/` 下的 React + TypeScript + Vite，使用纯 CSS（`frontend/src/index.css`），依赖由 npm 和 `frontend/package-lock.json` 管理。
-- 开发数据库默认是 Docker PostgreSQL；测试使用独立测试库。数据库结构变更必须通过 `migrations/versions/` 的 Alembic 迁移完成。
+- 开发数据库默认是 Docker PostgreSQL 的 `ynfight_dev`，测试使用独立测试库。使用 `migrations/versions/` 的 Alembic 基线与后续迁移管理数据库结构。开发期可按上述约定重新建立空库基线。
 
 ### 启动与验证
 
-- 正常启动顺序由根目录 `dev.bat` 负责：`docker compose up -d` → `uvicorn` 后端 `8102` → Vite 前端 `5174`。API 文档为 `http://localhost:8102/api/docs`，前端为 `http://localhost:5174`。
+- 根目录 `dev.bat` 启动 PostgreSQL 和 Redis，创建 `ynfight_dev` 并运行 `alembic upgrade head`，随后启动已配置的 Go 网关、FastAPI 和 Vite。API 文档为 `http://localhost:8102/api/docs`，前端为 `http://localhost:5174`。
+- 需要运行模型功能时，从 `.env.gateway.example` 创建 `.env.gateway` 并按模板生成存储密钥。`dev.bat` 会在数据库迁移后启动并等待网关就绪。
 - 启动前必须确认 Docker Desktop、`.venv` 和前端 npm 依赖可用；端口被占用时先确认旧进程归属，不要盲目杀进程。
 - 前端依赖只能使用 npm：安装或恢复依赖使用 `cd frontend; npm ci`（严格按 `package-lock.json`），不要对这个项目运行 pnpm。
 - 后端依赖使用 `uv sync`；执行前先停止正在运行的 Python 服务，避免 Windows 文件锁导致虚拟环境损坏。
@@ -73,21 +78,20 @@ These guidelines are working if: fewer unnecessary changes in diffs, fewer rewri
 
 ### 后端分层规矩（2026-09-18 确立）
 
-- **同名成对**：`app/services/nodes/<域>/` = 该域的 LLM 节点声明（NodeSpec/提示词/schema/`build_*`）；`app/services/<域>/` = 该域的服务（编排/缓存/运行时）。现役三对：`ability`（比对缓存/槽位编排）、`guess`（猜词管道）、`scenario`（挑战流程）。
-- **编排属 services，路由只做 HTTP 壳**：后台编排协程在 `app/services/scenario/flows.py`；对外脱敏纯函数在 `app/services/scenario/views.py`；`api/routes/scenario_domain.py` 只做参数校验与响应组装。依赖方向永远是 api → services，绝不反向。
+- Python 维护账号、资产、卷、刻印、平台视图与个人数据导出。依赖方向为 api → services。`app/services/ai_jobs.py` 在业务事务内提交奇术理解和注销清理任务。
+- Go `gateway/` 承接所有用户 AI 接口和完整工作流。Vite 与生产 Nginx 同源分流到 8111，内部 8110 提供健康检查和受保护的指标。两个服务共用 `SECRET_KEY`。
 - **单件根级、多件成包**：横切单文件工具放 services 根（如 `mail.py`）；内容多文件才立包（如 `llm/`）。域不再使用单文件包。
 - **已删除域不要复活**：battle、loadout、board、collection（旧收藏集对战）、friend、leaderboard、notification、anecdote、prompt_debug、管理员试验场（test_battle/test_* 表）均已移除；遇到旧文档或 `__pycache__` 提及它们，以代码现状为准。
-- 后台任务：业务代码 `dispatch("任务名", ...)` 派发，inline 与 arq 双模式共用 `services/scenario/tasks_registry.py` 注册表；现役任务：scenario_prepare（比对）、scenario_deduction（推演站）、scenario_narration（叙述站）、scenario_judgement（检定站）、guess_round、guess_verify。推演三站解耦（2026-10-02）：推演站产全文落 `deduction_text` 列后扇出叙述+检定，后到者结算；术语上「上帝视角」已更名「推演」、视角转写更名「叙述」（提示词正文冻结不改，SSE 事件为 deduction_chunk/narration_chunk/narration_snapshot（另有 deduction_snapshot 供断线重连；推演正文只对该局已解锁者下发，未解锁者推演期零事件），API 字段 `omniscient`/`god_unlocked` 为兼容保留旧名）。
-- `app/services/guess/pipeline.py` 是猜词管道：切分（纯正则）→ 原子×奇术并发配对 → 玩家主动检定三环节，回调式逐结果落库。
-- `app/services/llm/reliability.py` 统一收口所有 LLM 调用（硬超时、退避重试、并发闸、llm_traces 追踪）；新增 LLM 调用必须沿用这层。
-- LLM 配置默认来自 `.env` 的 `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL`（OpenAI 兼容协议，不区分 provider）；用户自配方案（llm_profiles，api_key 经 Fernet 加密落库）可覆盖默认。不要把密钥写入代码、测试或提交。
+- `llm_gateway.jobs` 每条业务命令一行，抢占租约、版本检查、断点和结算由 Go 负责。新手引导复用异闻录和正式第一关，注册事务发放 100 点。推演依次执行分支终审、结构化骨架和三路转写，胜负依骨架判定，只补缺失视角。SSE 保留 `deduction_chunk`，API 保留 `omniscient` 和 `god_unlocked`，全局正文只发给本局已解锁者。
+- `gateway/internal/workflow/nodes.json` 随程序嵌入，Python 冻结声明用于离线核验。运行 `uv run pytest tests/test_prompt_contract.py` 和 Go 的 `TestFrozenTemplates` 校验现役模板与渲染结果。
+- 仅 Go 读取 `.env.gateway` 的厂商凭证、存储密钥、费率和预算。用户只能选择目录中的官方端点与模型，密钥加密存储。未看破的对方奇术只能使用平台凭证。禁止向代码、测试或提交写入真实密钥。
 
 ### 不可随意修改的内容
 
 - `app/services/nodes/`（含 `nodes/ability/understanding.py`）中的推演、判定、转写、猜词与三相奇术理论提示词是用户手调内容，默认冻结；任何提示词文字、示例、约束或措辞调整必须先征得用户同意。移动文件、修正 docstring 中的模块指引不受此限，但提示词常量必须逐字节保持（迁移后用脚本比对验证）。
 - 前端遵循古镇纸墨风：宣纸暖白、暖炭墨、朱砂主色，命中态克制使用墨绿；禁止 emoji、紫蓝渐变和 Tailwind/Framer Motion，图标使用 `frontend/src/components/icons.tsx`。
 - 后端字段名和 API 路径保持英文稳定；用户可见术语遵循说书语系，完整清单见 `docs/product-design.md` 开头的术语字典（唯一真相），现役条目为：小天下集（若干卷的集合）、卷、立卷（创建卷，落库为草稿）、奇人刻印（短称「刻印」，创建动作也叫「刻印」）、对局、推演（LLM 行迹演算）、奇术、奇人、异闻师、道出猜测、看破、挑战者 / 刻印（侧别）。原「情景/卷册/阵容/排布阵容/挑战记录/异闻（指条目时）/守方」等旧称一律退役（界面文案、代码注释、现役文档三处口径一致）——「异闻」只留在产品名「异闻录」与身份称谓「异闻师」里。
-- 不要为了“整理”删除历史字段或旧数据兼容逻辑（如存量 JSON 的“半对”判定、`snippet` 字段回退）。删列/删表类改动必须先核对模型、迁移和数据实况，并征得用户同意。
+- 删列或删表前核实现役读写与数据实况。开发期可以把已退役的结构移出现役基线。删除或覆盖现有数据库、备份及资产仍须获得明确授权。
 
 ### 协作与工作区
 

@@ -9,8 +9,8 @@ from app.main import app
 
 def _new_user(client) -> str:
     uname = "testabil_" + uuid4().hex[:8]
-    client.post("/api/auth/register", json={"username": uname, "email": f"{uname}@test.dev", "password": "secret123"})
-    return client.post("/api/auth/login", json={"username": uname, "email": f"{uname}@test.dev", "password": "secret123"}).json()["access_token"]
+    client.post("/api/auth/register", json={"username": uname,"password": "secret123"})
+    return client.post("/api/auth/login", json={"username": uname,"password": "secret123"}).json()["access_token"]
 
 
 def test_create_list_update_delete():

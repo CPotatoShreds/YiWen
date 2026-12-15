@@ -36,6 +36,8 @@ class AbilityOut(BaseModel):
     effect: str
     detail: str
     understanding: str
+    understanding_pending: bool = False
+    understanding_failure_reason: str | None = None
     created_at: datetime
     updated_at: datetime
     model_config = {"from_attributes": True}

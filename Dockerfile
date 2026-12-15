@@ -29,10 +29,10 @@ RUN chmod +x entrypoint.sh
 # Frontend build output from stage 1
 COPY --from=frontend-builder /src/frontend/dist ./static/
 
-# Persistent state（SECRET_KEY、行迹 md、日志，挂卷 /app/data）
+# Persistent application logs
 RUN mkdir -p /app/data
 
-# Runtime（SSE 事件总线已走 Redis，多 worker/多副本可用；默认单进程起步，需扩容时调整启动命令）
+# Platform API and frontend assets
 EXPOSE 8102
 ENV HOST=0.0.0.0
 ENV PORT=8102

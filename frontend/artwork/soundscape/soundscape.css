@@ -1,0 +1,65 @@
+.folio { grid-template-columns:minmax(0,1fr) 23%; align-items:center; gap:4vw; margin:2rem 0 }
+.painting { position:relative; box-shadow:0 8px 19px -12px #442a136e }
+.painting img { display:block; width:100%; height:auto }
+.poem {
+  position:absolute; top:16%; left:11%; writing-mode:vertical-rl;
+  font:clamp(14px,1.37vw,24px)/1.6 KaiTi,STKaiti,serif;
+}
+.poem h2 { font-size:clamp(26px,3.8vw,64px); color:#30291f; line-height:1.3; border:none; margin:0; padding:0 }
+.poem p { margin:.2em .65em; letter-spacing:.24em }
+.poem span {
+  background:#9e3321; color:#fff2da; font-size:.86em; border:3px double #f4d8b1;
+  padding:.28em .12em; height:fit-content; line-height:1.1; transform:rotate(5deg); margin-top:.55em;
+}
+h3 { margin:0; font:normal 1.55rem KaiTi,STKaiti,serif; letter-spacing:.18em }
+.choices { display:grid; margin:1rem 0; border-block:1px solid #cdbfa6; padding:.5rem 0 }
+.choices button { display:flex; align-items:center; gap:1.15em; letter-spacing:.12em }
+.choices button[aria-pressed=true]::after { content:""; width:6px; height:6px; background:currentColor; transform:rotate(45deg) }
+.choices img { width:35%; aspect-ratio:2; object-fit:cover }
+.choices button[aria-pressed=true] img { outline:1px solid #9d3020; outline-offset:2px }
+.listen, .files, .heading { display:flex; align-items:center; gap:1.25rem; flex-wrap:wrap }
+.listen { justify-content:space-between; gap:.45rem; margin-bottom:1.2rem }
+.listen button { color:#fff5e4; background:#973524; padding:.37rem 1.26rem; letter-spacing:.09em }
+.listen button:hover { background:#792416 }
+.listen button[aria-pressed=true] { background:#434c3a }
+.listen span,.heading span,.files { font-size:.91rem; color:#6a5e4d }
+.files a { color:inherit; text-decoration-color:#ad9b80; text-underline-offset:.35em; padding:.3em 0 }
+.files a:hover { color:#9d3020; text-decoration-color:currentColor }
+.samples { display:block; border-top:1px solid #bbac90; padding-top:1.2rem }
+.heading { justify-content:space-between; gap:.7rem }
+#effects { display:grid; grid-template-columns:repeat(4,1fr); margin-top:1.25rem }
+.effect { text-align:center; padding:0 .35rem .65rem }
+.effect + .effect { border-left:1px solid #d4c8b0 }
+.effect .files { justify-content:center; margin-top:.55em }
+.effect button { display:block; width:100%; letter-spacing:.16em; font-weight:bold }
+.effect img { display:block; width:clamp(104px,10vw,156px); height:auto; margin:0 auto .4em }
+.effect button:hover img { filter:contrast(1.25) }
+.effect button.playing { color:#9d3020 }
+#notice { color:#9d3020 }
+@media(max-width:960px) {
+  .folio { grid-template-columns:minmax(0,1fr) 198px; gap:1.4rem }
+  .choices { margin:.5rem 0 }
+  .choices button { gap:.65em; font-size:.95rem }
+  .listen { margin-bottom:.3rem }
+  .listen button { padding:.35rem .75rem }
+  .files { gap:1rem }
+}
+@media(max-width:720px) {
+  .folio { grid-template-columns:1fr; gap:.8rem; margin:1rem 0 }
+  .poem { font-size:clamp(11px,2.8vw,16px) }
+  .poem h2 { font-size:6.2vw }
+  aside { display:grid; grid-template-columns:1fr auto; align-items:center }
+  aside h3 { display:none }
+  .choices { grid-column:1/-1; grid-template-columns:1fr 1fr; border-top:none; padding-top:0; margin-top:0 }
+  .choices button { gap:.55em; letter-spacing:.04em }
+  .choices img { width:33% }
+  .listen { justify-content:flex-start; margin:0 }
+  .listen span { font-size:.8rem }
+  #effects { grid-template-columns:repeat(2,1fr); row-gap:1.25rem }
+  .effect:nth-child(odd) { border-left:none }
+  .effect .files { margin-top:0 }
+  .files { font-size:.85rem; gap:.8rem }
+}
+@media(max-width:365px) {
+  .choices button[aria-pressed=true]::after,.listen span { display:none }
+}

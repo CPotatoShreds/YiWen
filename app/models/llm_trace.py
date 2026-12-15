@@ -22,7 +22,7 @@ class LlmTrace(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     kind: Mapped[str] = mapped_column(String(20), default="background")  # scenario / guess / background
-    operation: Mapped[str] = mapped_column(String(30))  # scenario_* / guess_* / understanding
+    operation: Mapped[str] = mapped_column(String(64))  # scenario_* / guess_* / understanding
     status: Mapped[str] = mapped_column(String(10), default="ok")  # ok / fail
     trace_id: Mapped[str | None] = mapped_column(String(36), nullable=True)  # 业务流关联 id（字符串化）
     request_json: Mapped[object | None] = mapped_column(JSON, nullable=True)  # prompt 消息（list[dict] 或 dict）

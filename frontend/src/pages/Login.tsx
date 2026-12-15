@@ -61,6 +61,7 @@ export default function Login() {
           </div>
         )}
 
+        {location.state?.passwordChanged && <p role="status">密码已修改，请重新登录。</p>}
         <form onSubmit={submit} noValidate>
           <div className="field">
             <label htmlFor="login-username">用户名</label>
@@ -80,7 +81,7 @@ export default function Login() {
           <div className="field">
             <div className="field-label-row">
               <label htmlFor="login-password">密码</label>
-              <Link className="field-link" to="/forgot-password">
+              <Link className="field-link" to="/forgot-password" state={location.state}>
                 忘记密码？
               </Link>
             </div>
@@ -111,7 +112,7 @@ export default function Login() {
         </form>
 
         <p className="auth__foot">
-          还没有账号？<Link to="/register">立即注册</Link>
+          还没有账号？<Link to="/register" state={location.state}>立即注册</Link>
         </p>
         <p className="auth-legal">
           登录即表示同意

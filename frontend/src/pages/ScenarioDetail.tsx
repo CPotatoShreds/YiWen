@@ -1,19 +1,29 @@
+import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
-import { useApiQuery } from "../useApiQuery";
+import { ApiError } from "../api";
+import { scenarioQuery } from "../scenarioQueries";
 import PageShell from "../components/PageShell";
 import { ScrollIcon } from "../components/icons";
 import { SealStamp, CloudDivider } from "../components/Ornaments";
-import type { Scenario } from "../types";
 
+type Scenario = { id: string; slug: string; name: string; subtitle: string; introduction: string; background: string; rules: string[]; victory_condition: string; judgement_rules: string[] };
 type Roster = { id: string; name: string; owner_name: string; character_bio: string; ability_count: number; challenge_count: number; challenger_win_rate: number | null; first_victory_avg_challenges: number | null };
 
 export default function ScenarioDetail() {
-  const { slug } = useParams<{ slug: string }>();
-  const volume = useApiQuery<Scenario>(`/scenarios/${slug}`, !!slug);
-  const rosterQuery = useApiQuery<Roster[]>(`/scenarios/${slug}/rosters`, !!slug);
+  const { slug = "" } = useParams();
+  const path = `/scenarios/${encodeURIComponent(slug)}`;
+  const volume = useQuery(scenarioQuery<Scenario>(path));
+  const rosterList = useQuery(scenarioQuery<Roster[]>(`${path}/rosters`));
   const scenario = volume.data;
-  const rosters = rosterQuery.data ?? [];
-  if (!scenario) return volume.isError ? <div className="ds-state" role="alert"><p>{volume.error.message}</p><button className="btn" onClick={() => void volume.refetch()}>重试</button><Link className="btn" to="/scenarios">返回小天下集</Link></div> : <div className="skeleton" aria-label="载入中" style={{ height: 320 }} />;
+  const missing = volume.error instanceof ApiError && volume.error.status === 404;
+  if (missing || !scenario) {
+    if (volume.isPending) return <div className="skeleton" style={{ height: 320 }} role="status" aria-label="正在读取卷正文" />;
+    return (
+      <PageShell title={missing ? "这一卷不在架上" : "暂时无法读取卷正文"} back={{ to: "/scenarios", label: "返回小天下集" }}>
+        {!missing && <button className="btn btn-ghost" disabled={volume.isFetching} onClick={() => void volume.refetch()}>重试</button>}
+      </PageShell>
+    );
+  }
   const card = (roster: Roster) => (
     <Link className="panel scenario-roster-card scenario-roster-card--link" key={roster.id} to={`/scenarios/${scenario.slug}/rosters/${roster.id}`}>
       <header className="scenario-roster-card__head">
@@ -59,6 +69,7 @@ export default function ScenarioDetail() {
         </div>
       </div>
     </section>
+    {volume.isError && <p className="err" role="status">卷正文暂时无法更新，当前为上次读取的内容。</p>}
     <section className="scenario-roster-section">
       <div className="scenario-roster-section__head">
         <div>
@@ -66,7 +77,14 @@ export default function ScenarioDetail() {
         </div>
       </div>
       <CloudDivider />
-      {rosterQuery.isError ? <div role="alert" className="ds-state"><p>{rosterQuery.error.message}</p><button className="btn" onClick={() => void rosterQuery.refetch()}>重试</button></div> : rosterQuery.isPending ? <p role="status" className="muted">载入中</p> : <div className="scenario-roster-grid">{rosters.length ? rosters.map(card) : <p className="muted">这一卷还没有刻印。</p>}</div>}
+      {rosterList.isError && <>
+        <p className="err" role="alert">暂时无法读取刻印列表。</p>
+        <button className="btn btn-ghost" disabled={rosterList.isFetching} onClick={() => void rosterList.refetch()}>重试刻印列表</button>
+      </>}
+      {rosterList.isPending && <div className="skeleton" style={{ height: 140 }} role="status" aria-label="正在读取刻印" />}
+      {rosterList.data && <div className="scenario-roster-grid">
+        {rosterList.data.length ? rosterList.data.map(card) : !rosterList.isError && <p className="muted">这一卷还没有刻印。</p>}
+      </div>}
     </section>
     </PageShell>
   );

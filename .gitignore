@@ -20,6 +20,7 @@ htmlcov/
 .env
 .env.bak*
 deploy/.env.production
+.env.gateway
 deploy/.env
 
 # 数据库文件
@@ -31,6 +32,8 @@ deploy/.env
 *.sqlite-shm
 *.sqlite3
 *.sql
+!deploy/ai-grants.sql
+!tests/ai-grants.sql
 
 # Node / 前端
 node_modules/

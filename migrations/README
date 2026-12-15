@@ -1,7 +1,7 @@
-# migrations — 数据库结构变更档案
+# migrations — PostgreSQL 基线与迁移
 
-Alembic 迁移目录。`versions/` 里每个文件是数据库结构的一次带编号的变更，
-按 `down_revision` 链成一条单向时间线；已应用的迁移**永不修改、永不删除**。
+`versions/` 从现役空库基线开始，用 `down_revision` 串联后续变更。基线初始化平台和网关的表、约束、索引及正式第一关。
+正式上线前按根目录 `AGENTS.md` 处理开发期重建与归档。上线后按新版本设计存量数据迁移。
 
 ## 常用命令
 
@@ -14,6 +14,6 @@ uv run alembic check                   # 校验模型与库结构是否一致（
 
 ## 规矩
 
-1. 改了 `app/models/` 之后，先 `alembic check` 看漂移，再 autogenerate 出迁移并**人工复核**（自动生成的 downgrade 常有坑，如匿名约束的回滚）。
+1. 改结构时同时核对 ORM 与 Go 读取的数据库对象。使用 `alembic check` 检查 ORM 漂移，并在全新 PostgreSQL 库验证生成的迁移。
 2. 新迁移的 `down_revision` 必须接到当前唯一 head 上，保持单链；迁移文件名与 message 用英文描述变更本身。
-3. 删表/删列属于破坏性操作：先核对数据实况，并征得同意（见仓库根 AGENTS.md）。
+3. 开发期重建使用新的数据库名称。归档及恢复核对通过后切换本地连接。

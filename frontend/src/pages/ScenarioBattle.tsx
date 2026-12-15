@@ -1,50 +1,28 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { scenarioQuery } from "../scenarioQueries";
+import { useEffect, useState } from "react";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
+import type { ChallengeContext } from "./ScenarioRosterDetail";
 import { api } from "../api";
 import { streamEvents } from "../sse";
-import { startScenarioChallenge } from "../scenarioChallenge";
 import { BookIcon, ChevronLeftIcon, RefreshIcon } from "../components/icons";
-import { ScenarioManuscript } from "../components/ScenarioNarrative";
+import { ScenarioManuscript, type NarrationStatus } from "../components/ScenarioNarrative";
 import { InkWriting } from "../components/InkWriting";
 import { BackButton } from "../components/PageShell";
 import {
   STAGE_TEXT,
   isInProgress,
   type Message,
-  type ScenarioHistoryItem,
   type Stage,
 } from "../scenarioModel";
-import type { Character } from "../types";
 
-type Scenario = {
-  id: string;
-  slug: string;
-  name: string;
-  subtitle: string;
-  introduction: string;
-  background: string;
-  rules: string[];
-  victory_condition: string;
-  judgement_rules: string[];
-};
-type RosterContext = {
-  scenario: Scenario;
-  roster: {
-    character_name: string;
-    character_bio: string;
-    ability_count: number;
-    challenger_win_rate: number | null;
-  };
-  viewer_role?: "challenger" | "owner" | "both";
-  my_progress?: { attempts: number; cracked_cards: { index: number; cracked: boolean }[] } | null;
-  my_challenges: ScenarioHistoryItem[];
-};
 type Challenge = {
   id: string;
   status: string;
+  failure_reason?: string;
   created_at?: string;
   is_trial?: boolean;
-  scenario: Scenario;
+  scenario: ChallengeContext["scenario"];
   roster: { character_name: string };
   challenger: { character_id?: string; character_name: string };
   messages: Message[];
@@ -52,97 +30,39 @@ type Challenge = {
   roster_id: string;
   viewer_role?: "challenger" | "owner" | "both";
   god_unlocked?: boolean;
-  derived?: { comparison_report?: string; achieved?: boolean; reason?: string };
+  narration_status?: NarrationStatus;
 };
-type Ability = { id: string; name: string };
+
+function deductionFailure(reason?: string) {
+  if (reason === "budget_exhausted") return "平台日额度已耗尽";
+  if (reason === "budget_pending") return "平台额度正在核销，请稍后再试。";
+  return "推演未能完成，请重新开始。";
+}
 
 const ORDER: Record<Stage, number> = {
   loading: 0,
-  compare: 1,
-  ready: 2,
-  thinking: 3,
-  views: 4,
-  result: 5,
+  thinking: 1,
+  views: 2,
+  result: 3,
 };
 
-/** 挑战状态 → 阶段推导（初载与轮询共用；细阶段由 SSE 事件到达推进）。 */
-const stageFromStatus = (status: string): Stage =>
-  status === "preparing"
-    ? "compare"
-    : status === "resolving"
-      ? "thinking"
-      : status === "won" || status === "lost"
-        ? "result"
-        : "ready";
-
-/**
- * 对战页：归属刻印（擂台）的常驻地址，起笔前后的唯一对战页面。
- * 两段式：起笔前是「对决信息 + 操作台」，点「发起推演」后整页换成「行迹书页」。
- * 单主视角（推演遮挡块 → 己方叙述正文）；往期记录在独立的记录阅读页。
- */
 export default function ScenarioBattle() {
-  const { scenarioSlug, rosterId } = useParams<{ scenarioSlug: string; rosterId: string }>();
-  const [context, setContext] = useState<RosterContext | null>(null);
-  const [characters, setCharacters] = useState<Character[] | null>(null);
-  const [abilities, setAbilities] = useState<Ability[] | null>(null);
-  const [contextToken, setContextToken] = useState(0);
-  const [characterId, setCharacterId] = useState("");
-  const [strategy, setStrategy] = useState("");
-  const [currentId, setCurrentId] = useState<string | null>(null);
+  const { scenarioSlug, rosterId: publicId, levelId } = useParams();
+  const rosterId = levelId || publicId;
+  const [params] = useSearchParams();
+  const requested = params.get("run");
+  const path = levelId ? `/levels/${levelId}` : `/scenarios/${scenarioSlug}/rosters/${rosterId}`;
+  const { data: context, error: contextError, refetch, isFetching } = useQuery(scenarioQuery<ChallengeContext>(path));
+  const live = context?.my_challenges.find(item => isInProgress(item.status));
+  const currentId = context?.my_challenges.find(item => item.id === requested)?.id;
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [stage, setStage] = useState<Stage>("loading");
-  const [view, setView] = useState<"booting" | "draft" | "book">("booting");
+  const [view, setView] = useState<"draft" | "book">("book");
   const [liveDeduction, setLiveDeduction] = useState(""); // 推演正文原文（已解锁者逐字；未解锁者恒空）
   const [liveOwn, setLiveOwn] = useState("");
   const [liveGuardian, setLiveGuardian] = useState(""); // 自己打自己的刻印时，刻印正文同步落墨
   const [streamRetry, setStreamRetry] = useState(0);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const bootedFor = useRef<string | null>(null);
-  const startedHere = useRef(false);
-  const pendingDerive = useRef(false);
-  const deriveRef = useRef<() => void>(() => {});
-
-  // 刻印上下文（擂台）与自家奇人
-  useEffect(() => {
-    if (!scenarioSlug || !rosterId) return;
-    let alive = true;
-    api<RosterContext>(`/scenarios/${scenarioSlug}/rosters/${rosterId}`)
-      .then((data) => alive && setContext(data))
-      .catch((cause: Error) => alive && setError(cause.message));
-    return () => {
-      alive = false;
-    };
-  }, [scenarioSlug, rosterId, contextToken]);
-
-  // 自家奇人与奇术名（后者只用于人物榜的招式摘要，取不到就退化为 —）
-  useEffect(() => {
-    let alive = true;
-    Promise.allSettled([api<Character[]>("/creator/characters"), api<Ability[]>("/creator/abilities")]).then(
-      ([self, arts]) => {
-        if (!alive) return;
-        setCharacters(self.status === "fulfilled" ? self.value : []);
-        setAbilities(arts.status === "fulfilled" ? arts.value : []);
-      },
-    );
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  // 首屏若这座擂台上有未终局的回合，直接续上；没有就停在新局
-  useEffect(() => {
-    if (!context || !rosterId || bootedFor.current === rosterId) return;
-    bootedFor.current = rosterId;
-    const live = context.my_challenges.find((item) => isInProgress(item.status));
-    if (live) {
-      setCharacterId(live.challenger_character_id ?? "");
-      setCurrentId(live.id);
-      return;
-    }
-    setView("draft");
-  }, [context, rosterId]);
-
   // 载入当前回合并订阅实时行迹
   useEffect(() => {
     if (!currentId) {
@@ -157,19 +77,14 @@ export default function ScenarioBattle() {
       .then((data) => {
         if (!alive) return;
         setChallenge(data);
-        const next: Stage = stageFromStatus(data.status);
+        const next: Stage = data.status === "won" || data.status === "lost" ? "result" : "thinking";
         setStage((current) => (ORDER[next] >= ORDER[current] || current === "loading" ? next : current));
-        const prior = data.messages.find((message) => message.role === "challenger");
-        if (prior) setStrategy(prior.text ?? "");
         if (data.status === "failed") {
-          startedHere.current = false;
-          pendingDerive.current = false;
+          setError(deductionFailure(data.failure_reason));
           setView("draft");
           return;
         }
-        // 已进入推演/终局，或策略已落库 → 书页；尚在比对且不是本会话起笔的（刷新续局）→ 操作台
-        if (prior || data.status === "resolving" || data.status === "won" || data.status === "lost") setView("book");
-        else setView(startedHere.current ? "book" : "draft");
+        setView("book");
       })
       .catch((cause: Error) => alive && setError(cause.message));
     return () => {
@@ -183,6 +98,7 @@ export default function ScenarioBattle() {
     let alive = true;
     let terminal = false;
     let retryTimer: number | undefined;
+    const generations = new Map<string, { id: string; sequence: number }>();
     const reconnect = () => {
       if (alive && !terminal)
         retryTimer = window.setTimeout(() => setStreamRetry((value) => value + 1), 1500);
@@ -191,6 +107,25 @@ export default function ScenarioBattle() {
       `/scenario-challenges/${currentId}/stream`,
       {
         onEvent: (event) => {
+          if (!alive) return;
+          if (typeof event.generation === "string" &&
+            /^(deduction|narration)_(chunk|reset|snapshot)$/.test(event.type)) {
+            const key = event.type.split("_")[0] + ":" + event.side;
+            const sequence = Number(event.sequence ?? -1);
+            const previous = generations.get(key);
+            if (previous && (event.generation < previous.id ||
+              (event.generation === previous.id && sequence >= 0 && sequence <= previous.sequence))) return;
+            generations.set(key, { id: event.generation, sequence });
+          }
+          if (event.type === "deduction_reset") {
+            setLiveDeduction("");
+            return;
+          }
+          if (event.type === "narration_reset") {
+            if (event.side === "guardian") setLiveGuardian("");
+            else setLiveOwn("");
+            return;
+          }
           if (event.type === "deduction_chunk") {
             // 推演只有一条、side 恒为 challenger；服务端已按订阅侧过滤，收到即该看
             setLiveDeduction((current) => current + String(event.text ?? ""));
@@ -226,11 +161,13 @@ export default function ScenarioBattle() {
           } else if (event.type === "error") {
             // 流已判死：先停重连，再退回操作台让玩家带着原策略重试
             terminal = true;
-            pendingDerive.current = false;
             setError(String(event.message ?? "推演未能完成"));
-            setStage("compare");
+            setStage("loading");
             setView("draft");
-            setChallenge((current) => (current ? { ...current, status: "failed" } : current));
+            setChallenge((current) => current ? {
+              ...current, status: "failed",
+              failure_reason: typeof event.failure_reason === "string" ? event.failure_reason : undefined,
+            } : current);
           } else if (event.type === "done") terminal = true;
         },
         onClose: reconnect,
@@ -246,15 +183,26 @@ export default function ScenarioBattle() {
 
   // 回合终局后刷新记录列表（记录阅读页里应立刻出现这一场）
   const runStatus = challenge?.status ?? "";
+  const narrationRetrying = Object.values(challenge?.narration_status ?? {}).includes("retrying");
   useEffect(() => {
     if (runStatus === "won" || runStatus === "lost" || runStatus === "failed")
-      setContextToken((value) => value + 1);
-  }, [runStatus]);
+      void refetch();
+  }, [runStatus, refetch]);
 
-  // 状态轮询：比对期/推演期每 2s 刷新详情——细阶段由 SSE 事件推进，
-  // 轮询负责状态同步（比对完成→可提策略）与终局过渡（won/lost→结果面板），终态自动停。
+  // 检定完成后重新读取本局的授权视角，不重启推演流。
+  const allCracked = !!context?.my_progress?.cracked_cards.length && context.my_progress.cracked_cards.every(card => card.cracked);
   useEffect(() => {
-    if (!currentId || (runStatus !== "preparing" && runStatus !== "resolving")) return;
+    if (!allCracked || !currentId || (runStatus !== "won" && runStatus !== "lost")) return;
+    const controller = new AbortController();
+    api<Challenge>(`/scenario-challenges/${currentId}`, { signal: controller.signal })
+      .then(data => setChallenge(current => current?.id === data.id ? data : current))
+      .catch(e => { if (!controller.signal.aborted) setError(e.message); });
+    return () => controller.abort();
+  }, [allCracked, currentId, runStatus]);
+
+  // 推演和转写补写期间轮询持久化状态，正文由 SSE 推送。
+  useEffect(() => {
+    if (!currentId || (runStatus !== "resolving" && !narrationRetrying)) return;
     let alive = true;
     let timer: number | undefined;
     const tick = async () => {
@@ -262,7 +210,12 @@ export default function ScenarioBattle() {
         const data = await api<Challenge>(`/scenario-challenges/${currentId}`);
         if (!alive) return;
         setChallenge(data);
-        const next: Stage = stageFromStatus(data.status);
+        if (data.status === "failed") {
+          setError(deductionFailure(data.failure_reason));
+          setView("draft");
+          return;
+        }
+        const next: Stage = data.status === "won" || data.status === "lost" ? "result" : "thinking";
         setStage((current) => (ORDER[next] >= ORDER[current] || current === "loading" ? next : current));
       } catch {
         // 静默：网络抖动下轮再试
@@ -274,29 +227,18 @@ export default function ScenarioBattle() {
       alive = false;
       if (timer) window.clearTimeout(timer);
     };
-  }, [currentId, runStatus]);
-
-  const canSubmitStrategy =
-    !!challenge && challenge.status === "active" && challenge.won === null && stage === "ready";
-  // 从操作台发起的：比对完成的那一刻自动提交策略，免二次点击
-  useEffect(() => {
-    if (view !== "book" || !pendingDerive.current || !canSubmitStrategy) return;
-    pendingDerive.current = false;
-    deriveRef.current();
-  }, [view, canSubmitStrategy]);
-
-  // 仅装配 1-4 门奇术的自家奇人可出战（与后端 _character_snapshot 的约束一致）
-  const available = useMemo(
-    () => (characters ?? []).filter((c) => c.ability_ids.length >= 1 && c.ability_ids.length <= 4),
-    [characters],
-  );
-  const abilityNames = useMemo(
-    () => new Map((abilities ?? []).map((item) => [item.id, item.name])),
-    [abilities],
-  );
+  }, [currentId, runStatus, narrationRetrying]);
 
   if (!context)
-    return error ? <p className="err">{error}</p> : <div className="skeleton" style={{ height: 320 }} />;
+    return contextError || error ? <p className="err">{contextError?.message || error}</p> : <div className="skeleton" style={{ height: 320 }} />;
+
+  if (!currentId && isFetching) return <div className="skeleton" style={{ height: 320 }} />;
+  if (!currentId && live) return <Navigate to={`${path}/battle?run=${live.id}`} replace />;
+  if (!currentId || view === "draft") {
+    const characterId = challenge?.challenger.character_id ?? params.get("character");
+    const strategy = challenge?.messages.find(message => message.role === "challenger")?.text;
+    return <Navigate to={`${path}?pair=34`} replace state={{ characterId, strategy, error }} />;
+  }
 
   const failed = challenge?.status === "failed";
   // 本局视角只认该场 challenge 的 viewer_role；context.viewer_role 仅表示「你是不是这套刻印的作者」，
@@ -304,312 +246,83 @@ export default function ScenarioBattle() {
   const viewerRole = challenge?.viewer_role ?? (context.viewer_role === "owner" ? "owner" : "challenger");
   const own: "challenger" | "guardian" | "both" =
     viewerRole === "both" ? "both" : viewerRole === "owner" ? "guardian" : "challenger";
-  const challengerLabel =
-    challenge?.challenger.character_name ?? available.find((c) => c.id === characterId)?.name ?? "";
+  const challengerLabel = challenge?.challenger.character_name ?? "";
   const ownLabel = own === "guardian" ? context.roster.character_name : challengerLabel;
   const trial = !!challenge?.is_trial;
-  const backHref = `/scenarios/${scenarioSlug}/rosters/${rosterId}`;
-  const recordsHref = `${backHref}/records`;
-
-  const cards = context.my_progress?.cracked_cards ?? [];
-  const cracked = cards.filter((card) => card.cracked).length;
-  const abilityTotal = context.roster.ability_count || cards.length;
-  const winRate =
-    context.roster.challenger_win_rate == null
-      ? "暂无胜负"
-      : `挑战者胜率 ${Math.round(context.roster.challenger_win_rate * 100)}%`;
-  const attempts = context.my_progress?.attempts ?? 0;
-  // 已起笔但策略未落库：人物榜锁住，只改策略
-  const locked = !!currentId && !challenge?.messages.some((message) => message.role === "challenger") && !failed;
-
-  const artsOf = (character: Character) => {
-    const names = character.ability_ids
-      .map((id) => abilityNames.get(id))
-      .filter((name): name is string => !!name);
-    if (!names.length) return character.ability_ids.length ? `${character.ability_ids.length} 门` : "—";
-    const head = names.slice(0, 2).join(" / ");
-    return names.length > 2 ? `${head} +${names.length - 2}` : head;
-  };
-
-  const scrollTop = () => window.scrollTo({ top: 0 });
-
-  const begin = async () => {
-    if (!rosterId || !characterId || busy) return;
-    startedHere.current = true;
-    // 乐观切页：立刻换成书页，比对期由书页显示已写下的策略
-    setView("book");
-    setChallenge(null);
-    setStage("loading");
-    setLiveDeduction("");
-    setLiveOwn("");
-    setLiveGuardian("");
-    setError("");
-    setBusy(true);
-    try {
-      const id = await startScenarioChallenge(rosterId, characterId);
-      pendingDerive.current = true;
-      setCurrentId(id);
-      scrollTop();
-    } catch (cause) {
-      startedHere.current = false;
-      setView("draft");
-      setError(cause instanceof Error ? cause.message : "起笔失败");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const derive = async () => {
-    if (!currentId || !canSubmitStrategy) return;
-    setError("");
-    setStage("thinking");
-    setView("book");
-    setChallenge((current) => (current ? { ...current, status: "resolving" } : current));
-    try {
-      await api(`/scenario-challenges/${currentId}/derive`, {
-        method: "POST",
-        body: JSON.stringify({ strategy: strategy.trim() }),
-      });
-    } catch (cause) {
-      // 服务端可能已收下这次提交（双击/重连竞态）：先以详情为准，再决定回操作台还是留在书页
-      setError(cause instanceof Error ? cause.message : "推演启动失败");
-      try {
-        const data = await api<Challenge>(`/scenario-challenges/${currentId}`);
-        setChallenge(data);
-        const next = stageFromStatus(data.status);
-        setStage(next);
-        if (data.status === "resolving" || data.status === "won" || data.status === "lost") {
-          pendingDerive.current = false;
-          setView("book");
-          return;
-        }
-      } catch {
-        // 详情也取不到：把乐观改写的 resolving 撤回，保证操作台能再次提交
-        setStage("ready");
-        setChallenge((current) => (current ? { ...current, status: "active" } : current));
-      }
-      pendingDerive.current = false;
-      setView("draft");
-    }
-  };
-
-  // 再战：清空当前回合但不离开擂台，沿用本场的奇人与策略
-  const restart = () => {
-    if (challenge) setCharacterId(challenge.challenger.character_id ?? characterId);
-    startedHere.current = false;
-    pendingDerive.current = false;
-    setLiveDeduction("");
-    setLiveOwn("");
-    setLiveGuardian("");
-    setError("");
-    setCurrentId(null);
-    setStage("loading");
-    setView("draft");
-    scrollTop();
-  };
-
-  deriveRef.current = derive;
-
-  const submitLabel = locked
-    ? canSubmitStrategy
-      ? "开始推演"
-      : "推演中…" // 比对与推演对读者是同一段等待，不给中间态文案
-    : busy
-      ? "正在起笔…"
-      : "发起推演";
-  const submitDisabled = locked ? !canSubmitStrategy || busy : !characterId || busy || characters === null;
+  const backHref = `${path}?pair=23`;
+  const bookScenario = levelId && challenge ? challenge.scenario : context.scenario;
 
   // 推演没有中间节点可标：占位动画自首字到达即撤（正文接管后不必再演）
   const showVeil = !!currentId && !failed && stage !== "result" && !liveDeduction && !liveOwn && !liveGuardian;
   // 全破局分三页签：本局尚未落定时，还没进正文的那一页自己演笔墨（与 showVeil 同一条「还在写」）
   const pending = !!currentId && !failed && stage !== "result";
-  // 成卷/出错时的旁注卡片：绝对定位在纸页右缘留白上，纸页自身一像素不动——
-  // 不再像旧版那样切换左轨把纸页挤窄（那会让正文重排、滚动位置作废）
+  // 成卷或出错时，在纸页右缘显示旁注卡片。
   const adjourn = (stage === "result" && !!challenge) || !!error;
-  // 就绪态对内只存活一个轮询周期（自动提交），对外文案已并入「推演中」，配色跟着走
-  const pillStage: Stage = currentId && stage === "ready" ? "thinking" : stage;
 
   return (
-    <section className={`panel world-story scenario-challenge is-${view === "book" ? "book" : "draft"}`}>
-      <BackButton to={backHref} label="退出并返回刻印详情" />
+    <section className="panel world-story scenario-challenge is-book">
+      <BackButton to={backHref} label={levelId ? "返回关卡" : "退出并返回刻印详情"} />
       <header className="scenario-challenge__masthead">
         <div>
-          <h1>{context.scenario.name}</h1>
-          <p className="muted">{context.scenario.subtitle}</p>
+          <h1>{bookScenario.name}</h1>
+          <p className="muted">{bookScenario.subtitle}</p>
           {challenge?.is_trial && <p className="muted">异闻录试炼 · 不计入统计</p>}
         </div>
         <div className="scenario-challenge__actions">
-          <Link className="btn btn-ghost" to={recordsHref}>
-            <BookIcon size={15} />
-            翻阅往期
-          </Link>
-          <span className={`scenario-stream-status is-${currentId ? pillStage : "ready"}`}>
-            {currentId ? STAGE_TEXT[stage] : "等待起笔"}
-          </span>
+          {levelId ? (
+            <Link className="btn btn-ghost" to={`/levels/${levelId}/records`}>
+              <BookIcon size={15} /> 翻阅往期
+            </Link>
+          ) : (
+            <Link className="btn btn-ghost" to={`/scenarios/${scenarioSlug}/rosters/${rosterId}/records`}>
+              <BookIcon size={15} /> 翻阅往期
+            </Link>
+          )}
+          <span className={`scenario-stream-status is-${stage}`}>{STAGE_TEXT[stage]}</span>
         </div>
       </header>
 
-      {view === "booting" ? (
-        <div className="skeleton" style={{ height: 420, margin: 24 }} />
-      ) : view === "book" ? (
-        <div className="scenario-book">
-          <ScenarioManuscript
-            variant="book"
-            messages={challenge?.messages ?? []}
-            own={own}
-            ownLabel={ownLabel}
-            guardianLabel={context.roster.character_name}
-            liveText={own === "guardian" ? liveGuardian : liveOwn}
-            liveGuardian={own === "both" ? liveGuardian : ""}
-            liveDeduction={liveDeduction}
-            placeholder={showVeil ? <InkWriting /> : undefined}
-            pending={pending}
-            unlocked={!!challenge?.god_unlocked}
-            emptyText=""
-            runningHead={{ left: context.scenario.name, right: trial ? "异闻录试炼" : "" }}
-            folio={{ left: "小天下集", right: trial ? "— 试 —" : "" }}
-          />
-          {adjourn && (
-            <aside
-              className={`scenario-adjourn${
-                stage === "result" && challenge ? (challenge.won ? " is-won" : " is-lost") : ""
-              }`}
-            >
-              {stage === "result" && challenge && (
-                <span className="scenario-adjourn__seal">{challenge.won ? "胜" : "败"}</span>
-              )}
-              {error && <p className="err">{error}</p>}
-              <div className="scenario-adjourn__actions">
-                <button className="btn btn-primary" onClick={restart}>
-                  <RefreshIcon size={14} />
-                  再战
-                </button>
-                <Link className="btn btn-ghost" to={backHref}>
-                  <ChevronLeftIcon size={14} />
-                  返回
-                </Link>
-              </div>
-            </aside>
-          )}
-        </div>
-      ) : (
-        <>
-          <div className="scenario-info">
-            <div className="scenario-info__main">
-              <div className="scenario-info__block">
-                <div className="scenario-info__label">
-                  <span className="eyebrow">对局目标</span>
-                </div>
-                <p className="scenario-info__goal">{context.scenario.victory_condition}</p>
-              </div>
-              <div className="scenario-opponent">
-                <div className="scenario-opponent__head">
-                  <span className="eyebrow">本场对手</span>
-                  <strong>{context.roster.character_name}</strong>
-                  <span className="chip chip--ability">{abilityTotal} 门奇术</span>
-                </div>
-                <p className="scenario-opponent__bio">{context.roster.character_bio || "此人未留行状。"}</p>
-                <p className="scenario-opponent__stats">
-                  <span>
-                    已看破 {cracked} / {abilityTotal} 门
-                  </span>
-                  <span>{winRate}</span>
-                </p>
-              </div>
-              {!trial && (
-                <p className="scenario-info__meta">
-                  <span>本场已推演 {attempts} 次</span>
-                  {locked && <span>{STAGE_TEXT[stage]}</span>}
-                </p>
-              )}
+      <div className="scenario-book">
+        <ScenarioManuscript
+          variant="book"
+          messages={challenge?.messages ?? []}
+          own={own}
+          ownLabel={ownLabel}
+          guardianLabel={levelId ? challenge?.roster.character_name ?? context.roster.character_name : context.roster.character_name}
+          liveText={own === "guardian" ? liveGuardian : liveOwn}
+          liveGuardian={own === "both" ? liveGuardian : ""}
+          liveDeduction={liveDeduction}
+          placeholder={showVeil ? <InkWriting /> : undefined}
+          pending={pending}
+          narrationStatus={challenge?.narration_status}
+          unlocked={!!challenge?.god_unlocked}
+          emptyText=""
+          runningHead={{ left: bookScenario.name, right: trial ? "异闻录试炼" : "" }}
+          folio={{ left: levelId ? "关卡模式" : "小天下集", right: trial ? "— 试 —" : "" }}
+        />
+        {adjourn && (
+          <aside
+            className={`scenario-adjourn${
+              stage === "result" && challenge ? (challenge.won ? " is-won" : " is-lost") : ""
+            }`}
+          >
+            {stage === "result" && challenge && (
+              <span className="scenario-adjourn__seal">{challenge.won ? "胜" : "败"}</span>
+            )}
+            {error && <p className="err">{error}</p>}
+            <div className="scenario-adjourn__actions">
+              <button className="btn btn-primary" onClick={() => setView("draft")}>
+                <RefreshIcon size={14} />
+                再战
+              </button>
+              <Link className="btn btn-ghost" to={backHref}>
+                <ChevronLeftIcon size={14} />
+                {levelId ? "返回关卡" : "返回"}
+              </Link>
             </div>
-            <div className="scenario-info__rules">
-              <section className="scenario-rules">
-                <h3 className="scenario-rules__title">
-                  卷规则
-                </h3>
-                <ol className="scenario-rules__list">
-                  {context.scenario.rules.map((rule) => (
-                    <li key={rule}>{rule}</li>
-                  ))}
-                </ol>
-              </section>
-              <section className="scenario-rules scenario-rules--dim">
-                <h3 className="scenario-rules__title">
-                  补充判定
-                </h3>
-                <ul className="scenario-rules__list">
-                  {context.scenario.judgement_rules.map((rule) => (
-                    <li key={rule}>{rule}</li>
-                  ))}
-                </ul>
-              </section>
-            </div>
-          </div>
-
-          <div className="scenario-divider" />
-
-          <section className="scenario-console">
-            <div className="scenario-picker">
-              <div className="scenario-picker__head">
-                <span className="eyebrow">奇人</span>
-                <span className="scenario-picker__hint">
-                  {characters === null ? "载入中" : `共 ${available.length} 位`}
-                </span>
-              </div>
-              <div className="scenario-picker__list" role="radiogroup" aria-label="奇人">
-                {characters === null
-                  ? [0, 1, 2].map((row) => <span className="scenario-picker__ghost" key={row} />)
-                  : available.map((character) => (
-                      <label className="scenario-picker__row" key={character.id}>
-                        <input
-                          type="radio"
-                          name="battle-character"
-                          value={character.id}
-                          checked={characterId === character.id}
-                          onChange={() => setCharacterId(character.id)}
-                          disabled={locked || busy}
-                        />
-                        <span className="scenario-picker__mark" aria-hidden="true" />
-                        <span className="scenario-picker__body">
-                          <b>{character.name}</b>
-                          <small>{character.bio || "未留行状"}</small>
-                        </span>
-                        <span className="scenario-picker__arts">{artsOf(character)}</span>
-                      </label>
-                    ))}
-              </div>
-              {characters !== null && !available.length && (
-                <p className="scenario-picker__empty">
-                  暂无可用奇人，请先在 <Link to="/yiwenlu">异闻录</Link> 装配 1-4 门奇术。
-                </p>
-              )}
-            </div>
-
-            <div className="scenario-sheet">
-              <div className="scenario-sheet__head">
-                <span className="eyebrow">策略</span>
-                <span className="scenario-sheet__count">
-                  {strategy.length} / 1000
-                </span>
-              </div>
-              <textarea
-                id="battle-strategy"
-                maxLength={1000}
-                value={strategy}
-                onChange={(event) => setStrategy(event.target.value)}
-                placeholder="告诉奇人该如何应对这场推演。"
-              />
-              <div className="scenario-sheet__foot">
-                <button className="btn btn-primary" disabled={submitDisabled} onClick={() => void (locked ? derive() : begin())}>
-                  {submitLabel}
-                </button>
-              </div>
-              {error && <p className="err">{error}</p>}
-            </div>
-          </section>
-        </>
-      )}
+          </aside>
+        )}
+      </div>
     </section>
   );
 }

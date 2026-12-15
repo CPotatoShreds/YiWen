@@ -7,6 +7,7 @@ scope 直接驱动 SPAStaticFiles（绕开测试客户端对 URL 的规范化）
 1) 正常文件服务；2) 穿越请求 404（双层防护 + 回退白名单）；3) 回退只对前端路由形态生效。
 """
 import asyncio
+import re
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,22 @@ from app import main as app_main
 from app.main import SPAStaticFiles
 
 FALLBACK_HTML = "<html>SPA</html>"
+
+
+def test_dev_and_production_route_ai_requests_to_go():
+    root = Path(__file__).resolve().parents[1]
+    vite = (root / "frontend/vite.config.ts").read_text(encoding="utf-8")
+    nginx = (root / "deploy/ingress.conf.template").read_text(encoding="utf-8")
+    dev = re.compile(re.search(r"'(\^/api/[^']+)'", vite)[1])
+    prod = re.compile(re.search(r"location ~ (\^/api/\S+)", nginx)[1])
+    public = (root / "gateway/public.go").read_text(encoding="utf-8")
+    routes = set(re.findall(r'"(?:GET|POST|PUT|DELETE) (/api/[^"]+)"', public))
+    assert "/api/scenario-challenges/{id}/stream" in routes
+    for path in routes:
+        path = path.replace("{id}", "abc")
+        assert dev.match(path + "?page=1") and prod.match(path), path
+    for path in ("/api/auth/me", "/api/scenario-rosters/abc", "/api/admin/scenarios", "/api/levels-extra"):
+        assert not dev.match(path) and not prod.match(path), path
 
 
 @pytest.fixture()

@@ -1,5 +1,4 @@
 """用户奇人、奇术 CRUD。"""
-import asyncio
 from typing import Annotated
 from uuid import UUID
 
@@ -19,16 +18,10 @@ from app.schemas.creator import (
     CharacterDetailOut,
     CharacterOut,
 )
-from app.services.ability.understanding import ensure_ability_understanding
+from app.services.ai_jobs import stage_understanding, understanding_statuses
 
 router = APIRouter(prefix="/creator", tags=["creator"])
-_tasks: set[asyncio.Task] = set()
 
-
-def _schedule(aid: str) -> None:
-    task = asyncio.create_task(ensure_ability_understanding(aid))
-    _tasks.add(task)
-    task.add_done_callback(_tasks.discard)
 
 
 async def _ability_list(db: AsyncSession, ids: list[str], owner_id: int) -> list[Ability]:
@@ -57,7 +50,16 @@ async def _get_owned_ability(ability_id: str, current: User, db: AsyncSession) -
 
 @router.get("/abilities", response_model=list[AbilityOut])
 async def list_abilities(current: Annotated[User, Depends(get_current_user)], db: Annotated[AsyncSession, Depends(get_db)]):
-    return list((await db.scalars(select(Ability).where(Ability.owner_id == current.id).order_by(Ability.updated_at.desc()))).all())
+    abilities = (await db.scalars(select(Ability).where(Ability.owner_id == current.id).order_by(Ability.updated_at.desc()))).all()
+    statuses = await understanding_statuses(db, current.id)
+    return [_ability_out(ability, statuses) for ability in abilities]
+
+
+def _ability_out(ability: Ability, statuses: dict[str, tuple[bool, str | None]]) -> AbilityOut:
+    pending, reason = statuses.get(ability.id, (False, None))
+    return AbilityOut.model_validate(ability).model_copy(update={
+        "understanding_pending": pending, "understanding_failure_reason": reason,
+    })
 
 
 @router.post("/abilities", response_model=AbilityOut, status_code=201)
@@ -68,15 +70,16 @@ async def create_ability(body: AbilityCreate, current: Annotated[User, Depends(g
     ability = Ability(owner_id=current.id, name=body.name, effect=body.effect, detail=body.detail)
     db.add(ability)
     await db.flush()
+    await stage_understanding(db, ability.id)
     await db.commit()
     await db.refresh(ability)
-    _schedule(ability.id)
-    return ability
+    return _ability_out(ability, await understanding_statuses(db, current.id))
 
 
 @router.get("/abilities/{ability_id}", response_model=AbilityOut)
 async def get_ability(ability_id: str, current: Annotated[User, Depends(get_current_user)], db: Annotated[AsyncSession, Depends(get_db)]):
-    return await _get_owned_ability(ability_id, current, db)
+    ability = await _get_owned_ability(ability_id, current, db)
+    return _ability_out(ability, await understanding_statuses(db, current.id))
 
 
 @router.put("/abilities/{ability_id}", response_model=AbilityOut)
@@ -88,10 +91,10 @@ async def update_ability(ability_id: str, body: AbilityCreate, current: Annotate
     ability.name = body.name
     ability.effect = body.effect
     ability.detail = body.detail
+    await stage_understanding(db, ability.id)
     await db.commit()
     await db.refresh(ability)
-    _schedule(ability.id)
-    return ability
+    return _ability_out(ability, await understanding_statuses(db, current.id))
 
 
 @router.delete("/abilities/{ability_id}", status_code=204)

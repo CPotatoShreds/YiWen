@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 144" fill="#302a23" stroke-linecap="round">
+  <title>落印 · 朱文印</title>
+  <style>
+    .stamp {transform-origin:100px 72px;animation:press .49s both}
+    @keyframes press {0%{transform:scale(1.47);opacity:0} 18%{transform:scale(1.13);opacity:.36} 23%{transform:scale(.94);opacity:1} 40%{transform:scale(1.025)} 100%{transform:scale(1)}}
+    .dust {animation:rise .56s .096s both;transform-origin:100px 72px}
+    @keyframes rise {0%,100%{opacity:0} 20%{opacity:1} 100%{transform:scale(1.27)}}
+    @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+  </style>
+  <defs>
+    <filter id="edge" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+      <feTurbulence baseFrequency=".23 .31" type="fractalNoise" numOctaves="4" seed="9" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="3.5" xChannelSelector="R" yChannelSelector="G" result="edge"/>
+      <feColorMatrix in="n" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  2 1.5 1.5 0 -1.44"/>
+      <feComposite in="edge" operator="in"/>
+    </filter>
+  </defs>
+  <g transform="rotate(-7 100 72)" fill="#a82f1c">
+    <g class="stamp">
+      <g filter="url(#edge)" fill-rule="evenodd">
+        <path d="M52 25Q55 20 67 22L115 21 142 24 148 28 149 69 147 73 149 109Q148 119 140 120L97 119 68 121 53 118 51 99 52 85 49 54Z M59 31L59 111 79 113 107 111 140 112 141 93 139 74 141 31 121 30 99 31 75 29Z"/>
+        <path d="M94 34L100 43 78 51 77 65 96 64 96 74 77 75 77 94 98 87 97 98 66 108 67 49 64 44Z M102 39L135 39 134 88 131 94 121 94 116 83 124 83 125 48 113 49 112 108 102 109Z"/>
+        <path d="M51 29L56 22 75 23 64 26ZM61 90L57 114 70 115 65 117 53 116ZM88 24L126 20 143 23 144 30 132 26ZM145 88L151 113 146 116Z"/>
+      </g>
+      <path fill="none" stroke="#b9432c" d="M52 63L53 85M60 36L60 57M146 54L145 84M97 117L130 117M81 70L94 69M107 67L108 103"/>
+    </g>
+    <path class="dust" opacity="0" d="M38 73l2 -3 2 5ZM159 59l6 1 -4 3ZM146 16l1 -2 3 3ZM85 16l3 2 -4 1ZM42 112l1 -4 2 2ZM153 104l4 3 -3 2Z"/>
+  </g>
+</svg>

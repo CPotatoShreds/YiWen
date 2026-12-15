@@ -1,277 +1,65 @@
-"""自配 LLM 方案测试：CRUD / 激活互斥 / 属主越权 / api_key 掩码 / 加解密落库 / 模型覆盖逻辑 / 推演链路透传。"""
+"""Use real platform sessions, Go authorization and encrypted storage."""
 
-import asyncio
-import base64
-from unittest.mock import patch
-from uuid import uuid4
+import os
 
-from fastapi.testclient import TestClient
+import psycopg
 
 from app.main import app
+from tests.ai_runtime import AIClient, wait_for
+from tests.test_scenario_domain import _user
+
+PATH = "/api/llm-profiles"
+PROFILE = {
+    "label": "我的方案",
+    "provider": "deepseek",
+    "model": "deepseek-flash",
+    "api_key": "fixture-only",
+}
 
 
-def _encrypt_transit(plain: str) -> str:
-    """模拟前端 jsencrypt：取 RSA 公钥 PKCS1v15 加密 + base64。"""
-    from cryptography.hazmat.primitives import serialization
-    from cryptography.hazmat.primitives.asymmetric import padding
-
-    from app.services.llm import profile_crypto
-
-    pub = serialization.load_pem_public_key(profile_crypto.get_public_key_pem().encode())
-    return base64.b64encode(pub.encrypt(plain.encode(), padding.PKCS1v15())).decode()
-
-
-def _make_user(client, prefix="u") -> str:
-    uname = f"{prefix}_" + uuid4().hex[:8]
-    r = client.post("/api/auth/register", json={"username": uname, "email": f"{uname}@test.dev", "password": "secret123"})
-    assert r.status_code == 201
-    r = client.post("/api/auth/login", json={"username": uname, "email": f"{uname}@test.dev", "password": "secret123"})
-    assert r.status_code == 200
-    return r.json()["access_token"]
-
-
-def _create_profile(client, headers=None, **over):
-    body = {
-        "label": "我的方案",
-        "provider": "deepseek",
-        "base_url": "https://api.deepseek.com",
-        "api_key": _encrypt_transit("sk-test-123"),
-        "model": "deepseek-chat",
-        **over,
-    }
-    return client.post("/api/llm-profiles", json=body, headers=headers)
-
-
-def test_crud_and_activation():
-    with TestClient(app) as client:
-        _make_user(client)
-
-        # 创建首个：自动激活；api_key 明文不回传，只给 has_api_key
-        r = _create_profile(client)
-        assert r.status_code == 201
-        p1 = r.json()
-        assert p1["is_active"] is True
-        assert p1["has_api_key"] is True
-        assert "api_key" not in p1
-        assert p1["base_url"] == "https://api.deepseek.com"
-
-        # 创建第二个：不自动激活
-        p2 = _create_profile(client, label="方案二", model="gpt-4o-mini").json()
-        assert p2["is_active"] is False
-
-        # 列表：单激活指针
-        lst = client.get("/api/llm-profiles").json()
-        assert len(lst) == 2
-        assert [p["id"] for p in lst if p["is_active"]] == [p1["id"]]
-
-        # 激活第二个 → 互斥（第一个不再激活）
-        assert client.post(f"/api/llm-profiles/{p2['id']}/activate").status_code == 200
-        lst = client.get("/api/llm-profiles").json()
-        assert [p["id"] for p in lst if p["is_active"]] == [p2["id"]]
-
-        # 更新：空 api_key 保留原值
-        r4 = client.put(f"/api/llm-profiles/{p2['id']}", json={"model": "gpt-4o"})
-        assert r4.status_code == 200
-        assert r4.json()["model"] == "gpt-4o"
-        assert r4.json()["has_api_key"] is True
-
-        # 删除激活方案 → 激活指针清空，剩余方案不再激活
-        assert client.delete(f"/api/llm-profiles/{p2['id']}").status_code == 204
-        lst = client.get("/api/llm-profiles").json()
-        assert len(lst) == 1
-        assert lst[0]["is_active"] is False
-
-        assert client.delete(f"/api/llm-profiles/{p1['id']}").status_code == 204
-        assert client.get("/api/llm-profiles").json() == []
-
-
-def test_requires_api_key_and_auth():
-    with TestClient(app) as client:
-        # 未登录 → 401
-        assert client.get("/api/llm-profiles").status_code == 401
-        _make_user(client)
-        # api_key 必填
-        assert _create_profile(client, api_key="").status_code == 422
-
-
-def test_ownership_isolation():
-    with TestClient(app) as client:
-        _make_user(client)  # A
-        p = _create_profile(client).json()
-        _make_user(client, "v")  # B（登录会替换 cookie）
-        # B 看不到、也动不了 A 的方案
-        assert client.get("/api/llm-profiles").json() == []
-        assert client.put(f"/api/llm-profiles/{p['id']}", json={"model": "x"}).status_code == 404
-        assert client.delete(f"/api/llm-profiles/{p['id']}").status_code == 404
-        assert client.post(f"/api/llm-profiles/{p['id']}/activate").status_code == 404
-        assert client.post(f"/api/llm-profiles/{p['id']}/test").status_code == 404
-
-
-def test_test_endpoint_unreachable():
-    with TestClient(app) as client:
-        _make_user(client)
-        p = _create_profile(
-            client, base_url="http://127.0.0.1:1", api_key=_encrypt_transit("sk-bad"), model="m"
-        ).json()
-        r = client.post(f"/api/llm-profiles/{p['id']}/test")
-        assert r.status_code == 200
-        assert r.json()["ok"] is False  # 连接失败 → 明确返回失败而非 500
-
-
-def test_test_endpoint_hits_real_inference():
-    """/test 走真实推理：POST /chat/completions（带配置的 model），中转站仅放行 GET /models 时能查出 403。"""
-    from app.api.routes import llm_profiles as routes
-
-    captured = {}
-
-    class _Resp:
-        def __init__(self, status_code, text, payload=None):
-            self.status_code = status_code
-            self.text = text
-            self._payload = payload
-
-        def json(self):
-            if self._payload is None:
-                raise ValueError("not json")
-            return self._payload
-
-    class _Client:
-        def __init__(self, *a, **k):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *a):
-            return False
-
-        async def post(self, url, **kwargs):
-            captured["url"] = url
-            captured["json"] = kwargs["json"]
-            captured["headers"] = kwargs["headers"]
-            return _Resp(403, "Your request was blocked.")
-
-    with TestClient(app) as client:
-        _make_user(client)
-        p = _create_profile(
-            client, base_url="https://relay.example/v1", api_key=_encrypt_transit("k"), model="m"
-        ).json()
-        with patch.object(routes.httpx, "AsyncClient", _Client):
-            r = client.post(f"/api/llm-profiles/{p['id']}/test")
-        assert captured["url"] == "https://relay.example/v1/chat/completions"
-        assert captured["json"] == {
-            "model": "m",
-            "messages": [{"role": "user", "content": "ping"}],
-            "max_tokens": 5,
-        }
-        assert captured["headers"]["User-Agent"] == "ynfight/0.2"  # 与实战链路 UA 一致，防 WAF 差异
-        assert r.status_code == 200
-        assert r.json() == {"ok": False, "detail": "HTTP 403: Your request was blocked."}
-
-    with TestClient(app) as client:
-        _make_user(client)
-        p = _create_profile(
-            client, base_url="https://relay.example/v1", api_key=_encrypt_transit("k"), model="m"
-        ).json()
-
-        class _OkClient(_Client):
-            async def post(self, url, **kwargs):
-                return _Resp(
-                    200,
-                    "ok",
-                    payload={"choices": [{"message": {"role": "assistant", "content": "pong"}}]},
-                )
-
-        with patch.object(routes.httpx, "AsyncClient", _OkClient):
-            r = client.post(f"/api/llm-profiles/{p['id']}/test")
-        assert r.json() == {"ok": True, "detail": "连接成功"}
-
-        # 200 但返回网页 HTML（常见于 base_url 缺 /v1）→ 必须报失败，不能假"连接成功"
-        class _HtmlClient(_Client):
-            async def post(self, url, **kwargs):
-                return _Resp(200, "<!doctype html>...", payload=None)
-
-        with patch.object(routes.httpx, "AsyncClient", _HtmlClient):
-            r = client.post(f"/api/llm-profiles/{p['id']}/test")
-        assert r.json() == {
-            "ok": False,
-            "detail": "HTTP 200 但返回的不是有效聊天补全（可能 base_url 缺 /v1，命中网页）",
-        }
-
-
-def test_build_chat_model_override():
-    """build_chat_model 用 llm_config 覆盖 api_key/base_url/model；空字段/未配回退 env 默认。"""
-    from app.services.llm import client as llm
-
-    s = llm.get_settings()
-    with patch.object(llm, "ChatOpenAI", return_value="client") as mock:
-        llm.build_chat_model(
-            llm_config={"api_key": "sk-u", "base_url": "https://x/v1", "model": "m1"}
+def test_session_and_profile_isolation(ai_service):
+    with AIClient(app) as client, AIClient(app) as other:
+        assert client.get(PATH, headers={"X-LLM-User": "1"}).status_code == 401
+        _, headers = _user(client, "profile")
+        _user(other, "other")
+        assert client.get("/api/llm/providers").is_success
+        assert (
+            client.post(PATH, json={**PROFILE, "base_url": "http://127.0.0.1"}).status_code == 422
         )
-        kw = mock.call_args.kwargs
-        assert kw["api_key"] == "sk-u"
-        assert kw["base_url"] == "https://x/v1"
-        assert kw["model"] == "m1"
-        assert kw["default_headers"] == {
-            "User-Agent": "ynfight/0.2"
-        }  # 中立 UA，防中转站 WAF 拦 SDK 官方 UA
+        assert (
+            client.post(PATH, json=PROFILE, headers={"Origin": "http://remote.example"}).status_code
+            == 403
+        )
+        assert client.request("HEAD", PATH, json=PROFILE).is_success
+        assert client.get(PATH).json() == []
+        created = client.post(PATH, json=PROFILE, headers={"X-LLM-User": "1"})
+        assert created.status_code == 201 and PROFILE["api_key"] not in created.text
+        pid = created.json()["id"]
+        assert created.json()["is_active"]
+        assert other.get(PATH).json() == []
+        assert other.delete(f"{PATH}/{pid}").status_code == 404
+        assert client.post("/api/llm/credits/check-in").json()["points"] == 130
+        assert client.post("/api/llm/credits/check-in").json()["points"] == 130
+        assert other.get("/api/llm/credits").json()["points"] == 100
+        with psycopg.connect(os.environ["DATABASE_URL"].replace("+asyncpg", "")) as db:
 
-        llm.build_chat_model()
-        kw = mock.call_args.kwargs
-        assert kw["api_key"] == s.LLM_API_KEY
-        assert kw["base_url"] == (s.LLM_BASE_URL or None)
-        assert kw["model"] == s.LLM_MODEL
+            def secret():
+                return db.execute(
+                    "SELECT secret FROM llm_gateway.profiles WHERE id=%s", (pid,)
+                ).fetchone()
 
-        llm.build_chat_model(llm_config={"api_key": "sk-y", "base_url": "", "model": ""})
-        kw = mock.call_args.kwargs
-        assert kw["api_key"] == "sk-y"
-        assert kw["base_url"] == (s.LLM_BASE_URL or None)
-        assert kw["model"] == s.LLM_MODEL
-
-
-def test_profile_to_llm_config():
-    from app.services.llm import profile_crypto
-    from app.services.llm.client import profile_to_llm_config
-
-    assert profile_to_llm_config(None) is None
-
-    class P:
-        api_key = ""
-        base_url = "https://x"
-        model = "m"
-
-    assert profile_to_llm_config(P()) is None  # 空 key → None（回退服务器默认）
-    P.api_key = profile_crypto.encrypt_storage("k")  # 落库是密文，使用时解密
-    assert profile_to_llm_config(P()) == {"api_key": "k", "base_url": "https://x", "model": "m"}
-
-
-def test_api_key_encrypted_at_rest():
-    """落库 api_key 是 Fernet 密文（不含明文），且能解回原明文（运输→落库→使用全链路）。"""
-    from sqlalchemy import select
-
-    from app.db.base import async_session_factory
-    from app.models.llm_profile import LlmProfile
-    from app.services.llm import profile_crypto
-
-    async def _stored_key(profile_id: int) -> str:
-        async with async_session_factory() as session:
-            row = await session.scalar(
-                select(LlmProfile.api_key).where(LlmProfile.id == profile_id)
+            assert PROFILE["api_key"].encode() not in secret()[0]
+            assert (
+                client.request("DELETE", "/api/auth/me", json={"password": "secret123"}).status_code
+                == 204
             )
-            return row
+            assert client.get(PATH, headers=headers).status_code == 401
+            wait_for(secret, lambda row: row is None)
 
-    with TestClient(app) as client:
-        _make_user(client)
-        plaintext = "sk-rot13-明文-abc"
-        p = _create_profile(client, api_key=_encrypt_transit(plaintext)).json()
 
-        stored = asyncio.run(_stored_key(p["id"]))
-        assert plaintext not in stored  # 明文绝不落库
-        assert profile_crypto.decrypt_storage(stored) == plaintext  # 可解回原值
-
-    # 明文 api_key 会被拒绝（只接受加密传输）
-    with TestClient(app) as client:
-        _make_user(client)
-        r = _create_profile(client, api_key="sk-plaintext-attempt")
-        assert r.status_code == 400
-        assert "加密" in r.json()["detail"]
+def test_revoked_session_is_rejected_by_go(ai_service):
+    with AIClient(app) as client:
+        _, headers = _user(client, "revoked")
+        assert client.get(PATH, headers=headers).is_success
+        assert client.post("/api/auth/logout").is_success
+        assert client.get(PATH, headers=headers).status_code == 401

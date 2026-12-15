@@ -27,7 +27,7 @@ const LANDSCAPE = {
   speed: 40,
   boatX: 73,
   boatY: 85,
-  boatSize: 100,
+  boatSize: 94,
 } as const;
 
 const rng = (seed: number) => {
@@ -70,15 +70,6 @@ const LAYERS = [
     a: 0.43, k: 0.82, off: 13, seed: 124,
     peaks: [[-0.04, 0.8, 0.16], [0.11, 0.64, 0.08], [0.25, 0.19, 0.08], [0.76, 0.94, 0.09], [0.91, 0.25, 0.12], [1.03, 0.65, 0.11]] as Peak[],
   },
-];
-
-/** 舟与人的剪影：同一支笔沿骨架叠墨，不做几何拼贴 */
-const BOAT_BODY: Pt[] = [[58, 168], [80, 179], [112, 186], [177, 190], [242, 188], [306, 177], [348, 158], [338, 178], [307, 193], [256, 204], [182, 209], [123, 202], [87, 190], [69, 181]];
-const FIGURE: Pt[][] = [
-  [[207, 127], [200, 139], [197, 157], [185, 171], [220, 176], [230, 170], [216, 152], [216, 137]],
-  [[205, 117], [212, 117], [215, 125], [210, 132], [204, 128]],
-  [[191, 122], [207, 109], [228, 124], [211, 127]],
-  [[214, 138], [224, 152], [242, 155], [243, 160], [220, 157], [207, 146]],
 ];
 
 /** 远山：三层各自成形后叠进一张画布，最后整体向下淡出，让山脚融进纸里 */
@@ -129,6 +120,25 @@ function paintMountains() {
     g.fillStyle = wash;
     g.fillRect(0, base - amp * 1.5, W, amp * 2);
 
+    // 淡墨沿山势散开，只在画稿初始化时绘制。
+    const brush = rng(layer.seed + 203);
+    for (let i = 3; i < ridge.length - 6; i += 3 + Math.floor(brush() * 8)) {
+      const [x, y] = ridge[i];
+      const relief = base - y;
+      if (relief < 40) continue;
+      const drift = (ridge[i + 4][1] - ridge[i - 3][1]) * 2 + noise(x / 54, layer.seed) * 44;
+      g.save();
+      g.translate(x, y + relief * (0.2 + brush() * 0.25));
+      g.rotate(-Math.atan2(drift, relief));
+      g.scale(12 + brush() * 30, relief * 0.65);
+      const fold = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+      fold.addColorStop(0, brush() < 0.35 ? "rgba(244,232,201,.10)" : "rgba(40,60,48,.08)");
+      fold.addColorStop(1, "rgba(67,80,64,0)");
+      g.fillStyle = fold;
+      g.fillRect(-1, -1, 2, 2);
+      g.restore();
+    }
+
     // 墨点：一半提亮一半吃墨，山体因此不是一块平涂
     for (let i = 0; i < 420; i++) {
       const x = rand() * W;
@@ -165,6 +175,22 @@ function paintMountains() {
     }
     g.restore();
 
+    // 近处山脊零星点松，山脚留雾。
+    if (layer.seed !== 37) {
+      const tree = new Path2D("M0 -11 L-2 -7 L-1 -7 L-4 -5 L-2 -5 L-5 -2 L-1 -3 L0 2 L1 -3 L4 -2 L2 -5 L4 -4 L1 -7 L2 -7Z");
+      for (const [x, y] of ridge) {
+        if (y > base - 45 || noise(x / 52, layer.seed) < 0.22) continue;
+        const size = (0.2 + brush() * 1.1) * (layer.a / 0.43);
+        g.save();
+        g.translate(x, y + 3);
+        g.scale(size, size);
+        g.rotate(brush() * 0.32 - 0.16);
+        g.fillStyle = `rgba(48,64,46,${0.1 + brush() * 0.23})`;
+        g.fill(tree);
+        g.restore();
+      }
+    }
+
     g.globalCompositeOperation = "destination-in";
     const fade = g.createLinearGradient(0, base - amp * 0.18, 0, base + 45);
     fade.addColorStop(0, "#000");
@@ -178,56 +204,37 @@ function paintMountains() {
   return mount;
 }
 
-/** 孤舟：斗笠独坐。船体横向一笔定形，人下半身藏在船舷后 */
+/** 乌篷、斗笠和蓑衣只留剪影。留出篷与人之间的水色。 */
 function paintBoat() {
   const boat = document.createElement("canvas");
   boat.width = 420;
   boat.height = 230;
   const g = boat.getContext("2d")!;
   const rand = rng(18);
-  const wash = (pts: Pt[], opacity = 1) => {
+  const wash = (outline: string, opacity = 1) => {
+    const shape = new Path2D(outline);
     for (let i = 0; i < 8; i++) {
       g.save();
       g.translate((rand() - 0.5) * 1.8, (rand() - 0.5) * 1.5);
       g.filter = i < 2 ? "blur(1.1px)" : "none";
-      tracePath(g, pts);
       g.fillStyle = `rgba(43,48,39,${0.24 * opacity})`;
-      g.fill();
+      g.fill(shape);
       g.restore();
     }
   };
-  for (const shape of FIGURE) wash(shape, shape === FIGURE[3] ? 0.85 : 1);
-  g.strokeStyle = "rgba(56,63,48,.6)";
-  g.lineWidth = 0.8;
-  g.beginPath();
-  g.moveTo(241, 155);
-  g.quadraticCurveTo(297, 114, 334, 159);
-  g.stroke();
-  g.strokeStyle = "rgba(56,63,48,.28)";
-  g.beginPath();
-  g.moveTo(334, 159);
-  g.lineTo(340, 201);
-  g.stroke();
 
-  wash(BOAT_BODY, 1);
-  g.strokeStyle = "rgba(32,38,30,.8)";
-  g.lineWidth = 2;
-  g.beginPath();
-  g.moveTo(63, 168);
-  g.bezierCurveTo(133, 198, 276, 193, 347, 158);
-  g.stroke();
-  g.strokeStyle = "rgba(238,230,203,.4)";
+  wash("M90 182 Q95 142 109 141 L148 138 Q162 138 168 190 Z", 0.72);
+  wash("M133 188 Q137 140 149 139 Q162 141 167 191 Z", 0.54);
+  wash("M177 189 Q189 172 196 144 Q198 132 208 128 L207 117 L224 117 L221 131 Q229 134 231 149 L239 163 Q251 158 256 169 L264 185 Q223 193 177 189");
+  wash("M188 118 Q205 109 215 99 Q225 111 242 119 Q216 124 188 118");
+  wash("M216 139 Q229 155 247 152 L250 158 Q234 163 219 157 Z", 0.9);
+  g.strokeStyle = "rgba(56,63,48,.82)";
+  g.lineWidth = 1.8;
+  g.stroke(new Path2D("M241 157 Q334 81 377 123"));
+  g.strokeStyle = "rgba(56,63,48,.48)";
   g.lineWidth = 1;
-  g.beginPath();
-  g.moveTo(111, 192);
-  g.quadraticCurveTo(210, 209, 308, 184);
-  g.stroke();
-  g.strokeStyle = "rgba(61,63,50,.7)";
-  g.lineWidth = 2;
-  g.beginPath();
-  g.moveTo(142, 183);
-  g.lineTo(135, 164);
-  g.stroke();
+  g.stroke(new Path2D("M377 123 Q380 163 373 204"));
+  wash("M48 161 C102 189 221 203 350 154 Q340 182 309 193 Q248 211 171 207 C101 205 67 189 48 161");
   return boat;
 }
 
@@ -354,7 +361,7 @@ class Landscape {
     // 尺寸跟画幅缩放，但要封顶在屏宽 24%——竖屏（cover 后 scale 接近 1）里
     // 不封顶会让一叶小舟变成占掉半屏的大船。
     const bob = Math.sin(t * 0.83) * 1.7;
-    const bs = Math.min(Math.min(1.1, Math.max(0.42, s)) * 0.53 * (LANDSCAPE.boatSize / 100), (w * 0.24) / 420);
+    const bs = Math.min(Math.min(1.1, Math.max(0.42, s)) * 0.53, (w * 0.24) / 420) * (LANDSCAPE.boatSize / 100);
     const bx = (w * LANDSCAPE.boatX) / 100;
     const by = Math.max(waterline + 20, (h * LANDSCAPE.boatY) / 100) + bob;
     c.save();
@@ -363,11 +370,14 @@ class Landscape {
     c.drawImage(this.boat, -210 * bs, -202 * bs, 420 * bs, 230 * bs);
     c.restore();
 
+    // 倒影只取断续的横笔，离船越远越淡，随波错开。
     c.save();
-    c.globalAlpha = (0.18 * LANDSCAPE.water) / 100;
-    for (let y = 0; y < 90; y += 3) {
-      const shift = Math.sin(y * 0.25 + flow * 0.75) * 2.3;
-      c.drawImage(this.boat, 0, 202 - y, 420, 3, bx - 210 * bs + shift, by + y * bs * 0.63, 420 * bs, 3 * bs * 0.8);
+    for (let y = 0; y < 80; y += 4) {
+      const fade = 1 - y / 80;
+      const wave = Math.sin(y * 0.53 + flow * 0.75);
+      const shift = (wave * 7 + Math.sin(y * 1.7 - flow) * 5) * bs;
+      c.globalAlpha = (LANDSCAPE.water / 100) * 0.14 * fade * (0.75 + 0.25 * wave);
+      c.drawImage(this.boat, 0, 202 - y, 420, 4, bx - 210 * bs + shift, by + (6 + y * 0.58) * bs, 420 * bs, 1.9 * bs);
     }
     c.restore();
 

@@ -1,307 +1,290 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import * as Tabs from "@radix-ui/react-tabs";
+import { useQuery } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { api } from "../api";
 import { useApiQuery } from "../useApiQuery";
-import { BookIcon, ChevronLeftIcon, ChevronRightIcon, ScrollIcon } from "../components/icons";
-import { CardBack, SealStamp } from "../components/Ornaments";
-import { BackButton } from "../components/PageShell";
-import { ScenarioHistory } from "../components/ScenarioHistory";
+import { scenarioQuery } from "../scenarioQueries";
+import { challengeRequestId, startScenarioChallenge } from "../scenarioChallenge";
 import { isInProgress, type ScenarioHistoryItem } from "../scenarioModel";
-import { cardClues, verdictClass, type GuessCard as Card, type GuessRound } from "../guessModel";
+import { cardClues, type GuessCard, type Panel } from "../guessModel";
+import { formatShortDateTime } from "../datetime";
+import { SealStamp } from "../components/Ornaments";
+import { BackButton } from "../components/PageShell";
+import { ChevronLeftIcon, ChevronRightIcon, CheckIcon } from "../components/icons";
+import type { Character, ScenarioDraft } from "../types";
+import "./Yiwenlu.css";
+import "./ChallengeDeck.css";
 
-type Progress = {
-  attempts: number;
-  guess_count: number;
-  guess_credits: number;
-  cracked_cards: Card[];
-  guess_rounds?: GuessRound[];
-};
-type Detail = {
-  scenario: { id: string; slug: string; name: string };
+export type ChallengeContext = {
+  scenario: ScenarioDraft & { slug: string };
   roster: {
     character_name: string;
     character_bio: string;
-    owner_name: string;
+    owner_name?: string;
     ability_count: number;
     challenger_win_rate: number | null;
   };
-  viewer_role: string;
-  my_progress?: Progress | null;
+  viewer_role?: "challenger" | "owner" | "both";
+  my_progress?: Panel | null;
   my_challenges: ScenarioHistoryItem[];
 };
-type Clue = { text: string; verdict?: string; round?: number | string };
 
-// 卡牌在扇面上相对居中的偏移；单张居中，多张两侧各露出一张
-function relativePosition(index: number, active: number, count: number) {
-  let offset = index - active;
-  if (offset > count / 2) offset -= count;
-  if (offset < -count / 2) offset += count;
-  return offset;
-}
+type Selection = { cards: GuessCard[]; selected: number; pick: (i: number) => void };
 
-function cardStyle(position: number, count: number): CSSProperties {
-  if (count <= 2) {
-    if (position === 0) {
-      return {
-        position: "absolute",
-        left: "50%",
-        top: "50%",
-        transform: "translate(-50%, -50%) scale(1)",
-        opacity: 1,
-        zIndex: 10,
-        transition: "all 0.35s cubic-bezier(0.4, 0, 0.2, 1)",
-        pointerEvents: "auto",
-      };
-    }
-    const side = position < 0 ? -1 : 1;
-    return {
-      position: "absolute",
-      left: `calc(50% + ${side * 34}%)`,
-      top: "50%",
-      transform: `translate(-50%, -50%) scale(0.78) rotate(${side * 4}deg)`,
-      opacity: 0.6,
-      zIndex: 5,
-      transition: "all 0.35s cubic-bezier(0.4, 0, 0.2, 1)",
-      pointerEvents: "auto",
-    };
-  }
-  if (position === 0) {
-    return {
-      position: "absolute",
-      left: "50%",
-      top: "50%",
-      transform: "translate(-50%, -50%) scale(1)",
-      opacity: 1,
-      zIndex: 10,
-      transition: "all 0.35s cubic-bezier(0.4, 0, 0.2, 1)",
-      pointerEvents: "auto",
-    };
-  }
-  if (Math.abs(position) === 1) {
-    const side = position < 0 ? -1 : 1;
-    return {
-      position: "absolute",
-      left: `calc(50% + ${side * 32}%)`,
-      top: "50%",
-      transform: `translate(-50%, -50%) scale(0.78) rotate(${side * 5}deg)`,
-      opacity: 0.55,
-      zIndex: 5,
-      transition: "all 0.35s cubic-bezier(0.4, 0, 0.2, 1)",
-      pointerEvents: "auto",
-    };
-  }
-  return {
-    position: "absolute",
-    left: "50%",
-    top: "50%",
-    transform: "translate(-50%, -50%) scale(0.6)",
-    opacity: 0,
-    zIndex: 0,
-    pointerEvents: "none",
-    transition: "all 0.35s cubic-bezier(0.4, 0, 0.2, 1)",
-  };
-}
+const digits = ["一", "二", "三", "四"];
+const ordinal = (i: number) => `第${digits[i]}门`;
 
-export default function ScenarioRosterDetail() {
-  const { scenarioSlug, rosterId } = useParams<{ scenarioSlug: string; rosterId: string }>();
-  const detailQuery = useApiQuery<Detail>(`/scenarios/${scenarioSlug}/rosters/${rosterId}`, !!scenarioSlug && !!rosterId);
-  const detail = detailQuery.data;
-  const [activeCard, setActiveCard] = useState(0);
-  const error = detailQuery.error?.message;
-
-  const cards = useMemo(() => {
-    const source = detail?.my_progress?.cracked_cards ?? [];
-    const count = detail?.roster.ability_count ?? source.length;
-    const byIndex = new Map(source.map((c) => [c.index, c]));
-    return Array.from({ length: count }, (_, i) => byIndex.get(i + 1) ?? { index: i + 1, cracked: false });
-  }, [detail]);
-
-  useEffect(() => {
-    setActiveCard((cur) => (cards.length ? cur % cards.length : 0));
-  }, [cards.length]);
-
-  const progress = detail?.my_progress;
-  const current = cards[activeCard];
-
-  const clues = useMemo<Clue[]>(() => current ? cardClues(progress?.guess_rounds ?? [], current) : [], [current, progress]);
-
-  const moveCard = (step: number) => {
-    if (cards.length) setActiveCard((i) => (i + step + cards.length) % cards.length);
-  };
-
-  if (error && !detail) return <p className="roster-error">{error}</p>;
-  if (!detail) return <div className="roster-skeleton" />;
-
-  const cracked = cards.filter((c) => c.cracked).length;
-  const winRatePct = detail.roster.challenger_win_rate == null ? null : Math.round(detail.roster.challenger_win_rate * 100);
-  const showArrows = cards.length > 1;
-
-  return (
-    <div className="roster-page">
-      {/* 返回钮与文档页同落点：版心左缘外、内容上方一条 34px 的带里 */}
-      <BackButton to={`/scenarios/${detail.scenario.slug}`} label="返回卷" />
-      {/* 上区：奇人信息 + 奇术卡扇形轮盘 */}
-      <section className="roster-stage">
-        <div className="roster-metrics">
-          <div className="roster-metrics__identity">
-            <div className="roster-metrics__name-row">
-              <ScrollIcon size={15} />
-              <h2>{detail.roster.character_name}</h2>
-            </div>
-            <p className="roster-metrics__owner">
-              {detail.scenario.name} · {detail.roster.owner_name}
-            </p>
-          </div>
-          <p className="roster-metrics__bio">{detail.roster.character_bio || "暂无简介"}</p>
-          <div className="roster-metrics__footer">
-            <div className="roster-metrics__row">
-              <div className="roster-metrics__stat">
-                <b>{cracked}</b>
-                <span>/{cards.length} 已知</span>
-              </div>
-              <div className="roster-metrics__divider" />
-              <div className="roster-metrics__stat">
-                <b>{progress?.attempts ?? 0}</b>
-                <span>次推演</span>
-              </div>
-              <div className="roster-metrics__divider" />
-              <div className="roster-metrics__stat">
-                <b>{progress?.guess_credits ?? 0}</b>
-                <span>可提问</span>
-              </div>
-            </div>
-            {winRatePct != null && (
-              <div className="roster-metrics__winrate">
-                <span>全体挑战者胜率</span>
-                <b>{winRatePct}%</b>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div
-          className="roster-wheel"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowLeft") moveCard(-1);
-            if (e.key === "ArrowRight") moveCard(1);
-          }}
-          aria-label="奇术卡片轮转"
-        >
-          <div className="roster-wheel__label">
-            <span>奇术卡片</span>
-            <small>
-              当前选中 · {activeCard + 1} / {cards.length || 0}
-            </small>
-          </div>
-
-          {showArrows && (
-            <button
-              type="button"
-              className="roster-wheel__arrow roster-wheel__arrow--prev"
-              aria-label="上一门奇术"
-              onClick={() => moveCard(-1)}
-            >
-              <ChevronLeftIcon size={20} />
-            </button>
-          )}
-
-          <div className="roster-wheel__track">
-            {cards.map((card, index) => {
-              const pos = relativePosition(index, activeCard, cards.length);
-              return (
-                <article
-                  className={`roster-card ${card.cracked ? "is-cracked" : "is-unknown"} ${pos === 0 ? "is-active" : ""}`}
-                  style={cardStyle(pos, cards.length)}
-                  key={card.index}
-                  aria-hidden={Math.abs(pos) > 1 && cards.length > 2}
-                >
-                  {!card.cracked && <CardBack />}
-                  <header className="roster-card__head">
-                    <span className="roster-card__label">第 {card.index} 门奇术</span>
-                    {card.cracked && <SealStamp char="破" size={24} className="roster-card__seal" />}
-                  </header>
-                  {card.cracked ? (
-                    <>
-                      <h3>{card.name || "已看破奇术"}</h3>
-                      <p>{card.effect || "已揭示效果，暂无详述。"}</p>
-                    </>
-                  ) : (
-                    <span className="roster-card__veiled">未看破</span>
-                  )}
-                </article>
-              );
-            })}
-          </div>
-
-          {showArrows && (
-            <button
-              type="button"
-              className="roster-wheel__arrow roster-wheel__arrow--next"
-              aria-label="下一门奇术"
-              onClick={() => moveCard(1)}
-            >
-              <ChevronRightIcon size={20} />
-            </button>
-          )}
-
-          <div className="roster-wheel__action">
-            <Link
-              className="btn btn-primary"
-              to={`/scenarios/${scenarioSlug}/rosters/${rosterId}/battle`}
-            >
-              起笔
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* 下区：对局记录 + 当前卡线索（各自内部滚动） */}
-      <section className="roster-book">
-        <div className="roster-book__page">
-          <header className="roster-book__header">
-            <div className="roster-book__header-left">
-              <BookIcon size={16} />
-              <h2>对局记录</h2>
-            </div>
-          </header>
-          <div className="roster-book__body">
-            <ScenarioHistory
-              items={detail.my_challenges}
-              emptyText="完成第一场对局后，这里会留下记录。"
-              resolveHref={(item) =>
-                isInProgress(item.status)
-                  ? `/scenarios/${scenarioSlug}/rosters/${rosterId}/battle`
-                  : `/scenarios/${scenarioSlug}/rosters/${rosterId}/records?run=${item.id}`
-              }
-            />
-          </div>
-        </div>
-
-        <div className="roster-book__page roster-book__page--clues">
-          <header className="roster-book__header">
-            <div className="roster-book__header-left">
-              <span className="roster-book__mark">当前卡</span>
-              <h2>{current?.cracked ? current.name || "已看破奇术" : `第 ${current?.index ?? "?"} 门奇术`}</h2>
-            </div>
-          </header>
-          <div className="roster-book__body">
-            {clues.length ? (
-              <div className="roster-clues" aria-live="polite">
-                {clues.map((clue, i) => (
-                  <article key={`${clue.round}-${clue.text}-${i}`} className="roster-clue">
-                    <p className="roster-clue__text">{clue.text}</p>
-                    {clue.verdict && (
-                      <span className={`roster-clue__verdict ${verdictClass(clue.verdict)}`}>{clue.verdict}</span>
-                    )}
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <p className="roster-book__empty">尚无关于此门奇术的线索记录。</p>
-            )}
-          </div>
-        </div>
-      </section>
+function Scene({ scene }: { scene: ScenarioDraft }) {
+  const [tab, setTab] = useState(0);
+  return <Tabs.Root value={String(tab)} onValueChange={(value) => setTab(Number(value))}>
+    <div className="codex__head">
+      <h1>{scene.name}</h1>
+      <SealStamp char={Array.from(scene.name).at(-1)!} className="codex__seal" />
     </div>
-  );
+    <div className="passage scroll" tabIndex={0} aria-label="背景">{scene.background}</div>
+    <Tabs.List className="brush-tabs" aria-label="场景">
+      <Tabs.Trigger value="0">规则</Tabs.Trigger>
+      <Tabs.Trigger value="1">胜利条件</Tabs.Trigger>
+    </Tabs.List>
+    <div className="judgement">
+      {[0, 1].map((index) => (
+        <Tabs.Content key={`${tab}-${index}`} forceMount value={String(index)} tabIndex={0}
+          className={index === tab ? "scroll enter" : "scroll"} inert={index !== tab}>
+          {index === 0 ? scene.rules.map((line, i) => <p key={i}>{line}</p>) : <>
+            <strong>{scene.victory_condition}</strong>
+            {scene.judgement_rules.length > 0 && <h3>补充判定</h3>}
+            {scene.judgement_rules.map((line, i) => <p key={i}>{line}</p>)}
+          </>}
+        </Tabs.Content>
+      ))}
+    </div>
+  </Tabs.Root>;
+}
+
+function OpponentCard({ level, roster, cards, selected, pick, go, active }: Selection & {
+  level: boolean; roster: ChallengeContext["roster"]; go: (next: number) => void; active: boolean;
+}) {
+  const rate = roster.challenger_win_rate;
+  return <>
+    <div className="codex__head">
+      <div className="codex__identity"><h2 title={roster.character_name}>{roster.character_name}</h2></div>
+      <SealStamp className="codex__seal" char={Array.from(roster.character_name)[0]} />
+      {!level && <span className="byline" title={roster.owner_name}>{roster.owner_name} 刻印</span>}
+    </div>
+    <div className="codex__view">
+      <p className="codex__bio scroll" tabIndex={0}>{roster.character_bio || "暂无"}</p>
+      <div className="codex__section">
+        <div className="codex__section-head">
+          <h3>装配奇术</h3>
+          <span className="codex__count">{cards.length}/4</span>
+        </div>
+        <div className="codex__slots" role="group" aria-label="装配奇术">
+          {cards.map((card, i) => <button key={card.index} className="codex__slot" aria-pressed={i === selected}
+            onClick={() => pick(i)}>
+            <span className="codex__slot-body">
+              <b>{card.cracked ? card.name : ordinal(i)}</b>
+              {card.cracked && <small>{card.effect}</small>}
+            </span>
+            {!card.cracked && <span className="veiled">未看破</span>}
+            <ChevronRightIcon size={14} />
+          </button>)}
+        </div>
+        {!level && <div className="win-rate">
+          <span>挑战者胜率</span>
+          <b>{rate == null ? "暂无" : Math.round(rate * 100) + "%"}</b>
+        </div>}
+      </div>
+    </div>
+    <footer className="page-actions">
+      <button className="btn btn-ghost" inert={!active} onClick={() => go(0)}><ChevronLeftIcon size={16} />回看场景</button>
+      <button className="btn btn-primary" inert={active} onClick={() => go(1)}>查看线索<ChevronRightIcon size={16} /></button>
+    </footer>
+  </>;
+}
+
+function Journal({ data, cards, selected, pick, path, go, writing, pending }: Selection & {
+  data: ChallengeContext; path: string; go: (next: number) => void; writing: boolean; pending?: string;
+}) {
+  const runs = data.my_challenges;
+  const card = cards[selected];
+  const clues = card ? cardClues(data.my_progress?.guess_rounds ?? [], card)
+    .filter((c) => c.verdict !== "已看破" && c.verdict !== "无结果").reverse() : [];
+  return <>
+    <div className="journal-head">
+      <h2>线索与记录</h2>
+      <span>已看破 {cards.filter((c) => c.cracked).length} / {cards.length}</span>
+    </div>
+    <Tabs.Root value={String(selected)} onValueChange={(value) => pick(Number(value))}>
+      <Tabs.List className="brush-tabs" aria-label="奇术线索">
+        {cards.map((_, i) => <Tabs.Trigger key={i} value={String(i)}>{ordinal(i)}</Tabs.Trigger>)}
+      </Tabs.List>
+      <div className="columns">
+        <Tabs.Content key={selected} value={String(selected)} tabIndex={0}
+          className="clues scroll enter">
+          <h3>{card?.cracked ? card.name : "奇术线索"}</h3>
+          {card?.cracked && <p className="effect">{card.effect}</p>}
+          {!card?.cracked && card?.missing && <p className="effect">{card.missing}</p>}
+          {clues.map((c, i) => <div className="clue" key={i}>
+            <span>{c.text}</span>
+            <b className={c.verdict === "是" ? "yes" : c.verdict === "否" ? "no" : ""}>{c.verdict}</b>
+          </div>)}
+          {!clues.length && !card?.missing && <p className="empty">暂无线索</p>}
+        </Tabs.Content>
+        <section className="records scroll">
+          <h3>往期记录</h3>
+          {runs.map((run) => {
+            const live = isInProgress(run.status);
+            return <Link key={run.id} to={`${path}/${live ? "battle" : "records"}?run=${run.id}`}>
+              <span className={run.won ? "yes" : run.won === false ? "no" : ""}>
+                {live ? "推演中" : run.status === "failed" ? "未成卷" : run.won ? "胜" : "负"}
+              </span>
+              <span><b>{run.challenger_character_name}</b>
+                <time>{formatShortDateTime(run.created_at)}</time></span>
+              <ChevronRightIcon size={14} />
+            </Link>;
+          })}
+          {!runs.length && <p className="empty">暂无记录</p>}
+        </section>
+      </div>
+    </Tabs.Root>
+    <footer className="page-actions">
+      <button className="btn btn-ghost" inert={!writing} onClick={() => go(1)}><ChevronLeftIcon size={16} />返回</button>
+      <button className="btn btn-primary" inert={writing} onClick={() => go(2)}>{pending ? "继续对局" : "起笔"}<ChevronRightIcon size={16} /></button>
+    </footer>
+  </>;
+}
+
+function Draft({ path, active, pending }: {
+  path: string; active: boolean; pending?: string;
+}) {
+  const { levelId, scenarioSlug, rosterId } = useParams();
+  const navigate = useNavigate();
+  const cache = useQueryClient();
+  const { state } = useLocation();
+  const [chosen, choose] = useState<string>(state?.characterId ?? "");
+  const [strategy, setStrategy] = useState<string>(state?.strategy ?? "");
+  const [error, setError] = useState<string>(state?.error ?? "");
+  const [busy, setBusy] = useState(false);
+  const submission = useRef<{ actor: string; text: string; id: string } | null>(null);
+  const characters = useApiQuery<Character[]>("/creator/characters", active);
+  const { data: abilities } = useApiQuery<{ id: string; name: string }[]>("/creator/abilities", active);
+  const available = (characters.data ?? []).filter((c) => c.ability_ids.length >= 1 && c.ability_ids.length <= 4);
+  const names = new Map(abilities?.map((a) => [a.id, a.name]));
+  const actor = available.find((c) => c.id === chosen) ?? available[0];
+
+  async function begin() {
+    if (busy) return;
+    if (pending) return navigate(`${path}/battle?run=${pending}`);
+    if (!actor) return;
+    const text = strategy.trim();
+    const previous = submission.current;
+    const id = previous?.actor === actor.id && previous.text === text ? previous.id : challengeRequestId();
+    submission.current = { actor: actor.id, text, id };
+    setError("");
+    setBusy(true);
+    try {
+      const run = levelId ? (await api<{ id: string }>(`${path}/challenges`, {
+        method: "POST", body: JSON.stringify({ character_id: actor.id, strategy: text, request_id: id }),
+      })).id : await startScenarioChallenge(rosterId!, actor.id, text, id);
+      void cache.invalidateQueries({ queryKey: scenarioQuery(path).queryKey });
+      if (levelId) navigate(`/levels/${levelId}/battle?run=${run}`);
+      else navigate(`/scenarios/${scenarioSlug}/rosters/${rosterId}/battle?run=${run}`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "推演启动失败");
+      setBusy(false);
+    }
+  }
+
+  return <>
+    <div className="journal-head">
+      <h2>出战奇人</h2>
+      <Link to={levelId ? `/yiwenlu?level=${levelId}` : "/yiwenlu"}>异闻录 <ChevronRightIcon size={14} /></Link>
+    </div>
+    <div className="codex__list scroll" role="group" aria-label="出战奇人">
+      {characters.isLoading && <p>正在翻阅…</p>}
+      {characters.error && <p className="err">{characters.error.message}</p>}
+      {characters.data && !available.length && <p>暂无装配奇术的奇人</p>}
+      {available.map((a) => {
+        const arts = a.ability_ids.map((id) => names.get(id)).filter(Boolean).join("　·　");
+        return <button key={a.id} aria-pressed={actor === a} disabled={busy}
+          className={"codex__item" + (actor === a ? " is-active" : "")}
+          onClick={() => choose(a.id)} title={[a.bio, arts].filter(Boolean).join("\n")}>
+          <SealStamp char={Array.from(a.name)[0]} className="codex__item-seal" />
+          <span className="codex__item-body">
+            <b className="codex__item-name">{a.name}</b>
+            <span className="codex__item-meta">{arts || `${a.ability_ids.length} 门奇术`}</span>
+          </span>
+          {actor === a && <CheckIcon size={16} />}
+        </button>;
+      })}
+    </div>
+    <label className="write-field">
+      <span>策略<small>{strategy.length} / 1000</small></span>
+      <textarea id="battle-strategy" value={strategy} disabled={busy} maxLength={1000}
+        onChange={(e) => setStrategy(e.target.value)} placeholder="写下临阵策略" aria-label="策略" />
+    </label>
+    {error && <p className="err scroll" role="alert">{error}</p>}
+    <footer><button className="btn btn-primary" disabled={busy || (!actor && !pending)} onClick={begin}>
+      {busy ? "起笔中…" : pending ? "继续对局" : "开始推演"}
+    </button></footer>
+  </>;
+}
+
+export default function ChallengeDeck() {
+  const { levelId, scenarioSlug, rosterId } = useParams();
+  const path = levelId ? `/levels/${levelId}` : `/scenarios/${scenarioSlug}/rosters/${rosterId}`;
+  const { data, error } = useQuery(scenarioQuery<ChallengeContext>(path));
+  if (!data) return error ? <p className="err">{error.message}</p> : <div className="roster-skeleton" />;
+  return <Deck key={path} path={path} data={data} levelId={levelId} />;
+}
+
+const pairs = ["12", "23", "34"];
+const titles = ["场景", "奇人", "线索与记录", "推演起笔"];
+
+function Deck({ path, data, levelId }: {
+  path: string; data: ChallengeContext; levelId?: string;
+}) {
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const pair = params.get("pair");
+  const step = pair && pairs.includes(pair) ? pairs.indexOf(pair) : levelId ? 0 : 1;
+  const deck = useRef<HTMLDivElement>(null);
+  const prior = useRef(step);
+  const [index, pick] = useState(0);
+  const known = new Map(data.my_progress?.cracked_cards.map((c) => [c.index, c]));
+  const cards = Array.from({ length: data.roster.ability_count }, (_, i) =>
+    known.get(i + 1) ?? { index: i + 1, cracked: false });
+  const selection = { cards, selected: cards[index] ? index : 0, pick };
+  const pending = data.my_challenges.find((r) => isInProgress(r.status))?.id;
+
+  useLayoutEffect(() => {
+    if (!deck.current || prior.current === step) return;
+    const target = step > prior.current ? step + 1 : step;
+    prior.current = step;
+    (deck.current.children[target] as HTMLElement).focus({ preventScroll: true });
+  }, [step]);
+
+  function go(next: number) {
+    if (next === 2 && pending) return navigate(`${path}/battle?run=${pending}`);
+    setParams({ pair: pairs[next] }, { preventScrollReset: true });
+  }
+
+  const sheets = [
+    <Scene key="scene" scene={data.scenario} />,
+    <OpponentCard key="opponent" roster={data.roster} level={!!levelId} {...selection} active={step !== 0} go={go} />,
+    <Journal key="journal" data={data} {...selection} path={path} pending={pending} go={go} writing={step === 2} />,
+    <Draft key="draft" path={path} active={step === 2} pending={pending} />,
+  ];
+  return <div className={"folio " + (levelId ? "cloud" : "river") + (data.scenario.background.length > 120 ? " extended" : "")}>
+    <BackButton to={levelId ? "/levels" : `/scenarios/${data.scenario.slug}`} label={levelId ? "返回关卡列表" : "返回卷"} />
+    <div className="deck-mask">
+      <div className="codex__body deck" data-pair={pairs[step]} ref={deck} style={{ "--step": step } as CSSProperties}>
+        {sheets.map((content, i) => <article key={i} tabIndex={-1} aria-label={titles[i]}
+          className={"codex__sheet " + ["scene", "opponent", "journal", "draft"][i]}
+          inert={i < step || i > step + 1}>{content}</article>)}
+      </div>
+    </div>
+  </div>;
 }

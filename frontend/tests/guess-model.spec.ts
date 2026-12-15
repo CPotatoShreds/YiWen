@@ -58,3 +58,11 @@ test("检定没有返回结果时不把未检查的卡片伪装成未看破", ()
   const [row] = verificationRows(cards, { id: "v-new", afterRound: 1, complete: true });
   expect(row.answers.map(answer => answer.label)).toEqual(Array(4).fill("无结果"));
 });
+
+test("检定失败 valid=false 单列为失败，不伪装成未看破", () => {
+  const [row] = verificationRows([
+    { index: 1, cracked: false, verifies: [{ id: "v-fail", round: 1, cracked: false, valid: false, created_at: "2026-11-16T01:00:00" }] },
+    { index: 2, cracked: false, verifies: [{ id: "v-fail", round: 1, cracked: false, valid: true, created_at: "2026-11-16T01:00:00" }] },
+  ]);
+  expect(row.answers.map((a) => a.label)).toEqual(["失败", "未看破"]);
+});

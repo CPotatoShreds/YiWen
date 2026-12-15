@@ -5,13 +5,13 @@ services:
     environment:
       POSTGRES_USER: ynfight
       POSTGRES_PASSWORD: ynfight
-      POSTGRES_DB: ynfight
+      POSTGRES_DB: ynfight_dev
     ports:
       - "5432:5432"
     volumes:
       - ynfight_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ynfight -d ynfight"]
+      test: ["CMD-SHELL", "pg_isready -U ynfight -d postgres"]
       interval: 3s
       timeout: 3s
       retries: 10
@@ -19,12 +19,56 @@ services:
   redis:
     image: redis:7-alpine
     container_name: ynfight-redis
-    # 缓存专用：内存上限 + allkeys-lru 淘汰（奇术比对缓存无 TTL，靠 LRU 约束增长）
+    # SSE 临时快照与事件。
     command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
     ports:
-      - "6380:6379"
+      - "127.0.0.1:6380:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  llm-limit-redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "127.0.0.1:6382:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  llm-gateway:
+    build: ./gateway
+    image: ynfight-llm-gateway:local
+    stop_grace_period: 145s
+    env_file:
+      - path: .env.gateway
+        required: false
+    environment:
+      LLM_GATEWAY_DATABASE_URL: postgresql://ynfight:ynfight@db:5432/ynfight_dev
+      REDIS_URL: redis://redis:6379/0
+      AUTH_COOKIE_NAME: ${AUTH_COOKIE_NAME:-ynfight_session}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      AI_TRUST_PROXY: "true"
+      RATELIMIT_CHALLENGE: ${RATELIMIT_CHALLENGE:-30/minute}
+      SECRET_KEY: ${SECRET_KEY:-dev-secret-change-me}
+      LLM_LIMIT_REDIS_URL: redis://llm-limit-redis:6379/0
+      LLM_GATEWAY_TOKEN: ${LLM_GATEWAY_TOKEN:-local-development-llm-gateway}
+    ports:
+      - "127.0.0.1:8110:8110"
+      - "127.0.0.1:8111:8111"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      llm-limit-redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8110/health"]
       interval: 3s
       timeout: 3s
       retries: 10

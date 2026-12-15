@@ -9,15 +9,18 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
+from uuid import UUID
 
 import bcrypt
 import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.db.base import get_db
+from app.models.refresh_token import RefreshToken
 from app.models.user import User
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
@@ -41,33 +44,43 @@ async def verify_password(plain: str, hashed: str) -> bool:
     return await asyncio.to_thread(verify_password_sync, plain, hashed)
 
 
-def create_access_token(user_id: int) -> str:
+def create_access_token(user_id: int, session_id: UUID) -> str:
     expire = datetime.now(UTC) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    payload = {"sub": str(user_id), "exp": expire}
+    payload = {"sub": str(user_id), "sid": str(session_id), "exp": expire}
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
 
 
-async def get_current_user(
+async def get_optional_user(
     request: Request,
     token: Annotated[str | None, Depends(oauth2_scheme)],
     db: Annotated[AsyncSession, Depends(get_db)],
-) -> User:
-    credentials_exc = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="无效或过期的凭证",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-    token = token or request.cookies.get(settings.AUTH_COOKIE_NAME)
-    if not token:
-        raise credentials_exc
+) -> User | None:
+    credential = token or request.cookies.get(settings.AUTH_COOKIE_NAME)
+    if not credential:
+        return None
     try:
-        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-        user_id = int(payload.get("sub"))  # type: ignore[arg-type]
-    except (jwt.PyJWTError, ValueError, TypeError):
-        raise credentials_exc
-    user = await db.get(User, user_id)
-    if user is None or user.deleted_at is not None:  # 注销账号的残留 token 一律拒绝
-        raise credentials_exc
+        payload = jwt.decode(credential, settings.SECRET_KEY, algorithms=[settings.JWT_ALGORITHM],
+                             options={"require": ["exp", "sub", "sid"]})
+        user_id = int(payload["sub"])
+        session_id = UUID(payload["sid"])
+    except (jwt.PyJWTError, ValueError, TypeError, AttributeError):
+        return None
+    active_session = exists().where(
+        RefreshToken.user_id == User.id,
+        RefreshToken.session_id == session_id,
+        RefreshToken.revoked_at.is_(None),
+        RefreshToken.expires_at > datetime.now(UTC).replace(tzinfo=None),
+    )
+    user = await db.scalar(select(User).where(User.id == user_id, User.deleted_at.is_(None), active_session))
+    if user is not None:
+        request.state.user_id = user.id
+    return user
+
+
+async def get_current_user(user: Annotated[User | None, Depends(get_optional_user)]) -> User:
+    if user is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "无效或过期的凭证",
+                            headers={"WWW-Authenticate": "Bearer"})
     return user
 
 

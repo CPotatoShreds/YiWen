@@ -16,23 +16,38 @@ if not exist ".venv\Scripts\python.exe" (
     exit /b 1
 )
 echo === 启动数据库（Docker PostgreSQL）===
-docker compose up -d db >nul 2>&1
+docker compose up -d --wait db >nul 2>&1
 if errorlevel 1 (
     echo [错误] Docker PostgreSQL 启动失败，请确认 Docker Desktop 正在运行。
     exit /b 1
 )
 
 echo === 启动任务队列（Redis）===
-docker compose up -d redis >nul 2>&1
+docker compose up -d redis llm-limit-redis >nul 2>&1
 if errorlevel 1 (
     echo [错误] Redis 启动失败，请确认 Docker Desktop 正在运行。
     exit /b 1
 )
 echo === 应用数据库迁移 ===
+rem Use the current local schema in both Python and Go.
+docker compose exec -T db psql -X -At -U ynfight -d postgres -c "SELECT 1 FROM pg_database WHERE datname = 'ynfight_dev'" | findstr /b 1 >nul
+if errorlevel 1 (
+    docker compose exec -T db createdb -U ynfight ynfight_dev
+    if errorlevel 1 exit /b 1
+)
+set "DATABASE_URL=postgresql+asyncpg://ynfight:ynfight@127.0.0.1:5432/ynfight_dev"
+
 .venv\Scripts\python.exe -m alembic upgrade head
 if errorlevel 1 (
     echo [错误] 数据库迁移失败，拒绝启动。
     exit /b 1
+)
+
+if exist ".env.gateway" (
+    docker compose up -d --build --wait --wait-timeout 45 llm-gateway
+    if errorlevel 1 exit /b 1
+) else (
+    echo [AI] Copy .env.gateway.example to .env.gateway and set a storage key to enable AI routes on port 8111.
 )
 
 echo === 后台启动 uvicorn :%BACK_PORT% ===

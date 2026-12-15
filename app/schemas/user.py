@@ -1,36 +1,49 @@
-"""异闻师相关 Pydantic 模型。"""
+"""账号认证与个人设置。"""
 
 from datetime import datetime
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, StringConstraints
 
-_EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+
+def password_byte_limit(value: str) -> str:
+    if len(value.encode()) > 72:
+        raise ValueError("密码的 UTF-8 长度不能超过 72 字节")
+    return value
+
+
+PasswordInput = Annotated[str, StringConstraints(min_length=1, max_length=72), AfterValidator(password_byte_limit)]
+NewPassword = Annotated[PasswordInput, StringConstraints(min_length=6, max_length=64)]
+Username = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=20)]
 
 
 class UserRegister(BaseModel):
-    username: str = Field(min_length=2, max_length=20, description="异闻师名号")
-    email: str = Field(min_length=5, max_length=255, pattern=_EMAIL_PATTERN, description="邮箱（找回密码凭证，注册不验证）")
-    password: str = Field(min_length=6, max_length=64, description="口令")
+    username: Username
+    password: NewPassword
 
 
 class UserLogin(BaseModel):
-    username: str
-    password: str
+    username: Annotated[str, StringConstraints(min_length=1, max_length=50)]
+    password: PasswordInput
 
 
 class UserOut(BaseModel):
     id: int
     username: str
-    email: str | None = None
-    is_admin: bool  # 管理员：可登录后台
+    is_admin: bool
     created_at: datetime
+    onboarding_status: Literal["pending", "started", "done"]
 
     model_config = {"from_attributes": True}
 
 
+class OnboardingUpdate(BaseModel):
+    action: Literal["start", "finish"]
+
+
 class Token(BaseModel):
     access_token: str
-    refresh_token: str | None = None  # Bearer 客户端用；Cookie 会话下由 httponly cookie 承载
+    refresh_token: str | None = None
     token_type: str = "bearer"
 
 
@@ -38,22 +51,10 @@ class RefreshRequest(BaseModel):
     refresh_token: str
 
 
-class ForgotPasswordRequest(BaseModel):
-    email: str = Field(min_length=5, max_length=255, pattern=_EMAIL_PATTERN)
-
-
-class ResetPasswordRequest(BaseModel):
-    token: str
-    new_password: str = Field(min_length=6, max_length=64)
-
-
-class BindEmailRequest(BaseModel):
-    email: str = Field(min_length=5, max_length=255, pattern=_EMAIL_PATTERN)
-
-
-class VerifyEmailRequest(BaseModel):
-    token: str
-
-
 class DeleteAccountRequest(BaseModel):
-    password: str = Field(min_length=1, max_length=64, description="确认口令")
+    password: PasswordInput
+
+
+class ChangePasswordRequest(BaseModel):
+    password: PasswordInput
+    new_password: NewPassword

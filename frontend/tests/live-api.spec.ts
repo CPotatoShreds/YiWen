@@ -6,7 +6,7 @@ test("真实 API：创建奇人、刷新读取、删除与缓存同步", async (
   test.skip(process.env.E2E_LIVE_API !== "1", "Requires a backend connected to an isolated review database");
   const username = `review_${randomBytes(5).toString("hex")}`;
   const password = randomBytes(24).toString("hex");
-  const registered = await page.request.post("/api/auth/register", { data: { username, password, email: `${username}@example.com` } });
+  const registered = await page.request.post("/api/auth/register", { data: { username, password } });
   expect(registered.status()).toBe(201);
   expect((await page.request.post("/api/auth/login", { data: { username, password } })).ok()).toBe(true);
   try {

@@ -14,7 +14,6 @@ from __future__ import annotations
 import time
 import uuid
 
-import jwt
 from starlette.datastructures import MutableHeaders
 
 from app.core.config import settings
@@ -25,21 +24,7 @@ from app.models.request_log import RequestLog
 logger = get_logger("middleware")
 
 # 不记录的健康/文档轮询路径（health 轮询会淹没接口 TOP；/api/admin/* 计入审计）
-_SKIP_PREFIXES = ("/api/health", "/api/docs", "/api/openapi.json", "/api/redoc")
-
-
-def _decode_user_id(authorization: bytes | None) -> int | None:
-    """从 Authorization 头解出 user_id（轻量、不查库）；失败返回 None。"""
-    if not authorization:
-        return None
-    try:
-        scheme, _, token = authorization.decode().partition(" ")
-        if scheme.lower() != "bearer" or not token:
-            return None
-        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-        return int(payload.get("sub"))  # type: ignore[arg-type]
-    except (jwt.PyJWTError, ValueError, TypeError):
-        return None
+_SKIP_PREFIXES = ("/api/health", "/api/ready", "/api/docs", "/api/openapi.json", "/api/redoc")
 
 
 async def _write_log(path: str, method: str, status_code: int, duration_ms: int, user_id: int | None) -> None:
@@ -76,8 +61,6 @@ class RequestLoggingMiddleware:
             return
 
         start = time.perf_counter_ns()
-        headers = dict(scope.get("headers") or {})
-        user_id = _decode_user_id(headers.get(b"authorization"))
         status_code: int | None = None
         duration_ms = 0
 
@@ -98,7 +81,7 @@ class RequestLoggingMiddleware:
             raise
         finally:
             # 响应体已完整发出：await 落库（不 fire-and-forget，防悬挂写事务）
-            await _write_log(path, scope.get("method", ""), status_code or 500, duration_ms, user_id)
+            await _write_log(path, scope.get("method", ""), status_code or 500, duration_ms, scope.get("state", {}).get("user_id"))
 
 
 class RequestIdMiddleware:

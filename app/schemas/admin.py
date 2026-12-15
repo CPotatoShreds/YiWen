@@ -3,15 +3,17 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from app.schemas.user import NewPassword, Username
+
 
 class AdminUserCreate(BaseModel):
-    username: str = Field(min_length=2, max_length=20)
-    password: str = Field(min_length=6, max_length=64)
+    username: Username
+    password: NewPassword
     is_admin: bool = False
 
 class AdminUserUpdate(BaseModel):
-    username: str | None = Field(default=None, min_length=2, max_length=20)
-    password: str | None = Field(default=None, min_length=6, max_length=64)
+    username: Username | None = None
+    password: NewPassword | None = None
     is_admin: bool | None = None
 
 class AdminUserOut(BaseModel):

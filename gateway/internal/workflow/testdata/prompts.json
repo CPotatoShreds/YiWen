@@ -1,0 +1,118 @@
+{
+  "scenario_battle_skeleton": {
+    "inputs": {
+      "adjudication": "测试(adjudication){name}\n$🌱",
+      "battle_context": "测试(battle_context){name}\n$🌱"
+    },
+    "original": [
+      "b21332f6283b2b746cc8f5b05543837d484a22547ade070c7b0d939d416a910e",
+      "4e2d94cc4ef3d909721da2b66a2b99e4d7910b6705a51332a83e053a47f9f9e7"
+    ],
+    "rendered": [
+      "b21332f6283b2b746cc8f5b05543837d484a22547ade070c7b0d939d416a910e",
+      "2ef1da756eeeb04647c73b0404f395293930b30060839659614b070a9cda0694"
+    ]
+  },
+  "scenario_narration_global": {
+    "inputs": {
+      "adjudication": "测试(adjudication){name}\n$🌱",
+      "battle_context": "测试(battle_context){name}\n$🌱",
+      "skeleton": "测试(skeleton){name}\n$🌱"
+    },
+    "original": [
+      "7f171915198eacbe3234951162a32bd09794d2fd2e856cfb21a207ab6276fd67",
+      "f28e4e591465d364d497fa7de6fca4f7541e8d2ef7705f22bf0e84189729c611"
+    ],
+    "rendered": [
+      "7f171915198eacbe3234951162a32bd09794d2fd2e856cfb21a207ab6276fd67",
+      "29e64e712c388ff4ce4651fab13ec6ce5661abf268fd98ad8e301fe4b0c5ff13"
+    ]
+  },
+  "scenario_narration_challenger": {
+    "inputs": {
+      "challenger_name": "测试(challenger_name){name}\n$🌱",
+      "guardian_name": "测试(guardian_name){name}\n$🌱",
+      "info": "测试(info){name}\n$🌱",
+      "outline": "测试(outline){name}\n$🌱",
+      "repair": "测试(repair){name}\n$🌱"
+    },
+    "original": [
+      "5a982b62110fd153d48b25ba03820992a72e511334affe4d944a143d3defee52",
+      "f29f533a8c651a32dd3c4bd5ff093780f2ce6585f1a4f906a8384ced04ffec44"
+    ],
+    "rendered": [
+      "5a982b62110fd153d48b25ba03820992a72e511334affe4d944a143d3defee52",
+      "1c8379a405a4946f125a7d4e7e4904f2380bc4ec84596dc9928f7e54cdfd6330"
+    ]
+  },
+  "scenario_narration_guardian": {
+    "inputs": {
+      "challenger_name": "测试(challenger_name){name}\n$🌱",
+      "guardian_name": "测试(guardian_name){name}\n$🌱",
+      "info": "测试(info){name}\n$🌱",
+      "outline": "测试(outline){name}\n$🌱",
+      "repair": "测试(repair){name}\n$🌱"
+    },
+    "original": [
+      "2d9cd05438202bcb09c46863f8d7ed467b2c6a1e915bfb06da996489b08cb7c6",
+      "e90a5c9b558a113a43df16d4e51729aca9095e0927e348b2f9112a61e38e95d1"
+    ],
+    "rendered": [
+      "2d9cd05438202bcb09c46863f8d7ed467b2c6a1e915bfb06da996489b08cb7c6",
+      "d09834257a78f37bc5840048b2f87cdf5d2bc12f097f9feda086e312a2bea942"
+    ]
+  },
+  "scenario_pre_deduction": {
+    "inputs": {
+      "battle_context": "测试(battle_context){name}\n$🌱"
+    },
+    "original": [
+      "bafbe403da56ef1d6580fba85f4778da9038e0612ddc4ffbaeca188ede53180e",
+      "f70a7b9d69a2dd6f95069900f33381f54c92dfb31ce29f6b8bfec7039389a3ce"
+    ],
+    "rendered": [
+      "bafbe403da56ef1d6580fba85f4778da9038e0612ddc4ffbaeca188ede53180e",
+      "f5fd3eb439bf04416dcc8300d6242907060896b6f0da55e1fd2ccfe2d8135612"
+    ]
+  },
+  "understanding": {
+    "inputs": {
+      "detail": "测试(detail){name}\n$🌱",
+      "effect": "测试(effect){name}\n$🌱",
+      "name": "测试(name){name}\n$🌱"
+    },
+    "original": [
+      "52ffd8a76e78eb8dded9e3dd68ac0fb6b9387a613d0cce243110f1859e591a4f",
+      "bcdc4b9483cb6eb0958800764f10e2061de4b698afa928bd3c54516f2d955d63"
+    ],
+    "rendered": [
+      "52ffd8a76e78eb8dded9e3dd68ac0fb6b9387a613d0cce243110f1859e591a4f",
+      "12f9a7f9c96d783dd1f258ee6551ea758044111080adc8f5f44e5082fca6f7c7"
+    ]
+  },
+  "guess_pair": {
+    "inputs": {
+      "ability": "测试(ability){name}\n$🌱",
+      "existing": "测试(existing){name}\n$🌱",
+      "item_text": "测试(item_text){name}\n$🌱"
+    },
+    "original": [
+      "9096955b2a6fe63dcd658a0f341b1b786473178b7164ed37438aefd7c5be8a53"
+    ],
+    "rendered": [
+      "dddd0f19c36c72f62f586356b0bef4a0251d47ab6e39f1ccfa617997cbd0a6b5"
+    ]
+  },
+  "guess_verify": {
+    "inputs": {
+      "ability": "测试(ability){name}\n$🌱",
+      "history": "测试(history){name}\n$🌱"
+    },
+    "original": [
+      "6b94262ed1d72b9675fceab62e516cde1f7b95fdcffb7a85d97824d019377d73"
+    ],
+    "rendered": [
+      "48c64a94f50692cb363143e818c3705aa4e74ea4c9c990c5f5c5121bb2cbab1b"
+    ]
+  }
+}

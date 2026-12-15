@@ -1,0 +1,347 @@
+{
+  "date": "2026-12-11",
+  "baseline": "c16a34ade61073ab6e21e8b2d3389236691e5a37",
+  "paired_sha256_lf": "c891a1716f39657aa49b0f57ad0921227ab22c14a8eeb47efde8cc04689197ba",
+  "single_batches": {
+    "legacy_first": {
+      "runs": 24,
+      "seconds": 84.796,
+      "success": 24,
+      "errors": {},
+      "per_user": [
+        6,
+        6,
+        6,
+        6
+      ],
+      "throughput": 0.283,
+      "cpu_seconds": [
+        83.03,
+        0.64
+      ],
+      "peak_rss_mib": [
+        231.5,
+        42.5
+      ],
+      "submit": {
+        "p50_ms": 93.1,
+        "p95_ms": 1213.2,
+        "p99_ms": 1238.8
+      },
+      "first_text": {
+        "p50_ms": 20814.5,
+        "p95_ms": 34557.6,
+        "p99_ms": 34582.8
+      },
+      "done": {
+        "p50_ms": 28687.0,
+        "p95_ms": 35464.2,
+        "p99_ms": 35481.1
+      },
+      "platform": {
+        "p50_ms": 22.3,
+        "p95_ms": 9182.5,
+        "p99_ms": 11544.4
+      },
+      "legacy": true,
+      "calls": {
+        "PreDeductionQuestionSet": 24,
+        "decision": 24,
+        "BattleSkeleton": 24,
+        "global": 24,
+        "challenger": 24,
+        "guardian": 24
+      },
+      "delay": 0.15,
+      "concurrency": 8,
+      "settled": 24
+    },
+    "legacy_repeat": {
+      "runs": 24,
+      "seconds": 99.269,
+      "success": 24,
+      "errors": {},
+      "per_user": [
+        6,
+        6,
+        6,
+        6
+      ],
+      "throughput": 0.242,
+      "cpu_seconds": [
+        97.67,
+        0.91
+      ],
+      "peak_rss_mib": [
+        231.8,
+        43.1
+      ],
+      "submit": {
+        "p50_ms": 91.5,
+        "p95_ms": 1199.7,
+        "p99_ms": 3536.4
+      },
+      "first_text": {
+        "p50_ms": 21729.3,
+        "p95_ms": 37867.1,
+        "p99_ms": 47419.6
+      },
+      "done": {
+        "p50_ms": 28585.2,
+        "p95_ms": 52100.3,
+        "p99_ms": 52108.2
+      },
+      "platform": {
+        "p50_ms": 22.8,
+        "p95_ms": 9123.5,
+        "p99_ms": 10603.2
+      },
+      "legacy": true,
+      "calls": {
+        "PreDeductionQuestionSet": 24,
+        "decision": 24,
+        "BattleSkeleton": 24,
+        "global": 24,
+        "challenger": 24,
+        "guardian": 24
+      },
+      "delay": 0.15,
+      "concurrency": 8,
+      "settled": 24
+    },
+    "legacy_runtime_tls_control": {
+      "runs": 24,
+      "seconds": 4.845,
+      "success": 24,
+      "errors": {},
+      "per_user": [
+        6,
+        6,
+        6,
+        6
+      ],
+      "throughput": 4.953,
+      "cpu_seconds": [
+        3.98,
+        1.0
+      ],
+      "peak_rss_mib": [
+        221.9,
+        44.0
+      ],
+      "submit": {
+        "p50_ms": 73.8,
+        "p95_ms": 307.1,
+        "p99_ms": 334.8
+      },
+      "first_text": {
+        "p50_ms": 1240.1,
+        "p95_ms": 1586.7,
+        "p99_ms": 1685.6
+      },
+      "done": {
+        "p50_ms": 1418.5,
+        "p95_ms": 1966.0,
+        "p99_ms": 2073.6
+      },
+      "platform": {
+        "p50_ms": 12.4,
+        "p95_ms": 41.8,
+        "p99_ms": 331.0
+      },
+      "legacy": true,
+      "reuse_tls": true,
+      "calls": {
+        "PreDeductionQuestionSet": 24,
+        "decision": 24,
+        "BattleSkeleton": 24,
+        "global": 24,
+        "challenger": 24,
+        "guardian": 24
+      },
+      "delay": 0.15,
+      "concurrency": 8,
+      "settled": 24
+    },
+    "go_first": {
+      "runs": 24,
+      "seconds": 3.978,
+      "success": 24,
+      "errors": {},
+      "per_user": [
+        6,
+        6,
+        6,
+        6
+      ],
+      "throughput": 6.033,
+      "cpu_seconds": [
+        0.28,
+        0.78
+      ],
+      "peak_rss_mib": [
+        143.0,
+        48.7
+      ],
+      "submit": {
+        "p50_ms": 7.5,
+        "p95_ms": 553.2,
+        "p99_ms": 594.9
+      },
+      "first_text": {
+        "p50_ms": 1004.9,
+        "p95_ms": 1586.3,
+        "p99_ms": 1588.1
+      },
+      "done": {
+        "p50_ms": 1030.7,
+        "p95_ms": 1800.6,
+        "p99_ms": 1879.4
+      },
+      "platform": {
+        "p50_ms": 4.1,
+        "p95_ms": 8.4,
+        "p99_ms": 18.9
+      },
+      "legacy": false,
+      "calls": {
+        "PreDeductionQuestionSet": 24,
+        "decision": 24,
+        "BattleSkeleton": 24,
+        "global": 24,
+        "guardian": 24,
+        "challenger": 24
+      },
+      "delay": 0.15,
+      "concurrency": 8,
+      "settled": 24
+    },
+    "go_repeat": {
+      "runs": 24,
+      "seconds": 3.758,
+      "success": 24,
+      "errors": {},
+      "per_user": [
+        6,
+        6,
+        6,
+        6
+      ],
+      "throughput": 6.387,
+      "cpu_seconds": [
+        0.34,
+        1.03
+      ],
+      "peak_rss_mib": [
+        142.8,
+        48.4
+      ],
+      "submit": {
+        "p50_ms": 8.2,
+        "p95_ms": 563.7,
+        "p99_ms": 602.0
+      },
+      "first_text": {
+        "p50_ms": 992.7,
+        "p95_ms": 1718.5,
+        "p99_ms": 1719.2
+      },
+      "done": {
+        "p50_ms": 1013.7,
+        "p95_ms": 1723.5,
+        "p99_ms": 1726.4
+      },
+      "platform": {
+        "p50_ms": 4.3,
+        "p95_ms": 7.7,
+        "p99_ms": 17.9
+      },
+      "legacy": false,
+      "calls": {
+        "PreDeductionQuestionSet": 24,
+        "decision": 24,
+        "BattleSkeleton": 24,
+        "challenger": 24,
+        "global": 24,
+        "guardian": 24
+      },
+      "delay": 0.15,
+      "concurrency": 8,
+      "settled": 24
+    }
+  },
+  "tls_profiles": {
+    "legacy": {
+      "runs": 8,
+      "functions": {
+        "create_ssl_context": {
+          "calls": 18,
+          "cumulative_seconds": 32.678943
+        },
+        "create_default_context": {
+          "calls": 18,
+          "cumulative_seconds": 32.678645
+        },
+        "load_verify_locations": {
+          "calls": 18,
+          "cumulative_seconds": 32.667349
+        }
+      }
+    },
+    "legacy_tls": {
+      "runs": 8,
+      "functions": {
+        "create_ssl_context": {
+          "calls": 17,
+          "cumulative_seconds": 9e-05
+        },
+        "create_default_context": {
+          "calls": 0,
+          "cumulative_seconds": 0
+        },
+        "load_verify_locations": {
+          "calls": 0,
+          "cumulative_seconds": 0
+        }
+      }
+    }
+  },
+  "gateway_streams": [
+    {
+      "version": "go_ai",
+      "duration": "30m0s",
+      "target_rps": 50,
+      "stream_seconds": 30,
+      "sent": 89998,
+      "failed": 0,
+      "peak_inflight": 1528,
+      "result_line": "duration=30m0s sent=89998 failed=0 peak_inflight=1528"
+    },
+    {
+      "version": "go_ai",
+      "duration": "1m15s",
+      "target_rps": 50,
+      "stream_seconds": 30,
+      "sent": 3749,
+      "failed": 0,
+      "peak_inflight": 1506,
+      "result_line": "duration=1m15s sent=3749 failed=0 peak_inflight=1506"
+    }
+  ],
+  "dual_process_sse": {
+    "events": [
+      "narration_reset",
+      "narration_chunk",
+      "turn",
+      "done"
+    ],
+    "calls": {
+      "PreDeductionQuestionSet": 1,
+      "decision": 1,
+      "BattleSkeleton": 1,
+      "global": 1,
+      "challenger": 1,
+      "guardian": 1
+    }
+  }
+}

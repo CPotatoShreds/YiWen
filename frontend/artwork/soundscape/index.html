@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>纸上声色 · 水墨江湖</title>
+  <link rel="stylesheet" href="../album.css">
+  <link rel="stylesheet" href="soundscape.css">
+</head>
+<body>
+  <header>
+    <h1><span>水墨<br>江湖</span>百景素材集</h1>
+    <nav aria-label="图册">
+      <a href="../index.html">景致大全</a>
+      <a href="../index.html#materials">素材大全</a>
+      <a href="index.html" aria-current="page">纸上声色</a>
+    </nav>
+  </header>
+  <main>
+    <section class="folio" aria-label="卷面与环境声">
+      <div class="painting">
+        <img id="landscape" width="1774" height="887" alt="" src="tide.webp">
+        <div class="poem">
+          <h2 id="name">松涛拍岸</h2>
+          <p id="verse">一夜潮声到枕边</p>
+          <span>江湖</span>
+        </div>
+      </div>
+      <aside>
+        <h3>卷面</h3>
+        <div class="choices">
+          <button aria-pressed="true"><img src="tide.webp" alt="">松涛拍岸</button>
+          <button aria-pressed="false"><img src="persimmon.webp" alt="">霜柿栖禽</button>
+        </div>
+        <div class="listen">
+          <audio id="air" src="tide.wav" preload="metadata" loop></audio>
+          <button id="play" aria-pressed="false">听潮声</button>
+          <span id="length">18 秒循环</span>
+        </div>
+        <div class="files">
+          <a id="paper" download href="tide.webp">下载背景</a>
+          <a id="loop" download href="tide.wav">下载环境声</a>
+        </div>
+      </aside>
+    </section>
+    <section class="samples" aria-labelledby="heading">
+      <div class="heading">
+        <h3 id="heading">笔下四声</h3>
+        <span>轻点图案，听声看动效</span>
+      </div>
+      <div id="effects"></div>
+      <audio id="cue"></audio>
+      <p id="notice" role="status"></p>
+    </section>
+  </main>
+  <script src="soundscape.js"></script>
+</body>
+</html>

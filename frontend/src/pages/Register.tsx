@@ -4,12 +4,11 @@ import { useAuth } from "../auth";
 import { returnTo } from "../nav";
 import { InkMountains, Lantern, SealStamp, SwordsmanScene } from "../components/Ornaments";
 
-/** 注册页：邮箱 + 用户名 + 密码（邮箱为找回密码凭证，注册时不做验证）。 */
+/** 注册页：用户名与密码。 */
 export default function Register() {
   const { register } = useAuth();
   const nav = useNavigate();
   const location = useLocation();
-  const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -20,14 +19,10 @@ export default function Register() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-      setErr("请填写有效的邮箱地址");
-      return;
-    }
     setBusy(true);
     setErr("");
     try {
-      await register(username.trim(), password, email.trim());
+      await register(username.trim(), password);
       // 注册多为直接进入，通常没有来处；有则返回原目标
       nav(returnTo(location.state) ?? "/home", { replace: true });
     } catch (e2: any) {
@@ -67,20 +62,6 @@ export default function Register() {
         )}
 
         <form onSubmit={submit} noValidate>
-          <div className="field">
-            <label htmlFor="reg-email">邮箱</label>
-            <input
-              id="reg-email"
-              className="input"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              autoComplete="email"
-              spellCheck={false}
-            />
-          </div>
-
           <div className="field">
             <label htmlFor="reg-username">用户名</label>
             <input
@@ -133,13 +114,13 @@ export default function Register() {
             </span>
           </label>
 
-          <button className="btn btn-primary btn-block" disabled={busy || !email || !username || !password || !agreed}>
+          <button className="btn btn-primary btn-block" disabled={busy || !username || !password || !agreed}>
             {busy ? "注册中…" : "注册并入座"}
           </button>
         </form>
 
         <p className="auth__foot">
-          已有账号？<Link to="/login">直接登录</Link>
+          已有账号？<Link to="/login" state={location.state}>直接登录</Link>
         </p>
       </div>
     </div>

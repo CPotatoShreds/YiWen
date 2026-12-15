@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>水墨江湖 · 百景素材集</title>
+  <link rel="stylesheet" href="album.css">
+</head>
+<body>
+  <header>
+    <h1><span>水墨<br>江湖</span>百景素材集</h1>
+    <nav aria-label="图册">
+      <button aria-pressed="true">景致大全</button>
+      <button aria-pressed="false">素材大全</button>
+      <a href="soundscape/index.html">纸上声色</a>
+    </nav>
+  </header>
+  <main>
+    <div id="groups" aria-label="分组" role="group"></div>
+    <section aria-labelledby="title">
+      <div id="page"></div>
+      <aside>
+        <h2 id="title" aria-live="polite"></h2>
+        <div id="list"></div>
+      </aside>
+    </section>
+    <footer>
+      <button id="previous">上一幅</button><span id="position"></span><button id="next">下一幅</button>
+      <label id="figures"><input type="checkbox">点景人物</label>
+      <button id="pause">暂停动效</button>
+      <label id="scale" hidden>大小 <input type="range" min="40" max="145" value="100"></label>
+      <label id="alpha" hidden>浓淡 <input type="range" min="10" max="100" value="100"></label>
+      <button id="download">下载 SVG</button>
+    </footer>
+  </main>
+  <script src="ink.js"></script>
+  <script src="grove.js"></script>
+  <script src="figures.js"></script>
+  <script src="scenes.js"></script>
+  <script src="album.js"></script>
+</body>
+</html>
