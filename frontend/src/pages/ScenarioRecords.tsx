@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { scenarioQuery } from "../scenarioQueries";
+import type { Panel } from "../guessModel";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { api } from "../api";
 import { SealStamp } from "../components/Ornaments";
 import { BookIcon, ChevronRightIcon } from "../components/icons";
 import { ScenarioManuscript, type NarrationStatus } from "../components/ScenarioNarrative";
@@ -25,6 +26,7 @@ type RosterContext = {
   scenario: { name: string; subtitle: string; slug: string };
   roster: { character_name: string };
   viewer_role?: "challenger" | "owner" | "both";
+  my_progress?: Panel | null;
   my_challenges: ScenarioHistoryItem[];
 };
 
@@ -39,77 +41,30 @@ const verdictOf = (item: ScenarioHistoryItem): { text: string; tone: string } =>
  * 单主视角、推演门控与对战页同规则（未看破全部只见己方叙述；刻印始终只见自己）。
  */
 export default function ScenarioRecords() {
-  const { scenarioSlug, rosterId } = useParams<{ scenarioSlug: string; rosterId: string }>();
+  const { scenarioSlug, rosterId, levelId } = useParams();
+  const path = levelId ? `/levels/${levelId}` : `/scenarios/${scenarioSlug}/rosters/${rosterId}`;
   const [params, setParams] = useSearchParams();
-  const [context, setContext] = useState<RosterContext | null>(null);
-  const [detail, setDetail] = useState<Challenge | null>(null);
-  const [loadingDetail, setLoadingDetail] = useState(false);
-  const [error, setError] = useState("");
-
+  const { data: context, error: contextError } = useQuery(scenarioQuery<RosterContext>(path));
   const selected = params.get("run");
-
-  useEffect(() => {
-    if (!scenarioSlug || !rosterId) return;
-    let alive = true;
-    api<RosterContext>(`/scenarios/${scenarioSlug}/rosters/${rosterId}`)
-      .then((data) => alive && setContext(data))
-      .catch((cause: Error) => alive && setError(cause.message));
-    return () => {
-      alive = false;
-    };
-  }, [scenarioSlug, rosterId]);
 
   // 只列当前访问者自己的对局。刻印作者在此看到的自然只有自己的试炼局——
   // 他人来打的战绩不对作者开放（作者视角只有刻印正文，见后端 challenge_detail）。
   const items = context?.my_challenges ?? [];
   const newest = items.length ? items[0].id : null;
-  const activeId = selected ?? newest;
-
-  useEffect(() => {
-    if (!activeId) {
-      setDetail(null);
-      return;
-    }
-    let alive = true;
-    setLoadingDetail(true);
-    setDetail(null);
-    api<Challenge>(`/scenario-challenges/${activeId}`)
-      .then((data) => alive && setDetail(data))
-      .catch((cause: Error) => alive && setError(cause.message))
-      .finally(() => alive && setLoadingDetail(false));
-    return () => {
-      alive = false;
-    };
-  }, [activeId]);
-
-  const refreshingDetail = detail?.id === activeId && (
-    detail?.status === "resolving" ||
-    Object.values(detail?.narration_status ?? {}).includes("retrying")
-  );
-  useEffect(() => {
-    if (!activeId || !refreshingDetail) return;
-    let alive = true;
-    let timer: number | undefined;
-    const refresh = async () => {
-      try {
-        const data = await api<Challenge>(`/scenario-challenges/${activeId}`);
-        if (alive) setDetail(data);
-      } catch {
-        // 下一轮继续刷新补写状态。
-      }
-      if (alive) timer = window.setTimeout(() => void refresh(), 2000);
-    };
-    timer = window.setTimeout(() => void refresh(), 2000);
-    return () => {
-      alive = false;
-      window.clearTimeout(timer);
-    };
-  }, [activeId, refreshingDetail]);
-
+  const activeId = items.find(item => item.id === selected)?.id ?? newest;
+  const unlocked = !!context?.my_progress?.cracked_cards.length && context.my_progress.cracked_cards.every(card => card.cracked);
+  const { data: detail, isLoading: loadingDetail, error: detailError } = useQuery({
+    ...scenarioQuery<Challenge>(`/scenario-challenges/${activeId}`),
+    queryKey: ["scenarios", "record", activeId ?? "", String(unlocked)],
+    enabled: !!activeId,
+    refetchInterval: ({ state: { data } }) => data?.status === "resolving" ||
+      Object.values(data?.narration_status ?? {}).includes("retrying") ? 2000 : false,
+  });
+  const error = contextError?.message || detailError?.message;
   if (!context)
     return error ? <p className="err">{error}</p> : <div className="skeleton" style={{ height: 320 }} />;
 
-  const backHref = `/scenarios/${scenarioSlug}/rosters/${rosterId}`;
+  const backHref = `${path}?pair=23`;
   // 视角按当前这场 challenge 的 viewer_role 定：owner 只表示「你是不是这套刻印的作者」，
   // 自己打自己的刻印会是 both，推演与双方正文一起呈。
   const own: "challenger" | "guardian" | "both" =
@@ -119,7 +74,7 @@ export default function ScenarioRecords() {
 
   return (
     <section className="panel world-story scenario-challenge">
-      <BackButton to={backHref} label="退出并返回刻印详情" />
+      <BackButton to={backHref} label="返回线索与记录" />
       <header className="scenario-challenge__masthead">
         <div>
           <h1>{context.scenario.name} · 往期记录</h1>
@@ -135,7 +90,7 @@ export default function ScenarioRecords() {
         </div>
       ) : (
         <div className="records-ledger" role="list">
-          {[...items].reverse().map((item) => {
+          {items.map((item) => {
             const open = item.id === activeId;
             const verdict = verdictOf(detail?.id === item.id ? { ...item, status: detail.status, won: detail.won } : item);
             return (
@@ -168,7 +123,7 @@ export default function ScenarioRecords() {
                       <>
                         {inProgress && (
                           <p className="muted">
-                            本局尚未成卷，实时战况在 <Link to={backHref}>对战页</Link>。
+                            本局尚未成卷，实时战况在 <Link to={`${path}/battle?run=${item.id}`}>推演页</Link>。
                           </p>
                         )}
                         <ScenarioManuscript

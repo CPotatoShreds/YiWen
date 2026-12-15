@@ -17,11 +17,11 @@ const Privacy = lazy(() => import("./pages/Privacy"));
 const Me = lazy(() => import("./pages/Me"));
 const Yiwenlu = lazy(() => import("./pages/Yiwenlu"));
 const Settings = lazy(() => import("./pages/Settings"));
+const GuessLayout = lazy(() => import("./components/GuessLayout"));
 const Levels = lazy(() => import("./pages/Levels").then(module => ({ default: module.Levels })));
-const LevelDetail = lazy(() => import("./pages/Levels").then(module => ({ default: module.LevelDetail })));
 const Scenarios = lazy(() => import("./pages/Scenarios"));
 const ScenarioDetail = lazy(() => import("./pages/ScenarioDetail"));
-const ScenarioRosterDetail = lazy(() => import("./pages/ScenarioRosterDetail"));
+const ChallengeDeck = lazy(() => import("./pages/ScenarioRosterDetail"));
 const ScenarioBattle = lazy(() => import("./pages/ScenarioBattle"));
 const ScenarioRecords = lazy(() => import("./pages/ScenarioRecords"));
 const ScenarioComposer = lazy(() => import("./pages/ScenarioComposer"));
@@ -90,15 +90,20 @@ function SessionRoutes() {
         <Route path="/yiwenlu/characters/:id" element={<Yiwenlu kind="character" />} />
         <Route path="/yiwenlu/abilities/:id" element={<Yiwenlu kind="ability" />} />
         <Route path="/levels" element={<Levels />} />
-        <Route path="/levels/:id" element={<LevelDetail />} />
-        <Route path="/levels/:levelId/battle" element={<ScenarioBattle />} />
+        <Route element={<GuessLayout />}>
+          <Route path="/levels/:levelId" element={<ChallengeDeck />} />
+          <Route path="/levels/:levelId/records" element={<ScenarioRecords />} />
+          <Route path="/levels/:levelId/battle" element={<ScenarioBattle />} />
+        </Route>
         <Route path="/scenarios" element={<Scenarios />} />
         <Route path="/scenarios/:slug" element={<ScenarioDetail />} />
         {/* 刻印奇人：与 /rosters/:rosterId 同枝。v7 静态段优先于动态段，故 new 不会被当成 rosterId */}
         <Route path="/scenarios/:slug/rosters/new" element={<ScenarioComposer />} />
-        <Route path="/scenarios/:scenarioSlug/rosters/:rosterId" element={<ScenarioRosterDetail />} />
-        <Route path="/scenarios/:scenarioSlug/rosters/:rosterId/battle" element={<ScenarioBattle />} />
-        <Route path="/scenarios/:scenarioSlug/rosters/:rosterId/records" element={<ScenarioRecords />} />
+        <Route element={<GuessLayout />}>
+          <Route path="/scenarios/:scenarioSlug/rosters/:rosterId" element={<ChallengeDeck />} />
+          <Route path="/scenarios/:scenarioSlug/rosters/:rosterId/battle" element={<ScenarioBattle />} />
+          <Route path="/scenarios/:scenarioSlug/rosters/:rosterId/records" element={<ScenarioRecords />} />
+        </Route>
         <Route path="/settings" element={<Settings />} />
         <Route path="/admin" element={<RequireAdmin><AdminLayout /></RequireAdmin>}>
           <Route index element={<AdminDashboard />} />
