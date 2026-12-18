@@ -24,19 +24,16 @@ const blank = (): Draft => ({
   subtitle: "",
   introduction: "",
   background: "",
-  rules: [row()],
+  rules: [],
   victory_condition: "",
-  judgement_rules: [row()],
+  judgement_rules: [],
 });
 
 const countClass = (value: string, max: number) => `char-count${value.length > max ? " char-count--over" : ""}`;
 
-/** 规则组：1-20 条，且每条 trim 后不得为空——后端 min_length=1 会放行纯空格，只有前端能兜住 */
+/** 规则组：0-20 条；空行在提交时丢弃 */
 function rulesIssue(rows: RuleRow[], label: string) {
-  if (rows.length === 0) return `${label}至少写一条。`;
   if (rows.length > RULES_CAP) return `${label}至多 ${RULES_CAP} 条。`;
-  const index = rows.findIndex((r) => !r.text.trim());
-  if (index >= 0) return `${label}第 ${index + 1} 条还是空的，补上或删掉它。`;
   return "";
 }
 
@@ -77,8 +74,8 @@ function RuleEditor({ label, hint, rows, disabled, onChange }: { label: string; 
           <button
             type="button"
             className="btn btn-ghost btn-icon btn-sm"
-            disabled={disabled || rows.length <= 1}
-            title={rows.length <= 1 ? "至少留一条" : "删掉这一条"}
+            disabled={disabled}
+            title="删掉这一条"
             aria-label={`删掉${label}第 ${index + 1} 条`}
             onClick={() => onChange(rows.filter((item) => item.id !== r.id))}
           >
@@ -123,9 +120,9 @@ export default function AdminScenarioNew() {
       subtitle: draft.subtitle.trim(),
       introduction: draft.introduction.trim(),
       background: draft.background.trim(),
-      rules: draft.rules.map((r) => r.text.trim()),
+      rules: draft.rules.map((r) => r.text.trim()).filter(Boolean),
       victory_condition: draft.victory_condition.trim(),
-      judgement_rules: draft.judgement_rules.map((r) => r.text.trim()),
+      judgement_rules: draft.judgement_rules.map((r) => r.text.trim()).filter(Boolean),
     };
     try {
       await api<Scenario>("/admin/scenarios", { method: "POST", body: JSON.stringify(body) });
@@ -178,7 +175,7 @@ export default function AdminScenarioNew() {
             <textarea id="scenario-background" className="textarea" rows={6} value={draft.background} maxLength={LIMITS.background} placeholder="双方所处的场地、处境与前情" onChange={(e) => update({ background: e.target.value })} />
           </div>
 
-          <RuleEditor label="规则" hint="此卷最高优先级，推演与检定都以此为准" rows={draft.rules} disabled={busy} onChange={(rules) => update({ rules })} />
+          <RuleEditor label="规则" hint="此卷最高优先级，推演与检定都以此为准，可留空" rows={draft.rules} disabled={busy} onChange={(rules) => update({ rules })} />
 
           <div className="field">
             <label htmlFor="scenario-victory">胜利条件</label>
@@ -186,7 +183,7 @@ export default function AdminScenarioNew() {
             <textarea id="scenario-victory" className="textarea" rows={3} value={draft.victory_condition} maxLength={LIMITS.victory} placeholder="挑战者做到什么算胜" onChange={(e) => update({ victory_condition: e.target.value })} />
           </div>
 
-          <RuleEditor label="判定规则" hint="规则之外的补充判定，如平局与边界情形" rows={draft.judgement_rules} disabled={busy} onChange={(judgement_rules) => update({ judgement_rules })} />
+          <RuleEditor label="判定规则" hint="规则之外的补充判定，如平局与边界情形，可留空" rows={draft.judgement_rules} disabled={busy} onChange={(judgement_rules) => update({ judgement_rules })} />
 
           {err && <p className="err" role="alert">{err}</p>}
 

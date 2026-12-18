@@ -10,9 +10,9 @@ class ScenarioIn(BaseModel):
     subtitle: str = Field(min_length=1, max_length=60)
     introduction: str = Field(min_length=1, max_length=120)
     background: str = Field(min_length=1, max_length=2000)
-    rules: list[Annotated[str, Field(min_length=1, max_length=500)]] = Field(min_length=1, max_length=20)
+    rules: list[Annotated[str, Field(min_length=1, max_length=500)]] = Field(max_length=20)
     victory_condition: str = Field(min_length=1, max_length=300)
-    judgement_rules: list[Annotated[str, Field(min_length=1, max_length=500)]] = Field(min_length=1, max_length=20)
+    judgement_rules: list[Annotated[str, Field(min_length=1, max_length=500)]] = Field(max_length=20)
 
 
 class PublicScenarioOut(ScenarioIn):

@@ -320,9 +320,11 @@
     --narrow:calc((100cqw - var(--space)) * .44);
     --padding:clamp(20px,calc(3.8cqw - 5px),40px);
     --measure:calc(var(--narrow) - 2 * var(--padding));
+    --wide-measure:calc(100cqw - var(--narrow) - var(--space) - 2 * var(--padding));
   }
   .folio .deck article.codex__sheet {padding-inline:var(--padding)}
   .folio .deck .opponent .codex__bio {max-width:var(--measure);text-wrap:balance}
+  .folio .deck[data-pair="12"] .opponent .codex__bio {max-width:calc(var(--wide-measure) * .85);text-wrap:pretty}
   .folio .deck .opponent .codex__section {width:calc(55% + var(--measure) * .25)}
 
   .folio .columns {grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}

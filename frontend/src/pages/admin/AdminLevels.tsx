@@ -7,7 +7,7 @@ import type { Level } from "../Levels";
 type Art = { name: string; effect: string; detail: string };
 type Draft = ScenarioDraft & { character_name: string; character_bio: string; guidance: string; abilities: Art[] };
 const art = (): Art => ({ name: "", effect: "", detail: "" });
-const blank: Draft = { name: "", subtitle: "", introduction: "", background: "", rules: [""], victory_condition: "",
+const blank: Draft = { name: "", subtitle: "", introduction: "", background: "", rules: [], victory_condition: "",
   judgement_rules: [], character_name: "", character_bio: "", guidance: "", abilities: [art()] };
 
 export function AdminLevels() {
@@ -55,9 +55,9 @@ export function EditLevel() {
     const rows = draft[key];
     return <section><h3>{title}</h3><p className="muted">{hint}</p>
       {rows.map((v,i) => <div className="level-actions" key={i}>
-        <textarea className="textarea" aria-label={`${title}第${i+1}条`} required maxLength={500} value={v}
+        <textarea className="textarea" aria-label={`${title}第${i+1}条`} maxLength={500} value={v}
           onChange={e => set({...draft, [key]: rows.map((r,j) => i === j ? e.target.value : r)})}/>
-        <button type="button" className="btn btn-ghost" disabled={key === "rules" && rows.length === 1}
+        <button type="button" className="btn btn-ghost"
           onClick={() => set({...draft,[key]:rows.filter((_,j) => i !== j)})}>移除此条</button>
       </div>)}
       <button type="button" className="btn btn-ghost" disabled={rows.length >= 20}
@@ -67,7 +67,10 @@ export function EditLevel() {
   return <form className="level-editor" onSubmit={async e => {
     e.preventDefault(); setBusy(true); setError("");
     try {
-      await api(id ? `/admin/levels/${id}` : "/admin/levels", { method: id ? "PUT" : "POST", body: JSON.stringify(draft) });
+      const payload = { ...draft,
+        rules: draft.rules.map(r => r.trim()).filter(Boolean),
+        judgement_rules: draft.judgement_rules.map(r => r.trim()).filter(Boolean) };
+      await api(id ? `/admin/levels/${id}` : "/admin/levels", { method: id ? "PUT" : "POST", body: JSON.stringify(payload) });
       navigate("/admin/levels", { replace: true });
     } catch (cause) { setError((cause as Error).message); setBusy(false); }
   }}>
@@ -77,7 +80,7 @@ export function EditLevel() {
       {field("name","关名",30,true)}{field("subtitle","副名",60)}{field("introduction","列表介绍",120)}
       <h2>推演背景</h2>
       {field("background","开场背景 · 环境、初始处境与双方已知信息",2000,true)}
-      {rules("rules","规则","贯穿整场推演的最高优先级约束，至少一条。")}
+      {rules("rules","规则","贯穿整场推演的最高优先级约束，可留空。")}
       {field("victory_condition","胜利目标 · 挑战者要达成什么结果",300,true)}
       {rules("judgement_rules","补充判定","哪些边界情况算达成，哪些不算。可留空。")}
       <h2>固定对手</h2>

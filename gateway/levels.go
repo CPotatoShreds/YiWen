@@ -58,7 +58,7 @@ func validLevel(body object) bool {
 	}
 	for _, k := range []string{"rules", "judgement_rules"} {
 		entries := values(body[k])
-		if len(entries) > 20 || k == "rules" && len(entries) == 0 {
+		if len(entries) > 20 {
 			return false
 		}
 		for i, x := range entries {
