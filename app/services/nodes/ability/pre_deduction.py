@@ -5,14 +5,10 @@
 `JEV_ADJUDICATION_RULES`），本提示词不承载凭证裁定或绝对词降级理论。
 """
 
-import re
-
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field, model_validator
 
 from app.services.nodes.registry import NodeSpec
-
-_OPTION_KEY = re.compile(r"^[a-z][a-z0-9_]{1,40}$")
 
 # 预推演只允许确定分支；这些词会把问题重新抛回下游，必须拒绝
 _BANNED_OPTION_MARKERS = (
@@ -32,23 +28,19 @@ _BANNED_OPTION_MARKERS = (
 
 
 class PreDeductionQuestion(BaseModel):
-    key: str = Field(pattern=r"^[a-z][a-z0-9_]{1,40}$", description="唯一的小写蛇形 key")
-    conflict: str = Field(min_length=1, description="一句话描述战斗在这里从哪分叉")
     instructions: str = Field(min_length=1, description="可独立回答的完整多选问题")
-    options: dict[str, str] = Field(
-        description="分支 key → 分支走向：该分支下接下来发生什么、对谁有利、是否直接导致胜负"
+    options: list[str] = Field(
+        description="分支走向列表：每项写清该分支下接下来发生什么、对谁有利、是否直接导致胜负"
     )
 
     @model_validator(mode="after")
     def validate_options(self) -> "PreDeductionQuestion":
         if len(self.options) < 2:
             raise ValueError("每题至少两个分支选项")
-        for key, branch in self.options.items():
-            if not _OPTION_KEY.fullmatch(key):
-                raise ValueError(f"分支 key 非法：{key}")
+        for branch in self.options:
             if not branch.strip():
                 raise ValueError("分支走向不能为空")
-            combined = f"{key} {branch}".lower()
+            combined = branch.lower()
             hit = next((marker for marker in _BANNED_OPTION_MARKERS if marker in combined), None)
             if hit is not None:
                 raise ValueError(f"分支不能包含不确定/待定选项：{hit}")
@@ -62,9 +54,6 @@ class PreDeductionQuestionSet(BaseModel):
     def validate_set(self) -> "PreDeductionQuestionSet":
         if not self.questions:
             raise ValueError("至少需要一个预推演问题")
-        keys = [item.key for item in self.questions]
-        if len(set(keys)) != len(keys):
-            raise ValueError("问题 key 必须唯一")
         return self
 
 
@@ -79,7 +68,7 @@ PRE_DEDUCTION_SYSTEM_PROMPT = """你是小天下集的预推演官。你的任�
 6. 问题数量不限，以“全部答完即可锁定整场战斗”为准；不要凑数，也不要漏掉真正会分叉的点。
 
 【选项要求】
-- 每题至少两个选项，选项 key 用小写蛇形。
+- 每题至少两个选项。
 - 每个选项用一句话写清：该分支下接下来发生什么、对谁有利、是否直接导致胜负。不能只写“成立/不成立”，也不要写成整段分析。
 - 每个选项都必须是一个确定、可执行的分支走向。禁止生成“不确定 / 待定 / 未定 / 无法确定 / 无法判定 / 需裁定 / 视情况”这类回避性选项，也不要把问题抛回给下游。
 - 如果原文确实留白，按最保守的可执行解释写成一个确定分支（例如“该效果不成立”“该效果不足以致命”“该动作不发生”），而不是写“无法确定”。
@@ -87,7 +76,7 @@ PRE_DEDUCTION_SYSTEM_PROMPT = """你是小天下集的预推演官。你的任�
 - 只列真正会改变过程或结果的分叉；如果整场只有两三个真正的分叉点，就只问两三个，不要为了覆盖而拆细。
 
 【输出】
-调用 PreDeductionQuestionSet 工具。每题写 key、conflict（一句话分叉点）、instructions（可独立回答的完整问题）、options（分支 key → 分支走向）。options 中不得出现不确定/待定类分支。"""
+调用 PreDeductionQuestionSet 工具。每题写 instructions（可独立回答的完整问题）、options（分支走向的字符串数组）。options 中不得出现不确定/待定类分支。"""
 
 PRE_DEDUCTION_TEMPLATE = ChatPromptTemplate.from_messages([
     ("system", PRE_DEDUCTION_SYSTEM_PROMPT),

@@ -28,6 +28,7 @@ class Simulator(ThreadingHTTPServer):
         self.counts = Counter()
         self.lock = threading.Lock()
         self.fail_lanes = set()
+        self.invalid_once = set()
         self.pause_lane = None
         self.resume = threading.Event()
 
@@ -57,6 +58,9 @@ class Provider(BaseHTTPRequestHandler):
             fail = name in self.server.fail_lanes or self.server.fail_lane == name
             if self.server.fail_lane == name:
                 self.server.fail_lane = None
+            invalid = name in self.server.invalid_once
+            if invalid:
+                self.server.invalid_once.discard(name)
         if self.server.pause_lane == name:
             self.server.resume.wait(10)
         time.sleep(self.server.delay)
@@ -78,12 +82,30 @@ class Provider(BaseHTTPRequestHandler):
         if name == "decision":
             reply["answers"] = (
                 {
-                    k: {"type": "choice", "choice": "yes", "probabilities": {"yes": 0.9, "no": 0.1}}
+                    k: {"type": "choice", "choice": "o1", "probabilities": {"o1": 0.9, "o2": 0.1}}
                     for k in body["questions"]
                 }
                 if self.server.decisions
                 else {}
             )
+        elif invalid and body.get("tools"):
+            reply["choices"] = [
+                {
+                    "index": 0,
+                    "finish_reason": "tool_calls",
+                    "message": {
+                        "role": "assistant",
+                        "content": None,
+                        "tool_calls": [
+                            {
+                                "id": "bad",
+                                "type": "function",
+                                "function": {"name": name, "arguments": "{"},
+                            }
+                        ],
+                    },
+                }
+            ]
         elif body.get("stream"):
             reply["object"] = "chat.completion.chunk"
             for text, stop in [(name, None), ("-end", "stop")]:
@@ -98,13 +120,12 @@ class Provider(BaseHTTPRequestHandler):
                 "PreDeductionQuestionSet": {
                     "questions": [
                         {
-                            "key": "first",
-                            "conflict": "冲突",
                             "instructions": "谁先",
-                            "options": {"yes": "先", "no": "后"},
+                            "options": ["先", "后"],
                         }
                     ]
                 },
+                "DecisionFallback": {"choice": "o1"},
                 "BattleSkeleton": {
                     "outcome": self.server.outcome,
                     "reason": "依据卷面判定",

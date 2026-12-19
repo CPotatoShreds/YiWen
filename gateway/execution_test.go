@@ -51,7 +51,7 @@ func TestFencingReplayAndUnknownCost(t *testing.T) {
 	db, ctx := s.store.db, t.Context()
 	uid := time.Now().UnixNano()
 	j := job{ID: "test:" + uuid.NewString(), Target: uuid.NewString(), User: uid, Kind: "ability"}
-	if _, err := s.store.wallet(ctx, uid, true, ""); err != nil {
+	if _, err := s.store.wallet(ctx, uid, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return enqueue(ctx, tx, j) }); err != nil {
@@ -134,7 +134,7 @@ func TestFencingReplayAndUnknownCost(t *testing.T) {
 	if err = s.store.recover(ctx); err != nil {
 		t.Fatal(err)
 	}
-	w, err := s.store.wallet(ctx, uid, false, "")
+	w, err := s.store.wallet(ctx, uid, false)
 	if err != nil || w.Available != checkinPoints-1 {
 		t.Fatalf("stale hold: %+v %v", w, err)
 	}
@@ -145,7 +145,7 @@ func TestFencingReplayAndUnknownCost(t *testing.T) {
 	if err = s.checkpoint(ctx, next, nil, "done", nil); err != nil {
 		t.Fatal(err)
 	}
-	w, err = s.store.wallet(ctx, uid, false, "")
+	w, err = s.store.wallet(ctx, uid, false)
 	if err != nil || w.Available != checkinPoints-1 || w.Points != w.Available {
 		t.Fatalf("settlement: %+v %v", w, err)
 	}
@@ -171,7 +171,7 @@ func TestSettlementRoundsOnce(t *testing.T) {
 	ctx := t.Context()
 	uid := time.Now().UnixNano()
 	id := "test:" + uuid.NewString()
-	if _, err := s.store.wallet(ctx, uid, true, ""); err != nil {
+	if _, err := s.store.wallet(ctx, uid, true); err != nil {
 		t.Fatal(err)
 	}
 	r := route{Source: "platform", Multiplier: multiplierScale}
@@ -186,7 +186,7 @@ func TestSettlementRoundsOnce(t *testing.T) {
 		}
 		accepted = append(accepted, acceptedAttempt{Node: c.Node, Step: c.Step})
 	}
-	w, err := s.store.wallet(ctx, uid, false, "")
+	w, err := s.store.wallet(ctx, uid, false)
 	if err != nil || w.Available != checkinPoints-1 {
 		t.Fatal(w, err)
 	}
@@ -208,7 +208,7 @@ func TestAdmissionRollsBackLimitsAndReleasesUnsent(t *testing.T) {
 	if err := s.store.reserve(ctx, c, r, bound); !errors.Is(err, errNoPoints) {
 		t.Fatalf("empty wallet: %v", err)
 	}
-	if _, err := s.store.wallet(ctx, c.User, true, ""); err != nil {
+	if _, err := s.store.wallet(ctx, c.User, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.store.reserve(ctx, c, r, bound); err != nil {
@@ -264,7 +264,7 @@ func TestPlatformUsageKeepsAuthorizationDayAcrossMidnight(t *testing.T) {
 	next, _ := time.LoadLocation("Pacific/Kiritimati")
 	s.store.cfg.Location = previous
 	c := call{Action: "midnight:" + uuid.NewString(), User: time.Now().UnixNano(), Node: "test"}
-	if _, err := s.store.wallet(ctx, c.User, true, ""); err != nil {
+	if _, err := s.store.wallet(ctx, c.User, true); err != nil {
 		t.Fatal(err)
 	}
 	r := route{Source: "platform", Multiplier: multiplierScale}

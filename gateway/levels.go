@@ -212,7 +212,10 @@ func (s *server) level(w http.ResponseWriter, r *http.Request, u identity) {
 		}
 		out["my_progress"] = panel
 		var runs []object
-		e = tx.QueryRow(ctx, `SELECT coalesce(json_agg(h ORDER BY created_at DESC),'[]') FROM (SELECT id,status,is_trial,won,guess_attempts,created_at,finished_at,challenger_snapshot->>'character_name' AS challenger_character_name,challenger_snapshot->>'character_id' AS challenger_character_id,coalesce((SELECT m->>'text' FROM json_array_elements(messages) m WHERE m->>'role'='challenger' LIMIT 1),'') AS strategy FROM scenario_challenge_runs WHERE roster_id=$1 AND challenger_id=$2) h`, id, u.uid).Scan(&runs)
+		e = tx.QueryRow(ctx, `SELECT coalesce(json_agg(h ORDER BY created_at DESC),'[]') FROM (SELECT id,status,is_trial,won,guess_attempts,created_at,finished_at,challenger_snapshot->>'character_name' AS challenger_character_name,challenger_snapshot->>'character_id' AS challenger_character_id,coalesce((SELECT m->>'text' FROM json_array_elements(messages) m WHERE m->>'role'='challenger' LIMIT 1),'') AS strategy,
+			coalesce(derived::jsonb->>'failure_reason','') AS failure_reason,
+			(status='failed' OR (status IN ('won','lost') AND EXISTS(SELECT 1 FROM jsonb_each_text(coalesce(derived::jsonb->'narration_status','{}'::jsonb)) e WHERE e.value='unavailable'))) AS retryable
+			FROM scenario_challenge_runs WHERE roster_id=$1 AND challenger_id=$2) h`, id, u.uid).Scan(&runs)
 		out["my_challenges"] = runs
 		return e
 	})

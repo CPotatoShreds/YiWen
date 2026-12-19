@@ -83,6 +83,8 @@ class ScenarioChallengeHistoryOut(BaseModel):
     challenger_character_name: str | None = None
     challenger_character_id: UUID | None = None
     strategy: str = ""
+    retryable: bool = False
+    failure_reason: str | None = None
 
 
 class ScenarioRosterDetailOut(BaseModel):

@@ -13,7 +13,7 @@ def test_go_prompt_contract_matches_frozen_python_nodes():
     root = Path("gateway/internal/workflow")
     specs = json.loads((root / "nodes.json").read_text("utf8"))
     checks = json.loads((root / "testdata/prompts.json").read_text("utf8"))
-    assert len(specs) == 8
+    assert len(specs) == 9
     for name, node in specs.items():
         spec = NODES[name]
         assert [m.prompt.template.encode("utf8") for m in spec.template.messages] == [

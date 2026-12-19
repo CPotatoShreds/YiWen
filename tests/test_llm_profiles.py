@@ -35,7 +35,16 @@ def test_session_and_profile_isolation(ai_service):
         created = client.post(PATH, json=PROFILE, headers={"X-LLM-User": "1"})
         assert created.status_code == 201 and PROFILE["api_key"] not in created.text
         pid = created.json()["id"]
-        assert created.json()["is_active"]
+        assert not created.json()["is_active"]
+        assert client.put("/api/llm/selection", json={"profile_id": pid}).status_code == 200
+        assert client.get(PATH).json()[0]["is_active"]
+        assert other.put("/api/llm/selection", json={"profile_id": pid}).status_code == 404
+        assert client.put("/api/llm/selection", json={}).status_code == 422
+        assert client.put("/api/llm/selection", json={"profile_id": None}).status_code == 200
+        assert not client.get(PATH).json()[0]["is_active"]
+        assert client.post(f"{PATH}/{pid}/activate").status_code == 200
+        assert client.get(PATH).json()[0]["is_active"]
+        assert client.put("/api/llm/selection", json={"profile_id": None}).status_code == 200
         assert other.get(PATH).json() == []
         assert other.delete(f"{PATH}/{pid}").status_code == 404
         assert client.post("/api/llm/credits/check-in").json()["points"] == 130

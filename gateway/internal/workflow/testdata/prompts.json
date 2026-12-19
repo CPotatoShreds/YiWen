@@ -1,8 +1,8 @@
 {
   "scenario_battle_skeleton": {
     "inputs": {
-      "adjudication": "测试(adjudication){name}\n$🌱",
-      "battle_context": "测试(battle_context){name}\n$🌱"
+      "battle_context": "测试(battle_context){name}\n$🌱",
+      "adjudication": "测试(adjudication){name}\n$🌱"
     },
     "original": [
       "b21332f6283b2b746cc8f5b05543837d484a22547ade070c7b0d939d416a910e",
@@ -15,8 +15,8 @@
   },
   "scenario_narration_global": {
     "inputs": {
-      "adjudication": "测试(adjudication){name}\n$🌱",
       "battle_context": "测试(battle_context){name}\n$🌱",
+      "adjudication": "测试(adjudication){name}\n$🌱",
       "skeleton": "测试(skeleton){name}\n$🌱"
     },
     "original": [
@@ -47,8 +47,8 @@
   },
   "scenario_narration_guardian": {
     "inputs": {
-      "challenger_name": "测试(challenger_name){name}\n$🌱",
       "guardian_name": "测试(guardian_name){name}\n$🌱",
+      "challenger_name": "测试(challenger_name){name}\n$🌱",
       "info": "测试(info){name}\n$🌱",
       "outline": "测试(outline){name}\n$🌱",
       "repair": "测试(repair){name}\n$🌱"
@@ -67,19 +67,33 @@
       "battle_context": "测试(battle_context){name}\n$🌱"
     },
     "original": [
-      "bafbe403da56ef1d6580fba85f4778da9038e0612ddc4ffbaeca188ede53180e",
+      "c279b67d71bc9720d5f120addba1fc6a8c3c00f4c80c8d1a0c9bdf9f88e3d13d",
       "f70a7b9d69a2dd6f95069900f33381f54c92dfb31ce29f6b8bfec7039389a3ce"
     ],
     "rendered": [
-      "bafbe403da56ef1d6580fba85f4778da9038e0612ddc4ffbaeca188ede53180e",
+      "c279b67d71bc9720d5f120addba1fc6a8c3c00f4c80c8d1a0c9bdf9f88e3d13d",
       "f5fd3eb439bf04416dcc8300d6242907060896b6f0da55e1fd2ccfe2d8135612"
+    ]
+  },
+  "scenario_decision_fallback": {
+    "inputs": {
+      "question": "测试(question){name}\n$🌱",
+      "options": "测试(options){name}\n$🌱"
+    },
+    "original": [
+      "936a76d91b231823ebdaf6727d74fe2ac0b84843735beb4dbb3a686c336f25f5",
+      "15275e9071888e327427bad4835e2361c5f29334b46725e64f70084e8ecde07e"
+    ],
+    "rendered": [
+      "936a76d91b231823ebdaf6727d74fe2ac0b84843735beb4dbb3a686c336f25f5",
+      "5bb5a74164707623b1e4889ca5b637c5f6163fbbe34d9314f664a8be725714cb"
     ]
   },
   "understanding": {
     "inputs": {
-      "detail": "测试(detail){name}\n$🌱",
+      "name": "测试(name){name}\n$🌱",
       "effect": "测试(effect){name}\n$🌱",
-      "name": "测试(name){name}\n$🌱"
+      "detail": "测试(detail){name}\n$🌱"
     },
     "original": [
       "52ffd8a76e78eb8dded9e3dd68ac0fb6b9387a613d0cce243110f1859e591a4f",
@@ -92,9 +106,9 @@
   },
   "guess_pair": {
     "inputs": {
+      "item_text": "测试(item_text){name}\n$🌱",
       "ability": "测试(ability){name}\n$🌱",
-      "existing": "测试(existing){name}\n$🌱",
-      "item_text": "测试(item_text){name}\n$🌱"
+      "existing": "测试(existing){name}\n$🌱"
     },
     "original": [
       "9096955b2a6fe63dcd658a0f341b1b786473178b7164ed37438aefd7c5be8a53"
@@ -105,8 +119,8 @@
   },
   "guess_verify": {
     "inputs": {
-      "ability": "测试(ability){name}\n$🌱",
-      "history": "测试(history){name}\n$🌱"
+      "history": "测试(history){name}\n$🌱",
+      "ability": "测试(ability){name}\n$🌱"
     },
     "original": [
       "6b94262ed1d72b9675fceab62e516cde1f7b95fdcffb7a85d97824d019377d73"

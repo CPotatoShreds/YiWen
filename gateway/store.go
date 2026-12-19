@@ -157,10 +157,10 @@ func (s store) reserve(ctx context.Context, c call, r route, upper usage) error 
 			return errDuplicate
 		}
 		var duplicate, running, ambiguous bool
-		err := tx.QueryRow(ctx, `SELECT coalesce(bool_or(number=$4 OR source=$5),false),
+		err := tx.QueryRow(ctx, `SELECT coalesce(bool_or(number=$4),false),
 			coalesce(bool_or(state='running'),false),coalesce(bool_or(uncertain),false)
             FROM llm_gateway.attempts WHERE action_id=$1 AND node=$2 AND step=$3`,
-			c.Action, c.Node, c.Step, c.Number, r.Source).Scan(&duplicate, &running, &ambiguous)
+			c.Action, c.Node, c.Step, c.Number).Scan(&duplicate, &running, &ambiguous)
 		if err != nil {
 			return err
 		}

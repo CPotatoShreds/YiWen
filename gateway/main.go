@@ -33,6 +33,7 @@ type server struct {
 	sessionKey []byte
 	streams    *redis.Client
 	hub        streamHub
+	chat       *chatGateway
 }
 
 var errLimited = errors.New("rate_limited")
@@ -46,7 +47,7 @@ func writeJSON(w http.ResponseWriter, status int, data any) {
 
 func writeError(w http.ResponseWriter, status int, code string) {
 	if _, public := w.(publicWriter); public {
-		message := map[string]string{"credential_missing": "请输入可用的模型密钥并确认模型配置。", "profile_not_found": "方案不存在。", "invalid_profile": "请选择官方厂商与模型，检查方案名称和密钥。", "insufficient_points": "模型点数不足，请签到或配置自己的模型。", "budget_exhausted": "平台模型今日额度已用完。", "rate_limited": "模型请求较多，请稍后重试。", "upstream_rate_limited": "供应商当前限流，请稍后重试。"}[code]
+		message := map[string]string{"credential_missing": "请输入可用的模型密钥并确认模型配置。", "profile_not_found": "方案不存在。", "invalid_profile": "请选择官方厂商与模型，检查方案名称和密钥。", "insufficient_points": "模型点数不足，请签到领取点数。", "budget_exhausted": "平台模型今日额度已用完。", "rate_limited": "模型请求较多，请稍后重试。", "upstream_rate_limited": "供应商当前限流，请稍后重试。"}[code]
 		if message == "" {
 			message = "模型服务暂时无法完成此操作。"
 		}
@@ -146,19 +147,7 @@ func (s *server) wallet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "invalid_user")
 		return
 	}
-	var body struct {
-		Preference string `json:"preference"`
-	}
-	if r.Method == http.MethodPut {
-		if !decode(w, r, &body) {
-			return
-		}
-		if body.Preference != "personal" && body.Preference != "platform" {
-			writeError(w, 422, "invalid_preference")
-			return
-		}
-	}
-	result, err := s.store.wallet(r.Context(), user, r.Method == http.MethodPost, body.Preference)
+	result, err := s.store.wallet(r.Context(), user, r.Method == http.MethodPost)
 	if err != nil {
 		writeError(w, 503, "storage_unavailable")
 		return
@@ -235,6 +224,12 @@ func run(ctx context.Context) error {
 	defer transport.CloseIdleConnections()
 	s := &server{cfg: cfg, queue: scheduler.New(cfg.Inflight, cfg.UserInflight), store: store{db: db, cfg: cfg}, redis: cache,
 		http: &http.Client{Transport: transport, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}}
+	chat, err := newChatGateway(cfg, &s.stats)
+	if err != nil {
+		return errors.New("model gateway configuration is invalid")
+	}
+	s.chat = chat
+	defer s.chat.Close()
 	s.sessionKey = []byte(os.Getenv("SECRET_KEY"))
 	if len(s.sessionKey) == 0 {
 		return errors.New("SECRET_KEY is required")

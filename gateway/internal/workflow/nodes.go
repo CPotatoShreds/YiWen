@@ -40,7 +40,7 @@ func init() {
 }
 
 func Render(name string, vars map[string]string) (map[string]any, error) {
-	node, ok := nodes[strings.TrimSuffix(name, "_owned")]
+	node, ok := nodes[name]
 	if !ok {
 		return nil, errors.New("unknown model node")
 	}
@@ -78,7 +78,7 @@ func Render(name string, vars map[string]string) (map[string]any, error) {
 }
 
 func Extract(name string, data []byte) (json.RawMessage, error) {
-	node := nodes[strings.TrimSuffix(name, "_owned")]
+	node := nodes[name]
 	if node.Tool == nil {
 		return data, nil
 	}

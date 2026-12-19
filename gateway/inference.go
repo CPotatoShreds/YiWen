@@ -21,67 +21,45 @@ import (
 )
 
 func (s *server) route(ctx context.Context, c call, decision bool, role string) (route, error) {
-	p := route{Source: "platform", Provider: "platform", Model: s.cfg.Model, URL: s.cfg.PlatformURL,
-		Key: s.cfg.PlatformKey}
 	if decision {
-		p.Provider, p.Model, p.URL, p.Key = "openrouter", s.cfg.Primary, s.cfg.DecisionURL, s.cfg.DecisionKey
+		p := route{Source: "platform", Provider: "openrouter", Model: s.cfg.Primary, URL: s.cfg.DecisionURL, Key: s.cfg.DecisionKey}
 		if role == "challenger" {
 			p.Model = s.cfg.Challenger
 		} else if role != "primary" {
 			return route{}, errMissingCredential
 		}
-	}
-	multiplier, configured := s.cfg.Multipliers[p.Model]
-	p.Multiplier = multiplier
-	platformReady := p.Model != "" && p.Key != "" && p.URL != "" && configured
-	// The normal side-view outline can contain hidden details. The owned
-	// variants are emitted only when the challenger also owns the imprint.
-	personalNode := c.Node == "understanding" || c.Node == "scenario_narration_challenger_owned" ||
-		c.Node == "scenario_narration_guardian_owned"
-	if decision || !personalNode {
-		if !platformReady || c.Number != 0 {
+		multiplier, configured := s.cfg.Multipliers[p.Model]
+		p.Multiplier = multiplier
+		if p.Model == "" || p.Key == "" || p.URL == "" || !configured {
 			return route{}, errMissingCredential
 		}
 		return p, nil
 	}
-	personal, err := s.store.personalRoute(ctx, c.User, 0)
-	personalReady := err == nil
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) && !errors.Is(err, errMissingCredential) {
-		return route{}, err
-	}
-	if c.Number == 1 {
-		var initial string
-		err := s.store.db.QueryRow(ctx, `SELECT source FROM llm_gateway.attempts
-			WHERE action_id=$1 AND node=$2 AND step=$3 AND number=0`, c.Action, c.Node, c.Step).Scan(&initial)
-		switch {
-		case err == nil && initial == "personal" && platformReady:
+	if c.User != 0 {
+		var active *int64
+		err := s.store.db.QueryRow(ctx, `SELECT active_profile FROM llm_gateway.wallets WHERE user_id=$1`, c.User).Scan(&active)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return route{}, fmt.Errorf("%w: %v", errExecutionPending, err)
+		}
+		if active != nil {
+			p, err := s.store.personalRoute(ctx, c.User, *active)
+			if err != nil {
+				return route{}, errMissingCredential
+			}
+			p.Multiplier = 0
+			if p.Model == "" || p.Key == "" || p.URL == "" {
+				return route{}, errMissingCredential
+			}
 			return p, nil
-		case err == nil && initial == "platform" && personalReady:
-			return personal, nil
-		case err == nil:
-			return route{}, errMissingCredential
-		case !errors.Is(err, pgx.ErrNoRows):
-			return route{}, err
 		}
 	}
-	var options []route
-	state, err := s.store.wallet(ctx, c.User, false, "")
-	if err != nil {
-		return route{}, err
-	}
-	if state.Preference == "personal" && personalReady {
-		options = append(options, personal)
-	}
-	if platformReady {
-		options = append(options, p)
-	}
-	if state.Preference == "platform" && personalReady {
-		options = append(options, personal)
-	}
-	if c.Number >= len(options) {
+	p := route{Source: "platform", Provider: "platform", Model: s.cfg.Model, URL: s.cfg.PlatformURL, Key: s.cfg.PlatformKey}
+	multiplier, configured := s.cfg.Multipliers[p.Model]
+	p.Multiplier = multiplier
+	if p.Model == "" || p.Key == "" || p.URL == "" || !configured {
 		return route{}, errMissingCredential
 	}
-	return options[c.Number], nil
+	return p, nil
 }
 
 func errorResponse(w http.ResponseWriter, err error) {
@@ -322,6 +300,13 @@ func (s *server) execute(parent context.Context, c call, body map[string]json.Ra
 	if err != nil || len(data) > maxBody {
 		return nil, errors.New("invalid_request")
 	}
+	var chat *chatGateway
+	if !decision {
+		chat, err = s.ensureChat()
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", errExecutionPending, err)
+		}
+	}
 	maxDuration := hardTimeout
 	if decision {
 		maxDuration = decisionTime
@@ -405,7 +390,12 @@ func (s *server) execute(parent context.Context, c call, body map[string]json.Ra
 	if err := ctx.Err(); err != nil {
 		return nil, s.finishUnsent(c, err)
 	}
-	response, err := s.direct(ctx, route, data, decision, stream, frame)
+	var response []byte
+	if decision {
+		response, err = s.direct(ctx, route, data, decision, stream, frame)
+	} else {
+		response, err = chat.complete(ctx, route, data, stream, frame)
+	}
 	if !stream && err == nil {
 		measured, _, generated = wireUsage(response)
 		if len(response) > maxResponse {
@@ -622,8 +612,12 @@ func (s *server) testProfile(w http.ResponseWriter, r *http.Request) {
 			return nil, err
 		}
 		defer release()
+		chat, chatErr := s.ensureChat()
+		if chatErr != nil {
+			return nil, chatErr
+		}
 		var measured usage
-		raw, err := s.direct(ctx, route, data, false, stream, func(data []byte) error {
+		raw, err := chat.complete(ctx, route, data, stream, func(data []byte) error {
 			if value, _, _ := wireUsage(data); value.Known {
 				measured = value
 			}

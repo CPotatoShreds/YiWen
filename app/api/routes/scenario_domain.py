@@ -25,6 +25,7 @@ from app.models.scenario_domain import (
 )
 from app.models.user import User
 from app.schemas.scenario_domain import (
+    InquiryJobOut,
     PublicRosterOut,
     PublicScenarioOut,
     RosterIn,
@@ -34,7 +35,6 @@ from app.schemas.scenario_domain import (
     ScenarioOut,
     ScenarioRosterDetailOut,
     ScenarioRosterProgressOut,
-    InquiryJobOut,
 )
 from app.services.accounts import now as _now
 from app.services.scenario.normalization import normalize_title, slugify_title
@@ -145,6 +145,12 @@ async def _roster_abilities(db: AsyncSession, roster: ScenarioRoster) -> list:
 async def _challenge_history_out(db: AsyncSession, challenge: ScenarioChallengeRun) -> ScenarioChallengeHistoryOut:
     snapshot = challenge.challenger_snapshot or {}
     strategy = next((item.get("text", "") for item in challenge.messages or [] if isinstance(item, dict) and item.get("role") == "challenger"), "")
+    derived = challenge.derived or {}
+    states = derived.get("narration_status") or {}
+    failed = any(value == "unavailable" for value in states.values())
+    retryable = challenge.status == "failed" or (
+        challenge.status in ("won", "lost") and failed
+    )
     return ScenarioChallengeHistoryOut(
         id=challenge.id,
         status=challenge.status,
@@ -156,6 +162,8 @@ async def _challenge_history_out(db: AsyncSession, challenge: ScenarioChallengeR
         challenger_character_name=snapshot.get("character_name"),
         challenger_character_id=snapshot.get("character_id"),
         strategy=strategy,
+        retryable=retryable,
+        failure_reason=derived.get("failure_reason"),
     )
 
 

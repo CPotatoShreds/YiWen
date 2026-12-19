@@ -21,6 +21,7 @@ type telemetry struct {
 	admissionNanos    atomic.Uint64
 	firstFrames       atomic.Uint64
 	firstFrameNanos   atomic.Uint64
+	bifrostRetries    atomic.Uint64
 }
 
 func (s *server) metrics(w http.ResponseWriter, _ *http.Request) {
@@ -40,9 +41,10 @@ ynfight_gateway_admission_seconds_count %d
 ynfight_gateway_admission_seconds_sum %.9f
 ynfight_gateway_first_frame_seconds_count %d
 ynfight_gateway_first_frame_seconds_sum %.9f
+ynfight_gateway_bifrost_retries_total %d
 `, s.stats.jobs.Load(), s.stats.subscribers.Load(), s.stats.slowReaders.Load(), s.stats.replayed.Load(),
 		s.stats.total.Load(), s.stats.success.Load(), s.stats.rejected.Load(), s.stats.upstream429.Load(),
 		s.stats.estimated.Load(), s.stats.recordRetries.Load(), s.stats.active.Load(), s.stats.admitted.Load(),
 		float64(s.stats.admissionNanos.Load())/1e9, s.stats.firstFrames.Load(),
-		float64(s.stats.firstFrameNanos.Load())/1e9)
+		float64(s.stats.firstFrameNanos.Load())/1e9, s.stats.bifrostRetries.Load())
 }

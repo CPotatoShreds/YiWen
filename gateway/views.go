@@ -233,6 +233,28 @@ func (s *server) detail(w http.ResponseWriter, r *http.Request, u identity) {
 		}
 	}
 	result["narration_status"] = states
+	allStates := obj(obj(c, "derived"), "narration_status")
+	failedLanes := []string{}
+	for _, lane := range lanes {
+		if allStates[lane] == "unavailable" && (side == "challenger" || side == "both" || side == "guardian" && lane == "guardian") {
+			// Challengers receive failed-lane markers (including hidden
+			// guardian failures) without any hidden text.
+			failedLanes = append(failedLanes, lane)
+		}
+	}
+	result["failed_lanes"] = failedLanes
+	retryable := false
+	if side == "challenger" || side == "both" {
+		if c["status"] == "failed" {
+			retryable = true
+		} else if (c["status"] == "won" || c["status"] == "lost") && len(failedLanes) > 0 {
+			retryable = true
+		}
+	}
+	result["retryable"] = retryable
+	if stage := str(obj(c, "derived"), "failure_stage"); stage != "" {
+		result["failure_stage"] = stage
+	}
 	if side == "guardian" {
 		result["viewer_role"] = "owner"
 		result["challenger"] = object{"character_name": player["character_name"], "username": c["username"]}

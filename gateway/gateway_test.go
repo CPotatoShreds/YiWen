@@ -128,7 +128,11 @@ func TestTimeoutAfterFinishFrameRemainsIndeterminate(t *testing.T) {
 	s.cfg.PlatformURL, s.cfg.PlatformKey, s.cfg.Model = upstream.URL, "simulator", "model"
 	s.cfg.Multipliers = map[string]int64{"model": 0}
 	c := call{Action: fmt.Sprintf("timeout:%d", time.Now().UnixNano()), User: 1, Node: "narration"}
-	body := map[string]json.RawMessage{"stream": json.RawMessage("true")}
+	body := map[string]json.RawMessage{
+		"stream":     json.RawMessage("true"),
+		"messages":   json.RawMessage(`[{"role":"user","content":"hi"}]`),
+		"max_tokens": json.RawMessage("32"),
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	_, err := s.execute(ctx, c, body, "", func([]byte) error { cancel(); return nil })
@@ -167,7 +171,7 @@ func TestLedgerConcurrentCheckInAndSettlement(t *testing.T) {
 	var group sync.WaitGroup
 	for range 5 {
 		group.Go(func() {
-			balance, err := s.wallet(t.Context(), user, true, "")
+			balance, err := s.wallet(t.Context(), user, true)
 			if err != nil || balance.Points != 30 {
 				t.Errorf("check-in not idempotent: %+v %v", balance, err)
 			}
@@ -199,7 +203,7 @@ func TestLedgerConcurrentCheckInAndSettlement(t *testing.T) {
 			t.Fatalf("9,000 accepted tokens at 0.5 should cost five points: %d %v", points, err)
 		}
 	}
-	w, err := s.wallet(context.Background(), user, false, "")
+	w, err := s.wallet(context.Background(), user, false)
 	if err != nil || w.Available != 25 || w.Points != 25 {
 		t.Fatalf("balance after settlement: %+v %v", w, err)
 	}
@@ -247,7 +251,7 @@ func TestLedgerConcurrentCheckInAndSettlement(t *testing.T) {
 	if err := s.complete(t.Context(), fallback, usage{}, usage{Input: 8}, true, false); err != nil {
 		t.Fatal(err)
 	}
-	if w, err := s.wallet(t.Context(), user, false, ""); err != nil || w.Available != 25 || w.Points != 25 {
+	if w, err := s.wallet(t.Context(), user, false); err != nil || w.Available != 25 || w.Points != 25 {
 		t.Fatalf("decisions must not hold or spend user points: %+v %v", w, err)
 	}
 	personal := call{Action: id + ":personal", Node: "understanding", User: user}
@@ -264,7 +268,7 @@ func TestLedgerConcurrentCheckInAndSettlement(t *testing.T) {
 		if _, err := db.Exec(t.Context(), "UPDATE llm_gateway.wallets SET points=$2,checkin_day=NULL WHERE user_id=$1", user, tc.before); err != nil {
 			t.Fatal(err)
 		}
-		if w, err := s.wallet(t.Context(), user, true, ""); err != nil || w.Points != tc.after {
+		if w, err := s.wallet(t.Context(), user, true); err != nil || w.Points != tc.after {
 			t.Fatalf("check-in from %d: %+v %v", tc.before, w, err)
 		}
 	}
@@ -283,7 +287,7 @@ func TestCompletionSurvivesABudgetRowTimeout(t *testing.T) {
 	s := server{store: store{db: db, cfg: configuration{Location: time.UTC, DailyTokenBudget: 1 << 50}}}
 	c := call{Action: fmt.Sprintf("retry-test:%d", time.Now().UnixNano()), Node: "test", Step: "test", User: time.Now().UnixNano()}
 	r := route{Source: "platform", Multiplier: multiplierScale}
-	if _, err := s.store.wallet(t.Context(), c.User, true, ""); err != nil {
+	if _, err := s.store.wallet(t.Context(), c.User, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.store.reserve(t.Context(), c, r, usage{Input: 100}); err != nil {
@@ -361,7 +365,7 @@ func TestOfficialProviderRequestParameters(t *testing.T) {
 	}
 }
 
-func TestOfficialProfileOwnershipAndFallbackPolicy(t *testing.T) {
+func TestOfficialProfileOwnershipAndPlatformRoute(t *testing.T) {
 	dsn := os.Getenv("LLM_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("requires an isolated migrated PostgreSQL database")
@@ -382,6 +386,7 @@ func TestOfficialProfileOwnershipAndFallbackPolicy(t *testing.T) {
 	handler.HandleFunc("POST /internal/profiles", s.profiles)
 	handler.HandleFunc("PUT /internal/profiles/{id}", s.profileByID)
 	handler.HandleFunc("POST /internal/profiles/{id}/activate", s.profileByID)
+	handler.HandleFunc("PUT /internal/selection", s.selection)
 	do := func(method, path, payload string, user int64) *httptest.ResponseRecorder {
 		request := httptest.NewRequest(method, path, bytes.NewBufferString(payload))
 		request.Host, request.RemoteAddr = "localhost", "127.0.0.1:10000"
@@ -396,8 +401,8 @@ func TestOfficialProfileOwnershipAndFallbackPolicy(t *testing.T) {
 		t.Fatalf("profile create: %d %s", p.Code, p.Body)
 	}
 	var saved profile
-	if err := json.Unmarshal(p.Body.Bytes(), &saved); err != nil || !saved.Active {
-		t.Fatalf("first created profile: %+v %v", saved, err)
+	if err := json.Unmarshal(p.Body.Bytes(), &saved); err != nil || saved.Active {
+		t.Fatalf("new profile must not switch the active source: %+v %v", saved, err)
 	}
 	path := fmt.Sprintf("/internal/profiles/%d", saved.ID)
 	if other := do("POST", path+"/activate", "", user+1); other.Code != 404 {
@@ -407,26 +412,27 @@ func TestOfficialProfileOwnershipAndFallbackPolicy(t *testing.T) {
 		t.Fatalf("switching official origins must require a fresh key: %d", invalid.Code)
 	}
 	c := call{User: user, Node: "understanding"}
+	if r, err := s.route(t.Context(), c, false, ""); err != nil || r.Source != "platform" || r.Key != "fixture-platform" {
+		t.Fatalf("default route must be platform: %s %v", r.Source, err)
+	}
+	if activated := do("POST", path+"/activate", "", user); activated.Code != 200 {
+		t.Fatalf("activate profile: %d %s", activated.Code, activated.Body)
+	}
+	if r, err := s.route(t.Context(), c, false, ""); err != nil || r.Source != "personal" || r.Key != "fixture-personal" || r.Provider != "deepseek" || r.Multiplier != 0 {
+		t.Fatalf("active personal route: %+v %v", r, err)
+	}
+	c.Number = 1
 	if r, err := s.route(t.Context(), c, false, ""); err != nil || r.Source != "personal" || r.Key != "fixture-personal" {
-		t.Fatalf("personal route selection: %s %v", r.Source, err)
+		t.Fatalf("business retry number uses the same selected source: %+v %v", r, err)
 	}
-	c.Number = 1
-	if r, err := s.route(t.Context(), c, false, ""); err != nil || r.Source != "platform" {
-		t.Fatalf("personal to platform fallback: %s %v", r.Source, err)
+	if switched := do("PUT", "/internal/selection", `{"profile_id":null}`, user); switched.Code != 200 {
+		t.Fatalf("select platform default: %d %s", switched.Code, switched.Body)
 	}
-	if _, err := s.store.wallet(t.Context(), user, false, "platform"); err != nil {
-		t.Fatal(err)
+	if r, err := s.route(t.Context(), c, false, ""); err != nil || r.Source != "platform" || r.Key != "fixture-platform" {
+		t.Fatalf("selection must return to platform: %+v %v", r, err)
 	}
-	if r, err := s.route(t.Context(), c, false, ""); err != nil || r.Source != "personal" {
-		t.Fatalf("platform to personal fallback: %s %v", r.Source, err)
-	}
-	c.Node, c.Number = "guess_pair", 0
-	if r, err := s.route(t.Context(), c, false, ""); err != nil || r.Source != "platform" {
-		t.Fatalf("hidden input requires platform route: %s %v", r.Source, err)
-	}
-	c.Number = 1
-	if _, err := s.route(t.Context(), c, false, ""); !errors.Is(err, errMissingCredential) {
-		t.Fatalf("no personal fallback for hidden input: %v", err)
+	if foreign := do("PUT", "/internal/selection", fmt.Sprintf(`{"profile_id":%d}`, saved.ID), user+1); foreign.Code != 404 {
+		t.Fatalf("foreign selection: %d", foreign.Code)
 	}
 }
 

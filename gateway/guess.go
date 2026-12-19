@@ -194,7 +194,7 @@ func (s *server) applyGuess(parent context.Context, j job, prefix string, arts, 
 			pending = append(pending, i)
 		}
 	}
-	j.ForecastCalls = max(j.ForecastCalls, len(atoms)*len(pending))
+	j.ForecastCalls = max(j.ForecastCalls, len(atoms)*len(pending)*max(contentAttempts("guess_pair"), contentAttempts("guess_verify")))
 	work.Go(func() error {
 		defer close(tasks)
 		for ai := range atoms {
@@ -223,10 +223,12 @@ func (s *server) applyGuess(parent context.Context, j job, prefix string, arts, 
 						Cracked *bool
 						Missing string
 					}
-					result.accepted, result.err = s.model(ctx, j, "guess_verify", fmt.Sprintf("%sverify:%d", prefix, ci), map[string]string{"history": chatLog(rounds, ci+1), "ability": art}, nil, &v)
-					if result.err == nil && v.Cracked == nil {
-						result.err = errors.New("missing verification")
-					}
+					result.accepted, result.err = s.model(ctx, j, "guess_verify", fmt.Sprintf("%sverify:%d", prefix, ci), map[string]string{"history": chatLog(rounds, ci+1), "ability": art}, nil, &v, func() error {
+						if v.Cracked == nil {
+							return errors.New("missing verification")
+						}
+						return nil
+					})
 					cracked := result.err == nil && *v.Cracked
 					if result.err != nil {
 						v.Missing = "检定失联，请稍后重试。"
@@ -239,12 +241,13 @@ func (s *server) applyGuess(parent context.Context, j job, prefix string, arts, 
 					text := str(atoms[ai], "text")
 					var m struct{ Text, Verdict, Reason string }
 					m.Verdict = "不能确定"
-					result.accepted, result.err = s.model(ctx, j, "guess_pair", fmt.Sprintf("%spair:%d:%d", prefix, ai+1, ci+1), map[string]string{"item_text": text, "ability": art, "existing": existing[ci]}, nil, &m)
-					switch m.Verdict {
-					case "是", "否", "部分是", "不能确定":
-					default:
-						result.err = errors.New("invalid verdict")
-					}
+					result.accepted, result.err = s.model(ctx, j, "guess_pair", fmt.Sprintf("%spair:%d:%d", prefix, ai+1, ci+1), map[string]string{"item_text": text, "ability": art, "existing": existing[ci]}, nil, &m, func() error {
+						switch m.Verdict {
+						case "是", "否", "部分是", "不能确定":
+							return nil
+						}
+						return errors.New("invalid verdict")
+					})
 					status := "complete"
 					if result.err != nil {
 						status = "failed"

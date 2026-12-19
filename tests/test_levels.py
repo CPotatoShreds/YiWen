@@ -99,9 +99,12 @@ def test_levels(ai_service):
         wait_for(panel, lambda p: p["guess_credits"] == 8)
         send("guess")
         before = panel()
-        ai_service.fail_lane = "PairMatch"
-        send("refresh")
-        assert panel()["error"] and panel()["cracked_cards"] == before["cracked_cards"]
+        ai_service.fail_lanes.add("PairMatch")
+        try:
+            send("refresh")
+            assert panel()["error"] and panel()["cracked_cards"] == before["cracked_cards"]
+        finally:
+            ai_service.fail_lanes.discard("PairMatch")
         send("refresh")
         assert panel()["guess_credits"] == 7
         assert not panel()["needs_refresh"]

@@ -328,12 +328,10 @@ def test_go_battle_privacy_and_atomic_settlement(ai_service, trial, repair):
         assert state["won"] and state["god_unlocked"] == trial
         assert state["is_trial"] == trial and state["guess_credits"] == (0 if trial else 3)
         with psycopg.connect(os.environ["DATABASE_URL"].replace("+asyncpg", "")) as db:
-            if repair:
-                key = "battle:" + body["request_id"]
-                wait_for(lambda: db.execute("SELECT finished FROM llm_gateway.actions WHERE id=%s", (key,)).fetchone(), lambda row: row and row[0])
-                repaired = db.execute("SELECT step FROM llm_gateway.attempts WHERE action_id=%s AND step LIKE 'repair:%%'", (key,)).fetchall()
-                expected_lane = "challenger" if repair == "no_visible_text" else "global"
-                assert repaired == [(f"repair:{expected_lane}",)]
+            key = "battle:" + body["request_id"]
+            wait_for(lambda: db.execute("SELECT finished FROM llm_gateway.actions WHERE id=%s", (key,)).fetchone(), lambda row: row and row[0])
+            repaired = db.execute("SELECT step FROM llm_gateway.attempts WHERE action_id=%s AND step LIKE 'repair:%%'", (key,)).fetchall()
+            assert repaired == []
             row = db.execute("""SELECT adjudication_json, a.finished, a.held, a.points FROM scenario_challenge_runs c
                 JOIN llm_gateway.actions a ON a.id='battle:' || c.id WHERE c.id=%s""", (body["request_id"],)).fetchone()
             assert row[0]["strategy"] == "翻墙" and row[0]["source"] == "jev"
@@ -341,7 +339,11 @@ def test_go_battle_privacy_and_atomic_settlement(ai_service, trial, repair):
         if repair == "no_visible_text":
             ai_service.fail_lanes.clear()
             assert not get()["messages"][-1]["challenger_text"]
+            assert state["narration_status"]["challenger"] == "unavailable"
             return
+        assert state["narration_status"]["challenger"] == "ready"
+        if trial:
+            assert state["narration_status"] == {"global": "ready", "challenger": "ready", "guardian": "ready"}
         if trial:
             assert state["messages"][-1]["guardian_text"] and state["messages"][-1]["omniscient"]
             return
@@ -400,3 +402,215 @@ def test_go_battle_privacy_and_atomic_settlement(ai_service, trial, repair):
         assert check["id"] == verification.json()["verification_id"] and check["created_at"]
         assert check["valid"] and check["cracked"] and "missing" not in check
         assert "隐藏策略" not in str(state) + str(progress) + client.get("/api/auth/me/export", headers=player).text
+
+
+def _battle_fixture(client: TestClient, prefix: str):
+    admin_name, admin = _user(client, prefix + "adm")
+    _promote(admin_name)
+    scenario = client.post("/api/admin/scenarios", headers=admin, json=_scenario_payload("重试" + uuid4().hex[:5])).json()
+    assert client.post(f"/api/admin/scenarios/{scenario['id']}/publish", headers=admin).is_success
+    _, owner = _user(client, prefix + "own")
+    guardian = _character(client, owner, "影")
+    roster = client.post(
+        f"/api/creator/scenarios/{scenario['id']}/rosters",
+        headers=owner,
+        json={"character_id": guardian, "guidance": "隐藏策略"},
+    ).json()
+    _, player = _user(client, prefix + "pl")
+    assert client.post("/api/llm/credits/check-in", headers=player).is_success
+    actor = _character(client, player, "星")
+    return scenario, owner, player, roster, actor
+
+
+def _start_run(client: TestClient, path: str, player: dict, actor: str, strategy: str = "翻墙") -> str:
+    body = {"character_id": actor, "strategy": strategy, "request_id": str(uuid4())}
+    response = client.post(path, json=body, headers=player)
+    assert response.status_code == 201, response.text
+    return body["request_id"]
+
+
+def _attempts(db, action: str):
+    return db.execute(
+        "SELECT node, step, number, accepted, state FROM llm_gateway.attempts WHERE action_id=%s ORDER BY created_at, node, step, number",
+        (action,),
+    ).fetchall()
+
+
+def test_decision_fallback_and_retry_reuses_completed_stages(ai_service):
+    with TestClient(app) as client:
+        scenario, _, player, roster, actor = _battle_fixture(client, "fb")
+        path = f"/api/scenario-rosters/{roster['id']}/challenges"
+        previous = ai_service.decisions
+        try:
+            ai_service.decisions = False
+            run = _start_run(client, path, player, actor)
+            detail = f"/api/scenario-challenges/{run}"
+            state = wait_for(
+                lambda: client.get(detail, headers=player).json(),
+                lambda view: view["status"] in {"won", "lost"},
+            )
+            assert state["won"] and not state["retryable"]
+            with psycopg.connect(os.environ["DATABASE_URL"].replace("+asyncpg", "")) as db:
+                rows = _attempts(db, "battle:" + run)
+                by_node = {}
+                for row in rows:
+                    by_node.setdefault(row[0], []).append(row)
+                assert [(r[1], r[3]) for r in by_node["scenario_pre_deduction"]] == [("questions", True)]
+                assert sorted(r[1] for r in by_node["scenario_jev_decision"]) == ["primary", "primary_retry"]
+                assert [r[1] for r in by_node["scenario_liquid_decision"]] == ["challenger"]
+                assert len(by_node["scenario_decision_fallback"]) == 1
+                assert by_node["scenario_decision_fallback"][0][1] == "fallback:q1"
+                assert by_node["scenario_decision_fallback"][0][3]
+                adjudication = db.execute(
+                    "SELECT adjudication_json FROM scenario_challenge_runs WHERE id=%s", (run,)
+                ).fetchone()[0]
+                assert adjudication["source"] == "fallback_llm"
+                assert adjudication["results"][0]["resolved_by"] == "fallback_llm"
+
+            ai_service.fail_lanes.add("DecisionFallback")
+            failed = _start_run(client, path, player, actor)
+            failed_detail = f"/api/scenario-challenges/{failed}"
+            state = wait_for(
+                lambda: client.get(failed_detail, headers=player).json(),
+                lambda view: view["status"] == "failed",
+            )
+            assert state["retryable"] and state["failed_lanes"] == []
+            history = client.get(f"/api/scenarios/{scenario['slug']}/rosters/{roster['id']}", headers=player).json()
+            row = next(item for item in history["my_challenges"] if item["id"] == failed)
+            assert row["retryable"]
+            before = dict(ai_service.counts)
+            ai_service.fail_lanes.discard("DecisionFallback")
+            retry = client.post(failed_detail + "/retry", headers=player)
+            assert retry.status_code == 202, retry.text
+            state = wait_for(
+                lambda: client.get(failed_detail, headers=player).json(),
+                lambda view: view["status"] in {"won", "lost"},
+            )
+            assert state["won"] and not state["retryable"]
+            assert ai_service.counts["PreDeductionQuestionSet"] == before["PreDeductionQuestionSet"]
+            assert ai_service.counts["decision"] == before["decision"]
+            assert ai_service.counts["DecisionFallback"] > before["DecisionFallback"]
+            history = client.get(f"/api/scenarios/{scenario['slug']}/rosters/{roster['id']}", headers=player).json()
+            row = next(item for item in history["my_challenges"] if item["id"] == failed)
+            assert not row["retryable"]
+        finally:
+            ai_service.decisions = previous
+            ai_service.fail_lanes.clear()
+
+
+def test_narration_all_failed_and_partial_lane_retry(ai_service):
+    with TestClient(app) as client:
+        scenario, _, player, roster, actor = _battle_fixture(client, "nr")
+        path = f"/api/scenario-rosters/{roster['id']}/challenges"
+        try:
+            ai_service.fail_lanes.update({"global", "challenger", "guardian"})
+            failed = _start_run(client, path, player, actor)
+            detail = f"/api/scenario-challenges/{failed}"
+            state = wait_for(
+                lambda: client.get(detail, headers=player).json(),
+                lambda view: view["status"] == "failed",
+            )
+            assert state["retryable"]
+            assert set(state["failed_lanes"]) == {"global", "challenger", "guardian"}
+            history = client.get(f"/api/scenarios/{scenario['slug']}/rosters/{roster['id']}", headers=player).json()
+            assert next(item for item in history["my_challenges"] if item["id"] == failed)["retryable"]
+            before = dict(ai_service.counts)
+            ai_service.fail_lanes.clear()
+            assert client.post(detail + "/retry", headers=player).status_code == 202
+            state = wait_for(
+                lambda: client.get(detail, headers=player).json(),
+                lambda view: view["status"] in {"won", "lost"},
+            )
+            assert state["won"] and not state["retryable"] and state["failed_lanes"] == []
+            assert state["messages"][-1]["challenger_text"]
+            assert ai_service.counts["PreDeductionQuestionSet"] == before["PreDeductionQuestionSet"]
+            assert ai_service.counts["BattleSkeleton"] == before["BattleSkeleton"]
+            with psycopg.connect(os.environ["DATABASE_URL"].replace("+asyncpg", "")) as db:
+                messages = db.execute(
+                    "SELECT messages FROM scenario_challenge_runs WHERE id=%s", (failed,)
+                ).fetchone()[0]
+                stored = messages[-1]
+                assert stored["challenger_text"] and stored["guardian_text"] and stored["omniscient"]
+                retry_job = db.execute(
+                    "SELECT id FROM llm_gateway.jobs WHERE target=%s AND id LIKE 'retry:%%' ORDER BY created_at DESC LIMIT 1",
+                    (failed,),
+                ).fetchone()[0]
+                nodes = {row[0] for row in _attempts(db, retry_job)}
+                assert nodes == {
+                    "scenario_narration_global",
+                    "scenario_narration_challenger",
+                    "scenario_narration_guardian",
+                }
+
+            ai_service.fail_lanes.add("challenger")
+            partial = _start_run(client, path, player, actor)
+            partial_detail = f"/api/scenario-challenges/{partial}"
+            state = wait_for(
+                lambda: client.get(partial_detail, headers=player).json(),
+                lambda view: view["status"] in {"won", "lost"},
+            )
+            assert state["won"]
+            assert state["narration_status"]["challenger"] == "unavailable"
+            assert "challenger" in state["failed_lanes"]
+            assert state["retryable"]
+            before = dict(ai_service.counts)
+            ai_service.fail_lanes.clear()
+            assert client.post(partial_detail + "/retry", headers=player).status_code == 202
+            state = wait_for(
+                lambda: client.get(partial_detail, headers=player).json(),
+                lambda view: view["narration_status"].get("challenger") == "ready",
+            )
+            assert state["status"] == "won" and not state["retryable"]
+            assert state["messages"][-1]["challenger_text"]
+            assert ai_service.counts["challenger"] > before["challenger"]
+            assert ai_service.counts["global"] == before["global"]
+            assert ai_service.counts["guardian"] == before["guardian"]
+        finally:
+            ai_service.fail_lanes.clear()
+
+
+def test_business_content_retry_and_direct_failure_are_distinct(ai_service):
+    with TestClient(app) as client:
+        _, _, player, roster, actor = _battle_fixture(client, "cr")
+        path = f"/api/scenario-rosters/{roster['id']}/challenges"
+        try:
+            before = dict(ai_service.counts)
+            ai_service.invalid_once.add("PreDeductionQuestionSet")
+            run = _start_run(client, path, player, actor)
+            detail = f"/api/scenario-challenges/{run}"
+            state = wait_for(
+                lambda: client.get(detail, headers=player).json(),
+                lambda view: view["status"] in {"won", "lost"},
+            )
+            assert state["won"]
+            assert ai_service.counts["PreDeductionQuestionSet"] - before["PreDeductionQuestionSet"] == 2
+            with psycopg.connect(os.environ["DATABASE_URL"].replace("+asyncpg", "")) as db:
+                rows = [r for r in _attempts(db, "battle:" + run) if r[0] == "scenario_pre_deduction"]
+                assert [(r[1], r[2], r[3], r[4]) for r in rows] == [
+                    ("questions", 0, False, "succeeded"),
+                    ("questions", 1, True, "succeeded"),
+                ]
+
+            before = dict(ai_service.counts)
+            ai_service.fail_lanes.add("PreDeductionQuestionSet")
+            failed = _start_run(client, path, player, actor)
+            failed_detail = f"/api/scenario-challenges/{failed}"
+            state = wait_for(
+                lambda: client.get(failed_detail, headers=player).json(),
+                lambda view: view["status"] == "failed",
+            )
+            assert state["retryable"]
+            assert ai_service.counts["PreDeductionQuestionSet"] - before["PreDeductionQuestionSet"] == 3
+            with psycopg.connect(os.environ["DATABASE_URL"].replace("+asyncpg", "")) as db:
+                rows = [r for r in _attempts(db, "battle:" + failed) if r[0] == "scenario_pre_deduction"]
+                assert len(rows) == 1 and rows[0][4] == "failed"
+            ai_service.fail_lanes.clear()
+            assert client.post(failed_detail + "/retry", headers=player).status_code == 202
+            state = wait_for(
+                lambda: client.get(failed_detail, headers=player).json(),
+                lambda view: view["status"] in {"won", "lost"},
+            )
+            assert state["won"] and ai_service.counts["PreDeductionQuestionSet"] > before["PreDeductionQuestionSet"]
+        finally:
+            ai_service.fail_lanes.clear()
+            ai_service.invalid_once.clear()

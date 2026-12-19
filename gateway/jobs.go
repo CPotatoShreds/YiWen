@@ -6,12 +6,32 @@ import (
 	"errors"
 	"github.com/jackc/pgx/v5"
 	"log/slog"
+	"reflect"
 	"runtime/debug"
 	"strconv"
 	"sync"
 	"time"
 	"ynfight/gateway/internal/workflow"
 )
+
+const defaultContentAttempts = 2
+
+// Per-node overrides for content-invalid regeneration attempts (total attempts).
+var nodeContentAttempts = map[string]int{}
+
+func contentAttempts(node string) int {
+	if n := nodeContentAttempts[node]; n > 0 {
+		return n
+	}
+	return defaultContentAttempts
+}
+
+func zeroValue(v any) {
+	rv := reflect.ValueOf(v)
+	if rv.Kind() == reflect.Pointer && !rv.IsNil() {
+		rv.Elem().Set(reflect.Zero(rv.Elem().Type()))
+	}
+}
 
 type object = map[string]any
 
@@ -162,30 +182,39 @@ func removeAccount(ctx context.Context, tx pgx.Tx, user int64) error {
 	return err
 }
 
-func (s *server) model(ctx context.Context, j job, node, step string, params map[string]string, frame func(string), out any) (acceptedAttempt, error) {
+func (s *server) model(ctx context.Context, j job, node, step string, params map[string]string, frame func(string), out any, validate func() error) (acceptedAttempt, error) {
 	b, err := workflow.Render(node, params)
 	if err != nil {
 		return acceptedAttempt{}, err
 	}
-	attempts := 1
-	if node == "understanding" || node == "scenario_narration_challenger_owned" || node == "scenario_narration_guardian_owned" {
-		attempts = 2
+	var last error
+	for number := 0; number < contentAttempts(node); number++ {
+		a := acceptedAttempt{Node: node, Step: step, Number: number}
+		value, err := s.request(ctx, j, a, b, "", frame)
+		if err != nil {
+			// Upstream failures after Bifrost retries are fatal for this node;
+			// only a transported-but-unusable response is regenerated here.
+			return acceptedAttempt{}, err
+		}
+		extracted, err := workflow.Extract(node, value)
+		if err != nil {
+			last = err
+			continue
+		}
+		zeroValue(out)
+		if err = json.Unmarshal(extracted, out); err != nil {
+			last = err
+			continue
+		}
+		if validate != nil {
+			if err = validate(); err != nil {
+				last = err
+				continue
+			}
+		}
+		return a, nil
 	}
-	for n := 0; n < attempts; n++ {
-		a := acceptedAttempt{Node: node, Step: step, Number: n}
-		var value []byte
-		value, err = s.request(ctx, j, a, b, "", frame)
-		if err == nil {
-			err = json.Unmarshal(value, out)
-		}
-		if err == nil {
-			return a, nil
-		}
-		if errors.Is(err, errUnknown) || errors.Is(err, errExecutionPending) || failureReason(err) != "" || ctx.Err() != nil {
-			break
-		}
-	}
-	return acceptedAttempt{}, err
+	return acceptedAttempt{}, last
 }
 
 func (s *server) request(ctx context.Context, j job, a acceptedAttempt, b object, role string, frame func(string)) ([]byte, error) {
@@ -215,9 +244,6 @@ func (s *server) request(ctx context.Context, j job, a acceptedAttempt, b object
 		}
 		return nil
 	})
-	if err == nil && role == "" {
-		raw, err = workflow.Extract(a.Node, raw)
-	}
 	kind := "scenario"
 	switch j.Kind {
 	case "ability":
@@ -263,11 +289,16 @@ func (s *server) understand(ctx context.Context, j job) error {
 		Mid  phase `json:"mid"`
 		Post phase `json:"post"`
 	}
-	a, err := s.model(ctx, j, "understanding", "slot", map[string]string{"name": name, "effect": effect, "detail": detail}, nil, &slot)
-	if errors.Is(err, errExecutionPending) || ctx.Err() != nil {
+	a, err := s.model(ctx, j, "understanding", "slot", map[string]string{"name": name, "effect": effect, "detail": detail}, nil, &slot, func() error {
+		if slot.Verdict.Zero == nil || slot.Verdict.Sources == nil || slot.Verdict.Summary == nil || slot.Pre.Present == nil || slot.Mid.Present == nil || slot.Post.Present == nil {
+			return errors.New("invalid understanding")
+		}
+		return nil
+	})
+	if errors.Is(err, errExecutionPending) || errors.Is(err, context.Canceled) || ctx.Err() != nil {
 		return err
 	}
-	if err != nil || slot.Verdict.Zero == nil || slot.Verdict.Sources == nil || slot.Verdict.Summary == nil || slot.Pre.Present == nil || slot.Mid.Present == nil || slot.Post.Present == nil {
+	if err != nil {
 		j.FailureReason = failureReason(err)
 		return s.checkpoint(ctx, j, nil, "failed", nil)
 	}

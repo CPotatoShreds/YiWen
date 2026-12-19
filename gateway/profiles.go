@@ -5,6 +5,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -71,14 +72,13 @@ func readProfile(row pgx.Row) (profile, error) {
 }
 
 type wallet struct {
-	Points     int64  `json:"points"`
-	Available  int64  `json:"available"`
-	Preference string `json:"preference"`
-	CheckedIn  bool   `json:"checked_in"`
+	Points    int64 `json:"points"`
+	Available int64 `json:"available"`
+	CheckedIn bool  `json:"checked_in"`
 }
 
-func (s store) wallet(ctx context.Context, user int64, checkin bool, preference string) (wallet, error) {
-	w := wallet{Preference: "personal"}
+func (s store) wallet(ctx context.Context, user int64, checkin bool) (wallet, error) {
+	var w wallet
 	today := s.day()
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if err := ensureWallet(ctx, tx, user); err != nil {
@@ -91,16 +91,71 @@ func (s store) wallet(ctx context.Context, user int64, checkin bool, preference 
 				return err
 			}
 		}
-		if preference != "" {
-			_, err := tx.Exec(ctx, "UPDATE llm_gateway.wallets SET preference=$2 WHERE user_id=$1", user, preference)
-			if err != nil {
-				return err
-			}
-		}
-		return tx.QueryRow(ctx, `SELECT points,points-held,preference,COALESCE(checkin_day=$2::text::date,false)
-			FROM llm_gateway.wallets WHERE user_id=$1`, user, today).Scan(&w.Points, &w.Available, &w.Preference, &w.CheckedIn)
+		return tx.QueryRow(ctx, `SELECT points,points-held,COALESCE(checkin_day=$2::text::date,false)
+			FROM llm_gateway.wallets WHERE user_id=$1`, user, today).Scan(&w.Points, &w.Available, &w.CheckedIn)
 	})
 	return w, err
+}
+
+func (s *server) selection(w http.ResponseWriter, r *http.Request) {
+	user, err := requestUser(r)
+	if err != nil {
+		writeError(w, 400, "invalid_user")
+		return
+	}
+	var input struct {
+		ProfileID json.RawMessage `json:"profile_id"`
+	}
+	if !decode(w, r, &input) {
+		return
+	}
+	if len(input.ProfileID) == 0 {
+		writeError(w, 422, "invalid_request")
+		return
+	}
+	var selected *int64
+	raw := strings.TrimSpace(string(input.ProfileID))
+	if raw != "null" {
+		var id int64
+		if err := json.Unmarshal([]byte(raw), &id); err != nil || id < 1 {
+			writeError(w, 422, "invalid_request")
+			return
+		}
+		selected = &id
+	}
+	var result object
+	err = pgx.BeginFunc(r.Context(), s.store.db, func(tx pgx.Tx) error {
+		ctx := r.Context()
+		if err := ensureWallet(ctx, tx, user); err != nil {
+			return err
+		}
+		var locked int64
+		if err := tx.QueryRow(ctx, "SELECT user_id FROM llm_gateway.wallets WHERE user_id=$1 FOR UPDATE", user).Scan(&locked); err != nil {
+			return err
+		}
+		if selected != nil {
+			var exists bool
+			if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM llm_gateway.profiles WHERE id=$1 AND user_id=$2)", *selected, user).Scan(&exists); err != nil {
+				return err
+			}
+			if !exists {
+				return pgx.ErrNoRows
+			}
+		}
+		if _, err := tx.Exec(ctx, "UPDATE llm_gateway.wallets SET active_profile=$2 WHERE user_id=$1", user, selected); err != nil {
+			return err
+		}
+		result = object{"profile_id": selected}
+		return nil
+	})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		writeError(w, 404, "profile_not_found")
+	case err != nil:
+		writeError(w, 503, "storage_unavailable")
+	default:
+		writeJSON(w, 200, result)
+	}
 }
 
 func (s *server) profiles(w http.ResponseWriter, r *http.Request) {
@@ -161,8 +216,8 @@ func (s *server) saveProfile(w http.ResponseWriter, r *http.Request, user, id in
 			return err
 		}
 		// Serializes first-create and activation for this user.
-		var preference string
-		if err := tx.QueryRow(ctx, "SELECT preference FROM llm_gateway.wallets WHERE user_id=$1 FOR UPDATE", user).Scan(&preference); err != nil {
+		var locked int64
+		if err := tx.QueryRow(ctx, "SELECT user_id FROM llm_gateway.wallets WHERE user_id=$1 FOR UPDATE", user).Scan(&locked); err != nil {
 			return err
 		}
 		var secret []byte
@@ -202,11 +257,6 @@ func (s *server) saveProfile(w http.ResponseWriter, r *http.Request, user, id in
 		if id == 0 {
 			err := tx.QueryRow(ctx, `INSERT INTO llm_gateway.profiles (user_id,label,provider,model,secret)
 				VALUES($1,$2,$3,$4,$5) RETURNING id`, user, input.Label, input.Provider, input.Model, secret).Scan(&id)
-			if err != nil {
-				return err
-			}
-			_, err = tx.Exec(ctx, `UPDATE llm_gateway.wallets SET active_profile=$2 WHERE user_id=$1 AND
-				active_profile IS NULL AND (SELECT count(*) FROM llm_gateway.profiles WHERE user_id=$1)=1`, user, id)
 			if err != nil {
 				return err
 			}

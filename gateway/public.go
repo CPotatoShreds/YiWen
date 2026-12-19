@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -173,8 +175,9 @@ func (s *server) publicAPI() http.Handler {
 	}
 	bind("GET /api/llm/providers", func(w http.ResponseWriter, r *http.Request, u identity) { writeJSON(w, 200, providers) })
 	for path, h := range map[string]http.HandlerFunc{
-		"GET /api/llm/credits": s.wallet, "POST /api/llm/credits/check-in": s.wallet, "PUT /api/llm/preference": s.wallet, "GET /api/llm/usage": s.history,
-		"GET /api/llm-profiles": s.profiles, "POST /api/llm-profiles": s.profiles, "PUT /api/llm-profiles/{id}": s.profileByID, "DELETE /api/llm-profiles/{id}": s.profileByID,
+		"GET /api/llm/credits": s.wallet, "POST /api/llm/credits/check-in": s.wallet, "GET /api/llm/usage": s.history,
+		"PUT /api/llm/selection": s.selection,
+		"GET /api/llm-profiles":  s.profiles, "POST /api/llm-profiles": s.profiles, "PUT /api/llm-profiles/{id}": s.profileByID, "DELETE /api/llm-profiles/{id}": s.profileByID,
 		"POST /api/llm-profiles/{id}/activate": s.profileByID, "POST /api/llm-profiles/{id}/test": s.testProfile} {
 		bind(path, func(w http.ResponseWriter, r *http.Request, _ identity) {
 			if path == "POST /api/llm-profiles" && !secureTransport(r) {
@@ -188,6 +191,7 @@ func (s *server) publicAPI() http.Handler {
 	bind("POST /api/levels/{id}/challenges", s.createChallenge)
 	bind("GET /api/scenario-challenges/{id}", s.detail)
 	bind("GET /api/scenario-challenges/{id}/stream", s.stream)
+	bind("POST /api/scenario-challenges/{id}/retry", s.retryChallenge)
 	for _, path := range []string{"guess", "guess/verify"} {
 		bind("POST /api/scenario-challenges/{id}/"+path, s.command)
 	}
@@ -234,6 +238,117 @@ func snapshot(scene object) object {
 		fields["ability_revision"] = scene["ability_revision"]
 	}
 	return fields
+}
+
+func (s *server) retryChallenge(w http.ResponseWriter, r *http.Request, u identity) {
+	ctx, id := r.Context(), r.PathValue("id")
+	var input struct {
+		Lanes []string `json:"lanes"`
+	}
+	if r.Body != nil {
+		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&input); err != nil && !errors.Is(err, io.EOF) {
+			fail(w, invalid("无效的重试视角"))
+			return
+		}
+	}
+	validLane := map[string]bool{}
+	for _, lane := range lanes {
+		validLane[lane] = true
+	}
+	for _, lane := range input.Lanes {
+		if !validLane[lane] {
+			fail(w, invalid("无效的重试视角"))
+			return
+		}
+	}
+	var out object
+	err := pgx.BeginFunc(ctx, s.store.db, func(tx pgx.Tx) error {
+		c, err := one(ctx, tx, "SELECT to_jsonb(c) FROM scenario_challenge_runs c WHERE id=$1 FOR UPDATE", id)
+		if err != nil {
+			return err
+		}
+		if int64(num(c, "challenger_id")) != u.uid {
+			return apiError{403, "仅挑战者可重试"}
+		}
+		status := str(c, "status")
+		derived := obj(c, "derived")
+		states := obj(derived, "narration_status")
+		failed := []string{}
+		for _, lane := range lanes {
+			if states[lane] == "unavailable" {
+				failed = append(failed, lane)
+			}
+		}
+		kind := ""
+		switch {
+		case status == "failed":
+			if len(input.Lanes) > 0 {
+				return invalid("整局重试不能指定视角")
+			}
+			kind = "full"
+		case (status == "won" || status == "lost") && len(failed) > 0:
+			if len(input.Lanes) > 0 {
+				for _, lane := range input.Lanes {
+					if states[lane] != "unavailable" {
+						return conflict("该视角当前无需重试")
+					}
+				}
+				failed = input.Lanes
+			}
+			kind = "narration"
+		case status == "resolving":
+			return conflict("推演正在进行，请稍候")
+		default:
+			return conflict("当前无需重试")
+		}
+		var active bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM llm_gateway.jobs
+			WHERE target=$1 AND kind='battle' AND state IN ('ready','running'))`, id).Scan(&active); err != nil {
+			return err
+		}
+		if active {
+			return conflict("推演正在重试，请稍候")
+		}
+		if kind == "full" {
+			messages := []object{}
+			for _, m := range list(c, "messages") {
+				if m["role"] != "views" {
+					messages = append(messages, m)
+				}
+			}
+			if _, err := tx.Exec(ctx, `UPDATE scenario_challenge_runs SET status='resolving',finished_at=NULL,won=NULL,messages=$2,derived='{}' WHERE id=$1`, id, messages); err != nil {
+				return err
+			}
+		} else {
+			for _, lane := range failed {
+				states[lane] = "retrying"
+			}
+			derived["narration_status"] = states
+			if _, err := tx.Exec(ctx, "UPDATE scenario_challenge_runs SET derived=$2 WHERE id=$1", id, derived); err != nil {
+				return err
+			}
+		}
+		jobID := "retry:" + id + ":" + uuid.NewString()
+		payload := object{"retry": kind}
+		if kind == "narration" {
+			payload["lanes"] = failed
+		}
+		if err := enqueue(ctx, tx, job{ID: jobID, Kind: "battle", Target: id, User: u.uid, Payload: payload}); err != nil {
+			return err
+		}
+		out = object{"status": "accepted", "retry": kind, "job_id": jobID}
+		if kind == "narration" {
+			out["lanes"] = failed
+		}
+		return nil
+	})
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, 202, out)
 }
 
 func (s *server) createChallenge(w http.ResponseWriter, r *http.Request, u identity) {
