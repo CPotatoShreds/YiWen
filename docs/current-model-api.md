@@ -1,6 +1,6 @@
 # 当前数据模型与接口
 
-> 2026-12-13 更新，当前基线为 `0f2e48a6c1bd`。平台路由见 `app/api/routes`，AI 路由见 `gateway/public.go`，同源分流见 [执行架构](ai-execution.md)。
+> 当前迁移 head 为 `9f1c2d3e4a5b`（基线 `0f2e48a6c1bd`）。平台路由见 `app/api/routes`，AI 路由见 `gateway/public.go`，同源分流见 [执行架构](ai-execution.md)。
 
 ## 领域边界
 
@@ -22,7 +22,7 @@
 | `scenario_roster_abilities` / `scenario_roster_revision_abilities` | 刻印当前/修订的奇术快照，不随用户资产修改而变化 |
 | `scenario_challenge_runs` | 卷、刻印和挑战者快照、状态、消息、猜测与派生结果。全局正文存于 `messages[].omniscient`。分支终审 `adjudication_json` 与胜负骨架 `deduction_json` 仅供内部使用 |
 | `scenario_roster_progress` | `(roster_id, challenger_id)` 维度的挑战进度和看破卡片 |
-| `llm_gateway.profiles` / `wallets` | 官方厂商方案（Key 经版本化 AES-GCM 加密）、激活方案、签到余额和路由偏好 |
+| `llm_gateway.profiles` / `wallets` | 官方厂商方案（Key 经版本化 AES-GCM 加密）、当前激活方案（`active_profile` 为空表示平台默认模型）、签到余额 |
 | `llm_gateway.actions` / `attempts` / `budgets` | 按业务动作保留用量与结算，按日预留平台成本 |
 | `llm_gateway.jobs` | 一条用户命令对应一个持久任务，记录版本、租约、状态和目标。 |
 | `llm_gateway.model_minute_limits` | 模型出站的共享分钟计数 |
@@ -63,7 +63,11 @@
 
 对局的 `guess` 和关卡的 `inquiries`（`kind=guess`）每次最多接收 1000 字，按换行、逗号、分号和顿号拆分后最多 32 条非空猜测。超限返回 `422`，不入队、不扣次数。关卡刷新仍按原文重放已有操作。
 
-`GET /scenario-challenges/{id}` 返回当前观看者可见的回合和 `narration_status`，各视角状态为 `ready`、`retrying` 或 `unavailable`。`GET /scenario-challenges/{id}/stream` 保留 `deduction_chunk`、`deduction_snapshot`、`narration_chunk`、`narration_snapshot`、`turn`、`done`、`error`。胜负取 `deduction_json.outcome`，`reason` 是从胜负生成的公开文案。`omniscient` 及 `god_unlocked` 继续承载推演正文及解锁状态，`adjudication_json`、`deduction_json` 和转写检查点仅供服务端使用。
+`GET /scenario-challenges/{id}` 返回当前观看者可见的回合、`narration_status`、`retryable`、`failed_lanes` 和可选的 `failure_reason`/`failure_stage`。各视角状态为 `ready`、`retrying`（仅手动重试进行中）或 `unavailable`。`failed_lanes` 向挑战者列出失败视角名（含隐藏的 `guardian` 标记，但不含隐藏正文），owner 只看到 `guardian`；`retryable` 仅对挑战者且整局失败或存在 `unavailable` 视角时为 true。`GET /scenario-challenges/{id}/stream` 保留 `deduction_chunk`、`deduction_snapshot`、`narration_chunk`、`narration_snapshot`、`turn`、`done`、`error`。胜负取 `deduction_json.outcome`，`reason` 是从胜负生成的公开文案。`omniscient` 及 `god_unlocked` 继续承载推演正文及解锁状态，`adjudication_json`、`deduction_json` 和转写检查点仅供服务端使用。
+
+`POST /scenario-challenges/{id}/retry` 仅挑战者可调用，owner/其他用户返回 `403`。对局 `failed` 时重试整局（可复用已落库的裁定、骨架和成功阶段结果，不新建对局、不改变已有编号/尝试次数/胜负）；对局 `won`/`lost` 且存在 `unavailable` 视角时重试缺失视角，可传 `{"lanes":["challenger"]}` 只重试指定视角，不传或空对象则重试全部缺失视角。每次重试创建新的 job/action 独立记账；正在进行或无需重试返回 `409`，非法视角返回 `422`。详情和历史的 `my_challenges` 都带 `retryable` 与 `failure_reason`。
+
+中间节点（预推演、裁定链含兜底 LLM 节点、骨架）最终失败或三路正文全部失败时整局 `status="failed"`；至少一路正文成功时整局保持 `won`/`lost`，失败视角只标 `unavailable`，不再自动补写。流式重试由 Bifrost 在真实输出开始前处理，输出开始后的流错误只使该视角失败。
 
 日额度失败的对局详情和 SSE `error` 带有 `status: "failed"` 和 `failure_reason`。已耗尽为 `budget_exhausted`，暂缓期满为 `budget_pending`。同一玩家在同一刻印已有活跃猜测或检定时，新提交返回 `409`。整轮失败的猜测为 `failed` 并退回次数，可带同样的 `failure_reason`。检定的额度失败通过详情中的 `verify_failure_reason` 返回，关卡询问使用 `my_progress.error`。奇术接口提供 `understanding_pending` 与 `understanding_failure_reason`。
 
@@ -81,15 +85,17 @@
 
 管理员保留 `/admin/stats`、`/admin/users`、`/admin/abilities`（含 `backfill`）、`/admin/audit-logs`、`/admin/traffic` 和 `/admin/llm-traces`。
 
-用户通过 `GET /llm/providers` 取得官方厂商与模型目录。方案使用 `GET/POST /llm-profiles`、`PUT/DELETE /llm-profiles/{id}`，以及 `POST /llm-profiles/{id}/activate` 或 `test`。写入选择厂商和模型，地址由网关决定。
+用户通过 `GET /llm/providers` 取得官方厂商与模型目录。方案使用 `GET/POST /llm-profiles`、`PUT/DELETE /llm-profiles/{id}`，以及 `POST /llm-profiles/{id}/activate` 或 `test`。写入选择厂商和模型，地址由网关决定，不允许自定义 URL；新建方案不会自动激活。`GET /llm-profiles` 的 `is_active` 表示当前激活方案，无激活方案时为平台默认模型。`PUT /llm/selection` 接收 `{"profile_id": number|null}`：数字选择归属于当前用户的个人方案，`null` 选择平台默认模型；非法/他人方案分别返回 `422`/`404`。全部 9 个聊天节点（预推演、兜底裁定、骨架、三路正文、奇术理解、猜词、检定）按当前选择路由，选择个人方案时不扣平台点数，失败不回落平台；Jev/Liquid 始终使用平台配置。删除当前激活方案会回到平台默认。
 
-`GET /llm/credits` 返回余额、可用点数和今日签到状态。`POST /llm/credits/check-in` 按上海日历日发放 30 点，签到最多累积到 300 点。超过 300 点的存量余额仍可使用。使用正倍率平台模型时，按动作汇总正式交付采纳的 Token 乘以模型倍率，每 1,000 个折算 Token 扣 1 点，汇总后向上取整。单次扣点用量以预留为上限。对局须交付至少一份挑战者可见的正文。零倍率模型和自带 Key 单独记量，免项目点数及共享日额度，终审默认倍率为 0。`PUT /llm/preference` 接受 `personal` 或 `platform`。`GET /llm/usage` 返回最近结算的业务动作、点数以及各节点用量来源，缺失用量的估算值单独标记。
+模型执行中，9 个聊天节点经 Bifrost Core 出站（上游网络/5xx/429 同 Key 最多重试 2 次，无模型/凭证 fallback 链），返回内容 JSON/结构/业务校验失败由业务层默认再尝试一次（2 次总尝试，逐节点可覆盖）；Jev/Liquid 直连 Decisions API，未决题按 `Jev → Jev 重试 → Liquid → 兜底 LLM 节点` 逐级升级，兜底节点按未决题并发调用。失败尝试不扣用户点数；Bifrost 内部隐藏重试的消耗由平台吸收并记录重试次数，日额度只按最终成功响应记账。
+
+`GET /llm/credits` 返回余额、可用点数和今日签到状态。`POST /llm/credits/check-in` 按上海日历日发放 30 点，签到最多累积到 300 点。超过 300 点的存量余额仍可使用。使用正倍率平台模型时，按动作汇总正式交付采纳的 Token 乘以模型倍率，每 1,000 个折算 Token 扣 1 点，汇总后向上取整。单次扣点用量以预留为上限。对局须交付至少一份挑战者可见的正文。零倍率平台模型单独记量，免项目点数及共享日额度，终审默认倍率为 0。`GET /llm/usage` 返回最近结算的业务动作、点数以及各节点用量来源，缺失用量的估算值单独标记。
 
 所有非公开接口需要登录；`/admin/**` 需要管理员权限。
 
 ## 迁移
 
-迁移 `0f2e48a6c1bd` 初始化 Python 平台与 Go 网关的现役结构，并预置正式第一关。
+迁移 `0f2e48a6c1bd` 初始化 Python 平台与 Go 网关的现役结构，并预置正式第一关；`9f1c2d3e4a5b` 删除已移除的双凭证优先级字段 `wallets.preference`。
 
 ## 正式关卡
 

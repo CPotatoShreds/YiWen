@@ -82,9 +82,11 @@ These guidelines are working if: fewer unnecessary changes in diffs, fewer rewri
 - Go `gateway/` 承接所有用户 AI 接口和完整工作流。Vite 与生产 Nginx 同源分流到 8111，内部 8110 提供健康检查和受保护的指标。两个服务共用 `SECRET_KEY`。
 - **单件根级、多件成包**：横切单文件工具放 services 根（如 `mail.py`）；内容多文件才立包（如 `llm/`）。域不再使用单文件包。
 - **已删除域不要复活**：battle、loadout、board、collection（旧收藏集对战）、friend、leaderboard、notification、anecdote、prompt_debug、管理员试验场（test_battle/test_* 表）均已移除；遇到旧文档或 `__pycache__` 提及它们，以代码现状为准。
-- `llm_gateway.jobs` 每条业务命令一行，抢占租约、版本检查、断点和结算由 Go 负责。新手引导复用异闻录和正式第一关，注册事务发放 100 点。推演依次执行分支终审、结构化骨架和三路转写，胜负依骨架判定，只补缺失视角。SSE 保留 `deduction_chunk`，API 保留 `omniscient` 和 `god_unlocked`，全局正文只发给本局已解锁者。
+- `llm_gateway.jobs` 每条业务命令一行，抢占租约、版本检查、断点和结算由 Go 负责。新手引导复用异闻录和正式第一关，注册事务发放 100 点。推演依次执行预推演、裁定链、结构化骨架和三路转写，胜负依骨架判定；三路正文部分失败时仅对应视角标 `unavailable`、不自动补写，整局失败或缺失视角可由挑战者同局重试并复用已落库阶段结果。SSE 保留 `deduction_chunk`，API 保留 `omniscient` 和 `god_unlocked`，全局正文只发给本局已解锁者。
 - `gateway/internal/workflow/nodes.json` 随程序嵌入，Python 冻结声明用于离线核验。运行 `uv run pytest tests/test_prompt_contract.py` 和 Go 的 `TestFrozenTemplates` 校验现役模板与渲染结果。
-- 仅 Go 读取 `.env.gateway` 的厂商凭证、存储密钥、费率和预算。用户只能选择目录中的官方端点与模型，密钥加密存储。未看破的对方奇术只能使用平台凭证。禁止向代码、测试或提交写入真实密钥。
+- 仅 Go 读取 `.env.gateway` 的厂商凭证、存储密钥、费率和预算。9 个聊天工作流节点（原 8 个注册节点 + `scenario_decision_fallback`）经 Bifrost Core 出站；Jev/Liquid 裁定走 Decisions API 直连，按未决题逐级升级 `Jev → Jev 重试 → Liquid → 兜底 LLM 节点`。Bifrost 负责上游网络/5xx/429 重试（`max_retries=2` 同 Key，不做模型/凭证 fallback），业务层只对内容 JSON/结构/业务校验失败默认再尝试一次（2 次总尝试，可逐节点覆盖）。失败尝试不扣用户点数；Bifrost 隐藏重试成本由平台吸收，仅记录重试次数指标与日志，日额度只按最终成功响应记账。
+- 用户在设置中全局唯一选择模型来源：平台默认模型（扣点）或某个个人方案（自己的 Key、不扣点）；全部 9 个聊天节点在调用时按当前选择路由，个人方案失败不回落平台、不设熔断链；Jev/Liquid 始终走平台。仅允许目录中的官方厂商与模型，不允许自定义 URL，密钥加密存储。禁止向代码、测试或提交写入真实密钥。
+- **厂商接入准则（2026-12-19 确立）**：聊天出站已采用 Bifrost Core（`github.com/maximhq/bifrost/core`，Apache-2.0）；新增或完善厂商时参考其 `core/providers/<provider>/` 实现，逐家完整做好请求/响应转换、流式分片、工具调用、usage 与 finish_reason、推理字段和错误分类，并配齐该厂商测试。Decisions API 继续使用现有直连实现。直接复制源码段落时必须按 Apache-2.0 保留许可与归属声明。
 
 ### 不可随意修改的内容
 
