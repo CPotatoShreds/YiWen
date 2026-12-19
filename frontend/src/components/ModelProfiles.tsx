@@ -6,7 +6,7 @@ import { useConfirm } from "../useConfirm";
 import type { LlmProfile } from "../types";
 
 type Provider = { id: string; name: string; models: { id: string }[] };
-type Wallet = { points: number; available: number; preference: "personal" | "platform"; checked_in: boolean };
+type Wallet = { points: number; available: number; checked_in: boolean };
 type Usage = { id: string; points: number; date: string; attempts: {
   node: string; source: string; model: string; input: number | null; output: number | null;
   estimated: boolean; accepted: boolean;
@@ -50,13 +50,11 @@ export default function ModelProfiles() {
 
   useEffect(() => { void load(); }, [load]);
 
-  async function changeWallet(path: string, method: string, preference?: Wallet["preference"]) {
+  async function checkIn() {
     setSavingWallet(true);
     setErr("");
     try {
-      setWallet(await api<Wallet>(path, {
-        method, body: preference ? JSON.stringify({ preference }) : undefined,
-      }));
+      setWallet(await api<Wallet>("/llm/credits/check-in", { method: "POST" }));
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -175,25 +173,19 @@ export default function ModelProfiles() {
           新建配置
         </button>
       </div>
-      <p className="muted">自己的模型可用于奇术解析。涉及对方未看破奇术的推演与检定使用平台模型。</p>
+      <p className="muted">个人模型方案可保存并测试连通性；推演与检定统一使用平台模型。</p>
       {wallet && (
         <div className="field" style={{ marginBlock: 16 }}>
           <div className="panel__head">
             <strong>可用点数 {wallet.available.toLocaleString("zh-CN")}</strong>
             <button type="button" className="btn btn-sm btn-ghost"
               disabled={wallet.checked_in || savingWallet}
-              onClick={() => void changeWallet("/llm/credits/check-in", "POST")}>
+              onClick={() => void checkIn()}>
               {wallet.checked_in ? "今日已签到" : "签到领取 30 点"}
             </button>
           </div>
           {wallet.available < wallet.points && <small className="muted">有 {wallet.points - wallet.available} 点正在结算。</small>}
-          <label htmlFor="llm-preference">用量优先级</label>
-          <select id="llm-preference" className="input" value={wallet.preference} disabled={savingWallet}
-            onChange={(event) => void changeWallet("/llm/preference", "PUT", event.target.value as Wallet["preference"])}>
-            <option value="personal">优先使用自己的模型</option>
-            <option value="platform">优先使用平台点数</option>
-          </select>
-          <small className="muted">首选来源不可用时尝试另一来源。签到余额最多累计 300 点。平台模型按倍率汇总 Token，每 1,000 Token 折 1 点，向上取整。</small>
+          <small className="muted">签到余额最多累计 300 点。平台模型按倍率汇总 Token，每 1,000 Token 折 1 点，向上取整。</small>
         </div>
       )}
       {loading ? <p className="muted">正在读取模型配置…</p> : profiles.length === 0 ? (

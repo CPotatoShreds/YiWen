@@ -127,7 +127,7 @@ export async function mockGame(page: Page, options: { empty?: boolean; failedVol
         character_bio: roster.character_bio, guidance: "", abilities: [{ name: ability.name, effect: ability.effect, detail: ability.detail }],
       },
       "/llm/providers": [{ id: "deepseek", name: "DeepSeek", models: [{ id: "deepseek-chat" }] }],
-      "/llm/credits": { points: 30, available: 30, preference: "personal", checked_in: false },
+      "/llm/credits": { points: 30, available: 30, checked_in: false },
       "/llm/usage": [],
     };
     if (path in routes) return json(routes[path]);
