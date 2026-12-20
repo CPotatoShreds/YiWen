@@ -55,7 +55,7 @@ src/
 
 后端见仓库根 `app/`（FastAPI）。开发时先 `docker compose up -d` 起数据库，再启动后端与本前端；接口文档在 `http://localhost:8102/api/docs`。
 
-类型生成使用仓库根 `.venv/bin/python`，先按根目录指引装好 Python 依赖；也可通过 `PYTHON` 指定解释器。生成只导入应用并读取 OpenAPI，不启动 lifespan、不访问数据库。当前跨页类型已接入生成文件，部分旧页局部视图类型尚保留。
+类型生成使用仓库根 `.venv/bin/python`，Windows 使用 `.venv/Scripts/python.exe`，也可通过 `PYTHON` 指定解释器。生成只导入应用并读取 OpenAPI，不启动 lifespan、不访问数据库。当前跨页类型已接入生成文件，部分旧页局部视图类型尚保留。
 
 浏览器首次使用可运行 `npx playwright install chromium`。云环境已有 Chromium 时：
 

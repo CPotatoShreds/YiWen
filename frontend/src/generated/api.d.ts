@@ -1130,6 +1130,13 @@ export interface components {
              * @default
              */
             strategy: string;
+            /**
+             * Retryable
+             * @default false
+             */
+            retryable: boolean;
+            /** Failure Reason */
+            failure_reason?: string | null;
         };
         /** ScenarioIn */
         ScenarioIn: {
