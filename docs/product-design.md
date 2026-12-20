@@ -93,7 +93,7 @@ Jev 对每个分支多选取最高概率，未决题按 Jev 重试 → Liquid �
 - **分支终审**（Jev / Liquid + 兜底 LLM）：按未决题逐级升级——每道题先送 Jev，未决或调用失败时只把未决题重试 Jev 一次，再未决交 Liquid 一次，仍未决则交兜底决策 LLM 节点（`scenario_decision_fallback`）按题并发选择合法选项 key。每个多选题直接取概率最高或兜底选择的选项，不设置信阈值；兜底节点任一题最终失败即裁定节点失败、整局 `failed`。Jev 只裁分支，不裁总胜负。
 - **推演骨架**（`scenario_battle_skeleton`）：小天下集是非对称玩法，只判「挑战者是否过关」——达成胜利条件为 `outcome=achieved`；未达成、平局、难分伯仲、僵持不下、双方同时失败一律 `outcome=failed`，不写成“刻印获胜”。节点输出 `reason`、主战斗大纲 `outline`（合并原关键节点与时间线）、挑战者视角大纲 `challenger_outline`、刻印视角大纲 `guardian_outline`，三份大纲形式相同、各 3–6 条。侧大纲由推演节点自行遮掩对方机制；已决分支不得复核，未决分支不得作为胜负依据。骨架落 `deduction_json`，胜负以 `outcome` 为唯一来源。
 - **全局转写**（`scenario_narration_global`）：把主大纲 `outline` 写成 600–1000 字第三人称正文，保存至 `messages[].omniscient`。已解锁的挑战者和自家试炼可接收 `deduction_chunk`。
-- **双侧转写**（`scenario_narration`）：挑战者/刻印各自第一人称并发生成；各自只拿己方奇术面板、对手公开身份与自己那份视角大纲（`challenger_outline` / `guardian_outline`），不传主大纲、裁决或全局正文。侧视角隔离依靠大纲裁剪与转写提示词约束；生成后一次下发 `narration_chunk`；刻印正文永不发给挑战方。
+- **双侧转写**（`scenario_narration`）：挑战者/刻印各自以第三人称普通记叙并发生成（只写本视角能知道与亲历的事件和结果）；各自只拿己方奇术面板、对手公开身份与自己那份视角大纲（`challenger_outline` / `guardian_outline`），不传主大纲、裁决或全局正文。侧视角隔离依靠大纲裁剪与转写提示词约束；生成后一次下发 `narration_chunk`；刻印正文永不发给挑战方。
 - **结算与重试**：转写结束即按骨架 `outcome` 结算；至少一路正文成功即保留整局胜负，失败或空白视角只标 `unavailable`，不再自动补写。预推演、裁定链、骨架任一最终失败或三路正文全败时整局 `failed`。整局失败或部分视角失败时，挑战者可在同局发起重试，复用已落库的裁定、骨架和成功视角，不新建对局、不改变已有编号/尝试次数/胜负；owner 只读失败状态。平局、僵持与未达成均为 `lost`。内部判定理由保存在骨架中，对外只发布基于胜负的文案。
 
 ### 3.6 猜词系统（核心）

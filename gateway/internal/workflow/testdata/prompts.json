@@ -37,12 +37,12 @@
       "repair": "测试(repair){name}\n$🌱"
     },
     "original": [
-      "5a982b62110fd153d48b25ba03820992a72e511334affe4d944a143d3defee52",
-      "f29f533a8c651a32dd3c4bd5ff093780f2ce6585f1a4f906a8384ced04ffec44"
+      "d5100ecf61b150ca1664c20254eef53fcb2713d44ee03a0849ed204c4e02792e",
+      "c2a9ea16fe59324f183006f362c9fdf97245056dc21a9cbd0cce6ef33489ca9d"
     ],
     "rendered": [
-      "5a982b62110fd153d48b25ba03820992a72e511334affe4d944a143d3defee52",
-      "1c8379a405a4946f125a7d4e7e4904f2380bc4ec84596dc9928f7e54cdfd6330"
+      "d5100ecf61b150ca1664c20254eef53fcb2713d44ee03a0849ed204c4e02792e",
+      "6b1d8cec2a0a1575d34df47f4244b4c9a087fda49ee19969bd57cc6dc3aed04d"
     ]
   },
   "scenario_narration_guardian": {
@@ -54,12 +54,12 @@
       "repair": "测试(repair){name}\n$🌱"
     },
     "original": [
-      "2d9cd05438202bcb09c46863f8d7ed467b2c6a1e915bfb06da996489b08cb7c6",
-      "e90a5c9b558a113a43df16d4e51729aca9095e0927e348b2f9112a61e38e95d1"
+      "8d08e270f5585da78865b85482364d953ab78b3d8eeea007a7ea23395388c9e8",
+      "58d762076404afd9ab686c72f57ec8ba466cf526502b0dd5f656990a313131d1"
     ],
     "rendered": [
-      "2d9cd05438202bcb09c46863f8d7ed467b2c6a1e915bfb06da996489b08cb7c6",
-      "d09834257a78f37bc5840048b2f87cdf5d2bc12f097f9feda086e312a2bea942"
+      "8d08e270f5585da78865b85482364d953ab78b3d8eeea007a7ea23395388c9e8",
+      "1664a600627aad6896ad565a5c0c7b6ba0c18fb6af309bf514def061783dcb58"
     ]
   },
   "scenario_pre_deduction": {
