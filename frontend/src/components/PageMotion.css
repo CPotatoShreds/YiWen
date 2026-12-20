@@ -1,0 +1,9 @@
+/* 山水、檐口、账号菜单和猜测窗不参与转场。 */
+.app-redesign { overflow-x:clip }
+.app-redesign > .container.motion-out {
+  position:fixed;
+  left:0;
+  pointer-events:none;
+}
+#main-content[aria-busy=true] > * { visibility:hidden }
+.app-redesign .motion-out :is(.rise,.scenario-book,.enter) { animation:none }

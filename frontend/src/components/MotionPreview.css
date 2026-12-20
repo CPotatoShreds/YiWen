@@ -1,0 +1,33 @@
+.motion-tools {
+  position:fixed;
+  z-index:20;
+  inset:auto 0 max(12px,env(safe-area-inset-bottom));
+  margin:auto;
+  width:fit-content;
+  display:flex;
+  padding:3px;
+  background:var(--surface);
+  border-block:1px solid var(--line-strong);
+  box-shadow:0 6px 18px -9px #43271366;
+}
+.motion-tools button {
+  display:grid;
+  place-items:center;
+  min-width:clamp(40px,10vw,54px);
+  min-height:40px;
+  padding-inline:clamp(3px,1vw,12px);
+  border:0;
+  color:var(--ink);
+  font:700 16px/1 var(--font-seal);
+  background:none;
+  cursor:pointer;
+}
+.motion-tools button:hover { background:var(--accent-soft);color:var(--accent-strong) }
+.motion-tools button[aria-pressed=true] {background:var(--ink);color:var(--surface)}
+.motion-tools button:nth-child(5) {margin-left:4px;border-left:1px solid var(--line)}
+.motion-tools button:nth-child(5)[aria-pressed=true] {background:var(--accent-strong)}
+.motion-tools button:active {color:var(--muted)}
+@media (max-width:560px) {
+  body:has(.guess-fab) .motion-tools { bottom:calc(80px + env(safe-area-inset-bottom)) }
+  body:has(.motion-tools) .app-redesign .container { padding-bottom:136px }
+}

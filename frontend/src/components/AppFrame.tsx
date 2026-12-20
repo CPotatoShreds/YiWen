@@ -1,11 +1,16 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import UserMenu from "./UserMenu";
 import InkLandscape from "./InkLandscape";
 import GuessLayer from "./GuessLayer";
+import PageMotion from "./PageMotion";
+
+const MotionPreview = import.meta.env.DEV && new URLSearchParams(location.search).has("motion")
+  ? lazy(() => import("./MotionPreview")) : null;
 
 export default function AppFrame({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
+  const path = pathname.startsWith("/yiwenlu/") ? "/yiwenlu" : pathname;
   const main = useRef<HTMLElement>(null);
   const previous = useRef(pathname);
   useEffect(() => {
@@ -22,7 +27,11 @@ export default function AppFrame({ children }: { children: ReactNode }) {
     <a className="skip-link" href="#main-content">跳到主要内容</a>
     <UserMenu />
     <div className="eaves" aria-hidden="true" />
-    <main className="container" id="main-content" tabIndex={-1} ref={main}>{children}</main>
+    <main className="container" id="main-content" tabIndex={-1} ref={main}>
+      {MotionPreview
+        ? <Suspense fallback={null}><MotionPreview path={path}>{children}</MotionPreview></Suspense>
+        : <PageMotion path={path}>{children}</PageMotion>}
+    </main>
     <GuessLayer />
   </div>;
 }

@@ -4,6 +4,60 @@ import { challenge, context, history, level, mockGame, roster, scenario } from "
 const path = `/scenarios/${scenario.slug}/rosters/${roster.id}`;
 const runPath = `**/api/scenario-challenges/${history.id}`;
 
+test("正式路由横渡时等到关卡就绪，减少动态效果时直接返回", async ({ page }) => {
+  await mockGame(page);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/levels", async route => {
+    await gate;
+    await route.fallback();
+  });
+  await page.goto("/home");
+  await page.getByRole("link", { name: /关卡模式/ }).click();
+  const main = page.locator("#main-content");
+  await expect(main).toHaveAttribute("aria-busy", "true");
+  await expect(page.locator(".motion-out")).toHaveCount(0);
+  await expect(main.getByText("正在翻阅…")).toBeHidden();
+  await expect(page.locator(".site-ink")).toBeVisible();
+  release();
+  await expect(main.locator(".level-row")).toBeVisible();
+  await expect(page.locator(".motion-tools")).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goBack();
+  await expect(main.locator(".home-gate")).toBeVisible();
+  await expect(page.locator(".motion-out")).toHaveCount(0);
+  await expect(main).not.toHaveAttribute("aria-busy", "true");
+});
+
+test("双卡换边时正文只在两种宽度排版，翻页不触发整页横渡", async ({ page }) => {
+  await mockGame(page);
+  await page.setViewportSize({ width: 1058, height: 889 });
+  await page.goto(`/levels/${level.id}`);
+  const { widths, moved } = await page.locator(".opponent").evaluate(async sheet => {
+    const deck = sheet.closest(".deck")!;
+    const start = sheet.getBoundingClientRect().left;
+    const sizes = new Set([sheet.clientWidth]);
+    let moved = false;
+    sheet.querySelector<HTMLButtonElement>(".btn-primary")!.click();
+    while (deck.getAttribute("data-pair") === "12") {
+      await new Promise(requestAnimationFrame);
+    }
+    do {
+      const x = sheet.getBoundingClientRect().left;
+      if (x < start && x > deck.parentElement!.getBoundingClientRect().left + 1) moved = true;
+      sizes.add(sheet.clientWidth);
+      await new Promise(requestAnimationFrame);
+    } while ([...deck.getAnimations(), ...sheet.getAnimations()].some(animation => animation.playState === "running"));
+    sizes.add(sheet.clientWidth);
+    return { widths: [...sizes], moved };
+  });
+  expect(moved).toBe(true);
+  expect(widths).toHaveLength(2);
+  expect(widths[0]).toBeGreaterThan(widths[1]);
+  await expect(page.locator(".motion-out, .turn-copy")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "起笔" })).toBeVisible();
+});
+
 test("异闻录只在篇签计数，悬停整笔加深", async ({ page }) => {
   await mockGame(page);
   await page.goto("/yiwenlu");
