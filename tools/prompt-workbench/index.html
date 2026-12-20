@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>提示词链路工作台 · 小天下集</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app" class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="seal" aria-hidden="true">异</span>
+        <div class="brand-text">
+          <div class="brand-title">提示词链路工作台</div>
+          <div class="brand-sub" id="brandSub">小天下集 · 现役链路</div>
+        </div>
+      </div>
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
+        <input id="search" type="text" placeholder="搜索节点、占位符、提示词关键词" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="top-actions">
+        <span id="dirtyCount" class="dirty-chip" hidden></span>
+        <span id="saveState" class="save-state" title="草稿自动保存在浏览器本地">未保存</span>
+        <button id="btnExport" class="btn primary" type="button">导出 nodes.json</button>
+        <button id="btnMore" class="btn" type="button" aria-haspopup="menu">更多 ▾</button>
+      </div>
+    </header>
+    <div id="banner" class="banner" hidden></div>
+    <main class="workspace">
+      <section class="canvas-pane">
+        <div id="viewport" class="viewport" tabindex="0">
+          <div id="board" class="board">
+            <div id="groupsLayer" class="groups-layer"></div>
+            <svg id="edgesSvg" class="edges-svg" viewBox="0 0 1400 1180" width="1400" height="1180" aria-hidden="true">
+              <defs id="arrowDefs"></defs>
+              <g id="edgesFlow"></g>
+            </svg>
+            <div id="nodesLayer" class="nodes-layer"></div>
+            <div id="labelsLayer" class="labels-layer"></div>
+          </div>
+        </div>
+        <div class="canvas-tools" role="group" aria-label="画布缩放">
+          <button type="button" data-zoom="in" title="放大">+</button>
+          <button type="button" data-zoom="out" title="缩小">−</button>
+          <button type="button" data-zoom="fit" title="适应画布（0）">适应</button>
+          <button type="button" data-zoom="center" title="定位选中节点">定位</button>
+          <span id="zoomLabel" class="zoom-label">100%</span>
+        </div>
+        <div class="canvas-hint">拖空白平移 · Ctrl/⌘ + 滚轮缩放 · 拖动节点调布局 · 双击节点专注编辑</div>
+      </section>
+      <aside id="inspector" class="inspector" aria-label="节点详情">
+        <div id="resizer" class="resizer" title="拖动调整宽度"></div>
+        <div id="inspectorHead" class="inspector-head"></div>
+        <div id="inspectorBody" class="inspector-body"></div>
+      </aside>
+    </main>
+    <div id="menuPanel" class="menu-panel" hidden></div>
+    <div id="toast" class="toast" hidden></div>
+    <div id="modal" class="modal" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true">
+        <div class="modal-head">
+          <h3 id="modalTitle"></h3>
+          <button id="modalClose" class="icon-btn" type="button" title="关闭">×</button>
+        </div>
+        <div id="modalBody" class="modal-body"></div>
+        <div id="modalFoot" class="modal-foot"></div>
+      </div>
+    </div>
+    <input id="fileInput" type="file" accept=".json,application/json" hidden>
+  </div>
+  <script src="data.js"></script>
+  <script src="app-core.js"></script>
+  <script src="app-canvas.js"></script>
+  <script src="app-inspector.js"></script>
+  <script src="app-canvas-ctrl.js"></script>
+  <script src="app-shell.js"></script>
+</body>
+</html>
