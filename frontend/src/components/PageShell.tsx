@@ -63,8 +63,7 @@ export type PageShellProps = {
 
 /**
  * 文档型页面的统一骨架：返回钮 ─ 标题位 ─ 主操作位，下接一行云纹分隔。
- * 沉浸式页面（ScenarioBattle / ScenarioRecords）不套用——它们的屏幕本身就是标题，
- * 但那两页里的返回钮是同一个 BackButton，只是改由 .scenario-challenge 定位。
+ * 推演页单独布局，复用 BackButton，由 .scenario-challenge 定位。
  */
 export default function PageShell({ title, subtitle, eyebrow, icon, width = "page", back, actions, children }: PageShellProps) {
   const widthClass = width === "page" ? "" : ` page-shell--${width}`;

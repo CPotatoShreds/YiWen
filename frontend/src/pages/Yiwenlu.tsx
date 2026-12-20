@@ -348,7 +348,6 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
       width="wide"
       title="异闻录"
       icon={<BookIcon size={19} />}
-      subtitle={<span>奇人 <b>{characters.length}</b> 位 · 奇术 <b>{abilities.length}</b> 门</span>}
       back={level ? { onClick: () => void guarded(() => route(`/levels/${level}`)), label: "返回关卡" } : { to: "/home", label: "返回首页" }}
     >
       <Tabs.Root value={kind} onValueChange={(value) => switchKind(value as Kind)} activationMode="manual">

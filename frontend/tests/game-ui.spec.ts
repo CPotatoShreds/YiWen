@@ -154,12 +154,12 @@ test("待引导账号首次进入被送往引导页并可跳过", async ({ page 
   await expect(page).toHaveURL(/\/home$/);
 });
 
-test("往期记录行可切换展开", async ({ page }) => {
+test("记录名册选中对应对局并展示正文", async ({ page }) => {
   await mockGame(page);
   await page.goto(`/scenarios/${scenario.slug}/rosters/${roster.id}/records?run=${history.id}`);
-  const row = page.locator(".records-row__hit").first();
-  await expect(row).toHaveAttribute("aria-expanded", "true");
-  await expect(page.locator(".records-row__folio")).toContainText("我踏过湿漉漉的石阶");
+  const row = page.locator(".run-reader .codex__item").first();
+  await expect(row).toHaveAttribute("aria-current", "true");
+  await expect(page.locator(".run-reader article[aria-label]")).toContainText("我踏过湿漉漉的石阶");
 });
 
 test("减少动态效果时仍能导航，账号菜单支持 Escape", async ({ page }) => {

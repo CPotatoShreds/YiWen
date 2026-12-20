@@ -2,9 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import PageShell from "../components/PageShell";
 import { scenarioQuery } from "../scenarioQueries";
-import { ScrollIcon, UsersIcon } from "../components/icons";
+import { ScrollIcon, ChevronRightIcon } from "../components/icons";
 import { EmptyScroll, SealStamp } from "../components/Ornaments";
 import type { Scenario } from "../types";
+import "./Scenarios.css";
 
 export default function Scenarios() {
   const { data: items, isPending, isError, isFetching, refetch } = useQuery(scenarioQuery<Scenario[]>("/scenarios"));
@@ -12,7 +13,6 @@ export default function Scenarios() {
     <PageShell
       title="小天下集"
       icon={<ScrollIcon size={22} />}
-      subtitle="阅览天下异闻师记录的刻印，使用自己的奇人奇术推演过招"
       back={{ to: "/home", label: "返回首页" }}
     >
       {isError && <>
@@ -26,16 +26,17 @@ export default function Scenarios() {
         </div>
       )}
       {!!items?.length && (
-        <div className="world-feed">
+        <div className="volume-gallery">
           {items.map(scenario => (
-            <Link className="world-post-row" to={`/scenarios/${scenario.slug}`} key={scenario.id}>
-              <span className="world-post-row__seal"><SealStamp char="闻" size={30} /></span>
-              <div className="world-post-row__main">
+            <Link className="volume-cover art-river" to={`/scenarios/${scenario.slug}`} key={scenario.id}>
+              <header>
                 <h2>{scenario.name}</h2>
-                <p>{scenario.introduction}</p>
-                <span className="world-post-row__byline muted"><UsersIcon size={14} /> {scenario.subtitle}</span>
-              </div>
-              <div className="world-post-row__meta"><span className="world-post-row__cue">展卷 <b>→</b></span></div>
+                <SealStamp char={Array.from(scenario.name)[0]} size={28} />
+              </header>
+              {scenario.subtitle && <span>{scenario.subtitle}</span>}
+              <p>{scenario.introduction}</p>
+              <i className="ink-picture" aria-hidden="true" />
+              <strong>入卷<ChevronRightIcon size={16} /></strong>
             </Link>
           ))}
         </div>

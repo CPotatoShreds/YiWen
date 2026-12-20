@@ -8,7 +8,6 @@
   --text: #302c24;
   --dim: #60564a;
   --cue: var(--accent-strong);
-  --ink-stroke: url("../assets/ink-stroke.png");
   display: grid;
   grid-template-columns: 268px minmax(0, 1fr);
   grid-template-rows: var(--leaf);
@@ -76,7 +75,7 @@
   padding: 32px 34px 28px;
   gap: 18px;
   color: var(--text);
-  background: #fbf1e6;
+  background: var(--leaf-paper);
   box-shadow: 0 10px 24px -19px #55402f50;
   overflow-y: auto;
   overflow-wrap: anywhere;
@@ -89,7 +88,7 @@
   right: 0;
   width: min(45%, calc(var(--leaf) * .59));
   aspect-ratio: 2 / 3;
-  background: url("../assets/pine.svg") center / contain no-repeat;
+  background: var(--art-opponent) center / contain no-repeat;
   mask-image: linear-gradient(90deg, transparent, #000 52%), linear-gradient(180deg, transparent, #000 16%);
   mask-composite: intersect;
   pointer-events: none;
@@ -174,54 +173,16 @@
 .codex__edit-actions .btn-danger { margin-right: auto; }
 
 
-/* 墨迹形状保持不动，按状态移动填色。 */
 .codex__body {
   & .codex__edit-actions .btn { font:700 17px/1.25 var(--title); letter-spacing:.08em; min-height:43px }
   @media (min-width:761px) { & .codex__edit-actions .btn { min-width:96px } }
-  & .btn-primary { --pigment:color-mix(in srgb,#9d3425 86%,#ffc49a); --bloom:#9d3425 }
-  & .btn-ghost { --pigment:#483c2f1c; --bloom:#49372827; color:var(--text) }
-  & .btn-danger { --pigment:#ad352512; --bloom:#ad352528; color:var(--cue) }
   & .codex__actions .btn-icon { --pigment:transparent; --bloom:#aa392624; color:var(--cue) }
   & .codex__view .codex__carrier { --pigment:#ab74401e; --bloom:#af402327 }
-  --sweep:145ms cubic-bezier(.32,.12,.7,.58);
-  & :is(.btn,.codex__item,.codex__view .codex__carrier) {
-    position:relative;
-    isolation:isolate;
-    border-color:transparent;
-    border-radius:2px;
-    background:none;
-    box-shadow:none;
-    &:hover:not(:disabled) { background:none }
-    &::before {
-      content:"";
-      position:absolute;
-      z-index:-1;
-      inset:-2px -1px;
-      pointer-events:none;
-      mask:var(--ink-stroke) center/100% 100% no-repeat;
-      background:radial-gradient(ellipse 55% 120% at 0 50%,var(--bloom) 84%,transparent) 100% 50% / 245% 125% no-repeat var(--pigment);
-      transition:background-position 100ms linear;
-    }
-    &:is(:hover,:focus-visible):not(:disabled)::before {
-      background-position:0 50%;
-      transition:background-position var(--sweep);
-    }
-    @media (prefers-reduced-motion:reduce) {
-      &::before { transition-property:none }
-    }
-  }
-  & .btn:active { transform:none }
-
   & .codex__list .codex__item {
-    &::before {
-      inset:-7px 0 -11px;
-      background:linear-gradient(90deg,#b53a2529 29.5%,#ab38251a 35.25% 64.75%,transparent 70.5%) 100% 50% / 340% 100% no-repeat;
-    }
-    &:is(:hover,:focus-visible):not(:disabled)::before { background-position:50% 50% }
-    &.is-active::before, &.is-active:is(:hover,:focus-visible)::before {
-      background-position:0 50%;
-      transition:background-position var(--sweep);
-    }
+    --pigment:transparent;
+    --bloom:#ab38251a;
+    &::before { inset:-7px 0 -11px }
+    &.is-active { --pigment:#b53a2529; --bloom:var(--pigment) }
   }
   & .codex__view .codex__carrier::before { inset:-4px 0 }
 }
@@ -243,13 +204,13 @@
   & .codex__notice { position:absolute; z-index:3; top:12px; right:78px; padding:3px 10px; border:0; background:var(--surface); color:#36614b; font:16px var(--title); pointer-events:none; animation:codex-notice-out 170ms ease 1450ms forwards }
 }
 @keyframes codex-notice-out { to { opacity:0 } }
-.codex__body .codex__tabs {
+.codex__tab {
   position:relative;
   &::after {
-    content:""; pointer-events:none; position:absolute; bottom:-1px; left:0; width:50%; height:3px;
-    background:#a13b26; mask:var(--ink-stroke) center/100% 100% no-repeat; transition:transform 160ms cubic-bezier(.32,.12,.7,.58);
+    content:""; pointer-events:none; position:absolute; bottom:-1px; left:0; width:100%; height:3px;
+    mask:var(--ink-stroke) center/100% 100% no-repeat; transition:background-color var(--dur-fast);
   }
-  &:has(.codex__tab:last-child.is-active)::after { transform:translateX(100%) }
+  &.is-active::after { background-color:#a13b26 }
 }
 
 /* 编辑时固定底部操作区，装配与可选奇术并列。 */

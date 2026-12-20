@@ -31,6 +31,7 @@ export default function ModelProfiles() {
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [usage, setUsage] = useState<Usage[]>([]);
   const [savingWallet, setSavingWallet] = useState(false);
+  const [selecting, setSelecting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [usageError, setUsageError] = useState("");
   const load = useCallback(async () => {
@@ -111,28 +112,33 @@ export default function ModelProfiles() {
     }
   }
 
-  async function activate(p: LlmProfile) {
+  async function selectModel(profileId: number | null) {
+    setSelecting(true);
     setErr("");
     setMsg("");
     try {
-      await api(`/llm-profiles/${p.id}/activate`, { method: "POST" });
-      setMsg(`已切换到「${p.label}」`);
-      await load();
+      await api("/llm/selection", { method: "PUT", body: JSON.stringify({ profile_id: profileId }) });
+      setProfiles(items => items.map(item => ({ ...item, is_active: item.id === profileId })));
     } catch (e: any) {
       setErr(e.message);
+    } finally {
+      setSelecting(false);
     }
   }
 
   async function remove(p: LlmProfile) {
-    if (!(await confirm(`确认删除方案「${p.label}」？`))) return;
+    if (!(await confirm(`确认删除方案「${p.label}」？${p.is_active ? "删除后将切回平台默认模型。" : ""}`))) return;
     setErr("");
     setMsg("");
+    setSelecting(true);
     try {
       await api(`/llm-profiles/${p.id}`, { method: "DELETE" });
       setMsg("方案已删除");
       await load();
     } catch (e: any) {
       setErr(e.message);
+    } finally {
+      setSelecting(false);
     }
   }
 
@@ -167,17 +173,25 @@ export default function ModelProfiles() {
   return (
     <div className="panel rise">
       <div className="panel__head">
-        <h3>模型配置</h3>
-        <button className="btn btn-sm btn-primary" disabled={!providers.length} onClick={openCreate}>
+        <h2 className="panel-title">模型配置</h2>
+        <button className="btn btn-sm btn-primary" disabled={selecting || !providers.length} onClick={openCreate}>
           <PlusIcon size={14} />
           新建配置
         </button>
       </div>
-      <p className="muted">个人模型方案可保存并测试连通性；推演与检定统一使用平台模型。</p>
+      {!loading && wallet && <label className="model-source">
+        模型来源
+        <select className="input" disabled={selecting || busy}
+          value={profiles.find(p => p.is_active)?.id ?? ""}
+          onChange={e => void selectModel(e.target.value ? Number(e.target.value) : null)}>
+          <option value="">平台默认 · 消耗点数</option>
+          {profiles.map(p => <option key={p.id} disabled={!p.base_url} value={p.id}>{p.label} · {p.model}</option>)}
+        </select>
+      </label>}
       {wallet && (
         <div className="field" style={{ marginBlock: 16 }}>
           <div className="panel__head">
-            <strong>可用点数 {wallet.available.toLocaleString("zh-CN")}</strong>
+            <span>可用点数 <b className="wallet-balance">{wallet.available.toLocaleString("zh-CN")}</b></span>
             <button type="button" className="btn btn-sm btn-ghost"
               disabled={wallet.checked_in || savingWallet}
               onClick={() => void checkIn()}>
@@ -191,60 +205,25 @@ export default function ModelProfiles() {
       {loading ? <p className="muted">正在读取模型配置…</p> : profiles.length === 0 ? (
         <p className="muted">还没有配置方案。</p>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <div className="model-profiles">
           {profiles.map((p) => (
-            <div
-              key={p.id}
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                alignItems: "center",
-                gap: 10,
-                padding: "10px 12px",
-                borderRadius: 12,
-                border: p.is_active ? "1px solid color-mix(in srgb, var(--accent) 50%, transparent)" : "1px solid var(--line)",
-                background: p.is_active ? "color-mix(in srgb, var(--accent) 6%, transparent)" : "var(--surface)",
-              }}
-            >
-              <div style={{ flex: "1 1 10rem", minWidth: 0 }}>
-                <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-                  <strong style={{ overflowWrap: "anywhere" }}>{p.label}</strong>
-                  {p.is_active && (
-                    <span
-                      style={{
-                        fontSize: 12,
-                        whiteSpace: "nowrap",
-                        fontWeight: 700,
-                        color: "var(--accent)",
-                        border: "1px solid color-mix(in srgb, var(--accent) 45%, transparent)",
-                        borderRadius: 999,
-                        padding: "0 8px",
-                        lineHeight: 1.5,
-                      }}
-                    >
-                      使用中
-                    </span>
-                  )}
-                </div>
+            <div key={p.id} className="model-profile">
+              <div>
+                <strong>{p.label}</strong>
+                {p.is_active && <span className="profile-active">使用中</span>}
                 <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
                   {providers.find((item) => item.id === p.provider)?.name ?? p.provider} · {p.model}
                 </div>
               </div>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginInlineStart: "auto" }}>
-                {!p.is_active && p.base_url && (
-                  <button className="btn btn-sm btn-ghost" onClick={() => activate(p)}>
-                    <CheckIcon size={13} />
-                    激活
-                  </button>
-                )}
+              <div className="profile-actions">
                 <button className="btn btn-sm btn-ghost" onClick={() => test(p)} disabled={!p.base_url || testing === p.id}>
                   <TestTubeIcon size={13} />
                   {testing === p.id ? "测试中" : "测试"}
                 </button>
-                <button className="btn btn-sm btn-ghost" onClick={() => openEdit(p)} aria-label={`编辑 ${p.label}`}>
+                <button className="btn btn-sm btn-ghost" disabled={selecting} onClick={() => openEdit(p)} aria-label={`编辑 ${p.label}`}>
                   <PencilIcon size={13} />
                 </button>
-                <button className="btn btn-sm btn-danger" onClick={() => remove(p)} aria-label={`删除 ${p.label}`}>
+                <button className="btn btn-sm btn-danger" disabled={selecting} onClick={() => remove(p)} aria-label={`删除 ${p.label}`}>
                   <TrashIcon size={13} />
                 </button>
               </div>

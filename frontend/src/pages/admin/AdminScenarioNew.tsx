@@ -139,9 +139,8 @@ export default function AdminScenarioNew() {
     <div className="admin-page">
       <div className="admin-toolbar">
         <div>
-          <span className="eyebrow">SCROLL DRAFTING</span>
           <h2>立卷</h2>
-          <p className="muted">题名、背景、规则一次写全。立卷只落草稿，发布是列表页的下一步。</p>
+          <p className="muted">立卷后可在各卷列表发布。</p>
         </div>
         <div className="admin-toolbar__actions">
           <Link className="btn btn-ghost" to="/admin/scenarios">返回各卷</Link>

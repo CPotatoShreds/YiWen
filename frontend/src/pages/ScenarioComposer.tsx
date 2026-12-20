@@ -3,19 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError, api } from "../api";
 import { scenarioQuery } from "../scenarioQueries";
-import { useApiQuery } from "../useApiQuery";
+import { useFighters } from "../useFighters";
+import { FighterList, StrategyField } from "../components/ChallengeFields";
 import PageShell from "../components/PageShell";
 import { EmptyScroll } from "../components/Ornaments";
 
 type Scenario = { id: string; slug: string; name: string };
-type Character = { id: string; name: string; bio: string; ability_ids: string[] };
-type Ability = { id: string; name: string };
 
-/**
- * 刻印奇人：依托某一卷小天下集，选一位自家奇人守卷并写下刻印的应对策略。
- * 操作区与对战页起笔台同款（scenario-console：选人册 + 落策略的格线纸），卷的
- * slug 由路径参数给出，所以不存在「无卷可依」这一屏——读取失败按错误处理。
- */
 export default function ScenarioComposer() {
   const navigate = useNavigate();
   const { slug = "" } = useParams();
@@ -26,23 +20,12 @@ export default function ScenarioComposer() {
 
   const backTo = `/scenarios/${encodeURIComponent(slug)}`;
   const volume = useQuery(scenarioQuery<Scenario>(backTo));
-  const people = useApiQuery<Character[]>("/creator/characters");
-  const { data: abilities = [] } = useApiQuery<Ability[]>("/creator/abilities");
+  const fighters = useFighters();
   const scenario = volume.data;
-
-  const abilityNames = new Map(abilities.map((ability) => [ability.id, ability.name]));
-  // 与对战页同款：右缘只露前两门奇术名，其余折成 +N
-  const artsOf = (character: Character) => {
-    const names = character.ability_ids
-      .map((id) => abilityNames.get(id))
-      .filter((name): name is string => !!name);
-    if (!names.length) return character.ability_ids.length ? `${character.ability_ids.length} 门` : "—";
-    const head = names.slice(0, 2).join(" / ");
-    return names.length > 2 ? `${head} +${names.length - 2}` : head;
-  };
+  const selected = fighters.available.find(c => c.id === characterId);
 
   const create = async () => {
-    if (!characterId) { setError("请先选一位奇人"); return; }
+    if (!selected) { setError("请先选一位奇人"); return; }
     // 后端此处只收 UUID（scenario_domain.py:310），slug 仅用于读取，不可混用
     if (!scenario?.id) { setError("卷尚未载入，请稍候"); return; }
     setBusy(true);
@@ -74,63 +57,27 @@ export default function ScenarioComposer() {
   }
 
   return (
-    <PageShell title="刻印奇人" subtitle={`卷：${scenario.name}`} back={{ to: backTo, label: "返回卷" }}>
-      <section className="scenario-composer panel">
-        <section className="scenario-console">
-          <div className="scenario-picker">
-            <div className="scenario-picker__list" role="radiogroup" aria-label="奇人">
-              {people.isPending
-                ? [0, 1, 2].map((row) => <span className="scenario-picker__ghost" key={row} />)
-                : people.data?.map((character) => (
-                    <label className="scenario-picker__row" key={character.id}>
-                      <input
-                        type="radio"
-                        name="composer-character"
-                        value={character.id}
-                        checked={characterId === character.id}
-                        onChange={() => setCharacterId(character.id)}
-                        disabled={busy}
-                      />
-                      <span className="scenario-picker__mark" aria-hidden="true" />
-                      <span className="scenario-picker__body">
-                        <b>{character.name}</b>
-                        <small>{character.bio || "未留行状"}</small>
-                      </span>
-                      <span className="scenario-picker__arts">{artsOf(character)}</span>
-                    </label>
-                  ))}
-            </div>
-            {people.isError && <>
-              <p className="err" role="alert">暂时无法读取奇人名册。</p>
-              <button className="btn btn-ghost" disabled={people.isFetching} onClick={() => void people.refetch()}>重试名册</button>
-            </>}
-            {people.isSuccess && !people.data.length && (
-              <p className="scenario-picker__empty">
-                尚无可用奇人，先去<Link to="/yiwenlu">异闻录</Link>收录一位。
-              </p>
-            )}
-          </div>
-
-          <div className="scenario-sheet">
-            <div className="scenario-sheet__head">
-              <span className="eyebrow">策略</span>
-              <span className="scenario-sheet__count">{guidance.length} / 1000</span>
-            </div>
-            <textarea
-              maxLength={1000}
-              rows={8}
-              value={guidance}
-              onChange={(event) => setGuidance(event.target.value)}
-              placeholder="刻印策略（可选）"
-            />
-            <div className="scenario-sheet__foot">
-              <button className="btn btn-primary" disabled={busy || !people.data?.some(character => character.id === characterId)} onClick={() => void create()}>
-                {busy ? "正在刻印…" : "刻印"}
-              </button>
-            </div>
-            {error && <p className="err" role="alert">{error}</p>}
-          </div>
-        </section>
+    <PageShell title="刻印奇人" subtitle={scenario.name} back={{ to: backTo, label: "返回卷" }}>
+      <section className="codex__body imprint">
+        <div className="codex__rail">
+          <header><h2>奇人</h2><Link to="/yiwenlu">异闻录</Link></header>
+          <FighterList fighters={fighters} selected={characterId} choose={setCharacterId} busy={busy} />
+        </div>
+        <div className="codex__sheet">
+          {selected && <header key={selected.id}>
+            <h2>{selected.name}</h2>
+            <p>{selected.bio}</p>
+            <p>{selected.ability_ids.map(id => fighters.names.get(id)).filter(Boolean).join("　·　")}</p>
+          </header>}
+          <StrategyField value={guidance} change={setGuidance} busy={busy} placeholder="刻印策略（可选）" />
+          {error && <p className="err" role="alert">{error}</p>}
+          <footer>
+            <Link className="btn btn-ghost" to={backTo}>取消</Link>
+            <button className="btn btn-primary" disabled={busy || !selected} onClick={() => void create()}>
+              {busy ? "正在刻印…" : "刻印"}
+            </button>
+          </footer>
+        </div>
       </section>
     </PageShell>
   );

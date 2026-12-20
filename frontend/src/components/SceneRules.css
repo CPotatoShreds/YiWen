@@ -1,0 +1,37 @@
+.deck-tabs {
+  display:flex;
+  flex-direction:column;
+  gap:inherit;
+  min-height:0;
+}
+.scene-rules .passage,.scene-rules .judgement {
+  font:18px/1.86 var(--title,var(--font-seal));
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+.scene-rules .passage {flex:none;max-height:5lh}
+.scene-rules .judgement {display:grid;grid-template-rows:minmax(0,auto);min-height:0;max-height:6lh;line-height:1.75}
+.scene-rules .judgement > div {grid-area:1/1;padding-right:5px}
+.scene-rules .judgement > [inert] {visibility:hidden}
+.scene-rules .judgement strong {font-size:19px}
+.scene-rules .judgement h3 {margin-top:16px;font-size:17px}
+.scene-rules .judgement p {font-size:17px;line-height:1.8}
+.scene-rules .judgement p+p {margin-top:9px}
+.brush-tabs {display:flex;align-items:center;gap:14px;flex:none}
+.brush-tabs button {
+  padding:7px 0 9px;
+  font:700 19px/1.4 var(--font-seal);
+  color:var(--dim);
+  position:relative;
+  border:0;
+  background:none;
+  min-height:42px;
+}
+.scene-rules .brush-tabs {gap:28px}
+.brush-tabs button::before {
+  content:"";position:absolute;bottom:1px;left:-4%;width:108%;height:4px;
+  mask:var(--ink-stroke) center/100% 100% no-repeat;
+  transition:background-color var(--dur-fast)
+}
+.brush-tabs button:is(:hover,[aria-selected=true]) {color:var(--accent-strong)}
+.brush-tabs button[aria-selected=true]::before {background-color:#b13b2b}

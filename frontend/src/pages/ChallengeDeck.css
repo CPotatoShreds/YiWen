@@ -1,31 +1,18 @@
-.folio {
-  --red:#9e3121;
-  --rule:#bca17967;
-  --kai:var(--font-seal);
-  margin:0 auto;position:relative;padding-top:52px;
-  max-width:1180px;
-  color:#322c25;
-}
-.deck footer,.journal-head,.write-field>span,.clue,.records a {
+.deck footer,.journal-head,.clue,.records a {
   display:flex;
   align-items:center;
 }
-.folio > .nav-back {left:0}
 .deck-mask {container-type:inline-size;overflow:clip; margin:-16px 0 -24px; padding:16px 0 24px}
 .folio .deck {
-  --space:clamp(16px,2vw,24px);
-  --leaf:clamp(565px,74dvh,680px);
-  --span:calc((100% - var(--space)) * .44);
-  --wide:calc(100% - var(--span) - var(--space));
   --shift:calc(0px - var(--span) - var(--space));
   display:grid;
   grid-template-columns:var(--span) var(--wide) var(--wide) var(--wide);
   grid-template-rows:var(--leaf);
-  gap:var(--space);
   transform:translateX(calc(var(--step) * var(--shift)));
-  --slide:380ms cubic-bezier(.26,.72,.21,1);
-  transition:transform var(--slide),grid-template-columns var(--slide);
 }
+.folio .deck article.turn-copy {position:absolute;top:0;pointer-events:none}
+.motion-out .turn-copy {display:none}
+.folio .deck .turn-copy .enter {animation:none}
 .deck article.codex__sheet {
   min-width:0;
   height:100%;
@@ -34,8 +21,11 @@
   gap:20px;
   outline:none;
   overflow:hidden;
-  background-color:#fbf1e6;
+  background-color:var(--leaf-paper);
 }
+.deck .journal .deck-tabs {flex:1}
+.deck .journal .columns {grid-template-rows:minmax(0,1fr)}
+.deck .opponent .codex__slots {align-content:start}
 .deck .scroll,.deck textarea {
   overflow:auto;
   scrollbar-width:thin;
@@ -73,13 +63,13 @@
   content:"";order:1;pointer-events:none;
   flex:1 0 94px;max-height:calc(var(--leaf) * .34);
   margin:auto calc(-1 * var(--padding,18px)) calc(-1 * var(--bottom,26px));
-  background:url('../assets/landing.svg') bottom right / contain no-repeat;
+  background:var(--art-scene) bottom right / contain no-repeat;
   mask-image:linear-gradient(90deg,transparent,#000 24%),linear-gradient(transparent,#000 32%);
   mask-composite:intersect;
 }
-.deck .opponent {--art:url('../assets/pine.svg');--size:min(36%,166px);--tone:.91}
-.deck .journal {--art:url('../assets/migrants.svg');--size:min(51%,246px);--tone:.8}
-.river .deck .journal {--art:url('../assets/lotus.svg');--size:min(43%,196px)}
+.deck .opponent {--art:var(--art-opponent);--size:min(36%,166px);--tone:.91}
+.deck .journal {--art:var(--art-cloud-note);--size:min(51%,246px);--tone:.8}
+.river .deck .journal {--art:var(--art-river-note)}
 .folio .deck :is(.opponent,.journal)::before,
 .folio .deck :is(.opponent,.journal)::after {
   content:"";position:absolute;z-index:-1;pointer-events:none;
@@ -87,45 +77,12 @@
   background:var(--art) right bottom / contain no-repeat;
   mask-image:linear-gradient(90deg,transparent,#000 32%),linear-gradient(transparent,#000 29%);
   mask-composite:intersect;
-  opacity:0;transition:opacity 125ms ease-out;
+  opacity:0;
 }
 .folio .deck :is(.opponent,.journal)::before {right:0}
 .folio .deck :is(.opponent,.journal)::after {left:0;transform:scaleX(-1)}
-.folio .deck[data-pair="12"] .opponent::after,
-.folio .deck[data-pair="23"] .opponent::before,
-.folio .deck[data-pair="23"] .journal::after,
-.folio .deck[data-pair="34"] .journal::before {opacity:var(--tone);transition-delay:120ms;transition-duration:215ms}
-.deck .passage,.deck .judgement {
-  font:18px/1.86 var(--title,var(--font-seal));
-  white-space:pre-wrap;
-  overflow-wrap:anywhere;
-}
-.deck .passage {flex:none;max-height:5lh}
-.deck .judgement {display:grid;grid-template-rows:minmax(0,auto);min-height:0;max-height:6lh}
-.deck .judgement > div {grid-area:1/1;padding-right:5px}
-.deck .judgement > [inert] {visibility:hidden}
-.deck .judgement strong {font-size:19px}
-.deck .judgement h3 {margin-top:16px;font-size:17px}
-.deck .judgement p {font-size:17px;line-height:1.8}
-.deck .judgement p+p {margin-top:9px}
-.deck .brush-tabs {display:flex;align-items:center;gap:14px;flex:none}
-.deck .brush-tabs button {
-  padding:7px 0 9px;
-  font:700 19px/1.4 var(--kai);
-  color:var(--dim);
-  position:relative;
-  border:0;
-  background:none;
-  min-height:42px;
-}
-.deck .scene .brush-tabs {gap:28px}
-.deck .brush-tabs button::before {
-  content:"";position:absolute;bottom:1px;left:-4%;width:108%;height:4px;
-  background:#b13b2b;mask:var(--ink-stroke) center/100% 100% no-repeat;
-  transform:scaleX(0);transition:transform var(--sweep);transform-origin:left
-}
-.deck .brush-tabs button:is(:hover,[aria-selected=true]) {color:var(--red)}
-.deck .brush-tabs button[aria-selected=true]::before {transform:scaleX(1)}
+.folio .deck :is(.opponent,.journal)[data-side="right"]::after,
+.folio .deck :is(.opponent,.journal)[data-side="left"]::before {opacity:var(--tone)}
 .deck .opponent .codex__identity h2 {font-size:38px}
 .deck .opponent .codex__view {width:100%;gap:20px}
 .deck .opponent .codex__section {width:78%}
@@ -177,16 +134,12 @@
 .columns .yes {color:#285b44}
 .columns .no {color:var(--red)}
 .records a {
+  --bloom:#b647311a;
   position:relative;isolation:isolate;
   width:100%;gap:10px;min-height:68px;
   padding:8px 0;color:inherit;background:transparent;
   border:none;border-bottom:1px solid var(--rule);text-align:left;font:17px var(--title)
 }
-.records a::before {
-  position:absolute;content:"";inset:0;z-index:-1;mask:var(--ink-stroke) center/100% 100% no-repeat;
-  background:#b647311a;transform:scaleX(0);transform-origin:left;transition:transform var(--sweep)
-}
-.records a:is(:hover,:focus-visible)::before {transform:scaleX(1)}
 .records a>span:first-child {font-weight:bold;flex:none}
 .records a>span:nth-child(2) {display:grid;gap:5px;min-width:0}
 .records a svg {margin-left:auto;color:var(--red);flex:none}
@@ -202,21 +155,6 @@
 .draft .codex__item-meta {font-size:13px}
 .draft .codex__item-seal {width:24px;height:24px}
 .draft .write-field {display:flex;flex-direction:column;flex:1 1 auto;min-height:110px;gap:10px}
-.write-field>span {justify-content:space-between;font:700 19px var(--title)}
-.write-field small {color:var(--dim);font:14px Georgia,serif}
-.write-field textarea {
-  width:100%;flex:1;resize:none;min-height:0;
-  --row:34px;
-  border:0;
-  border-radius:0;
-  background:repeating-linear-gradient(transparent 0 calc(var(--row) - 1px),#d8c7ae8c calc(var(--row) - 1px) var(--row)) #fffaf369;
-  background-attachment:local;
-  border-block:1px solid #c5b190;
-  padding:0 12px;caret-color:var(--red);font:18px/var(--row) var(--title);
-  transition:background-color .14s,border-color .14s;
-}
-.write-field textarea::placeholder {color:#766650}
-.write-field textarea:focus {outline:0;background-color:#fffbf3;border-color:var(--red)}
 .deck .draft footer {justify-content:flex-end}
 @media (min-width:761px) and (max-width:930px) {
   .deck article.codex__sheet {padding:24px 20px;gap:16px}
@@ -227,14 +165,15 @@
 }
 @media (max-width:760px) {
   .folio .deck {
-    --leaf:clamp(452px,52dvh,500px);
-    --space:12px;
     grid-template-columns:minmax(0,1fr);
     grid-template-rows:repeat(4,var(--leaf));
     height:calc(2 * var(--leaf) + var(--space));
+    transition:transform 480ms cubic-bezier(.32,.04,.22,1);
     transform:translateY(calc(var(--step) * (0px - var(--leaf) - var(--space))));
   }
   .deck-mask {padding:0;margin:0}
+  .folio .deck :is(.opponent,.journal)::before,
+  .folio .deck :is(.opponent,.journal)::after {transition:opacity 215ms ease-out}
   .deck article.codex__sheet {gap:10px;--bottom:17px;padding:17px 18px}
   .deck .scene h1,.deck .opponent .codex__identity h2,.deck h2 {font-size:28px}
   .deck .codex__seal {width:24px;height:24px}
@@ -288,7 +227,6 @@
 .extended .deck .passage {max-height:4lh}
 .deck .journal .columns {padding-bottom:4px}
 .deck .journal .records {border-image:linear-gradient(to bottom,var(--rule) 52%,transparent) 1}
-.deck .judgement {line-height:1.75}
 @media(max-width:760px) {
   .deck .journal .journal-head h2 {font-size:24px}
   .deck .journal-head>span {font-size:14px}
@@ -324,7 +262,7 @@
   }
   .folio .deck article.codex__sheet {padding-inline:var(--padding)}
   .folio .deck .opponent .codex__bio {max-width:var(--measure);text-wrap:balance}
-  .folio .deck[data-pair="12"] .opponent .codex__bio {max-width:calc(var(--wide-measure) * .85);text-wrap:pretty}
+  .folio .deck .opponent[data-side="right"] .codex__bio {max-width:calc(var(--wide-measure) * .85);text-wrap:pretty}
   .folio .deck .opponent .codex__section {width:calc(55% + var(--measure) * .25)}
 
   .folio .columns {grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}

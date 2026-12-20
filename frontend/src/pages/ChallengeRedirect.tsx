@@ -13,7 +13,12 @@ export default function ChallengeRedirect() {
     let alive = true;
     (async () => {
       try {
-        const detail = await api<{ scenario_id?: string; roster_id: string }>(`/scenario-challenges/${id}`);
+        const detail = await api<{ scenario_id: string; scenario: { level_number?: number }; roster_id: string }>(`/scenario-challenges/${id}`);
+        if (!alive) return;
+        if (detail.scenario.level_number != null) {
+          nav(`/levels/${detail.scenario_id}/records?run=${id}`, { replace: true });
+          return;
+        }
         const scenario = await api<{ slug: string }>(`/scenarios/${detail.scenario_id}`);
         if (!alive) return;
         nav(`/scenarios/${scenario.slug}/rosters/${detail.roster_id}/records?run=${id}`, { replace: true });

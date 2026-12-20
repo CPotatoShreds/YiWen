@@ -57,17 +57,18 @@ export default function DangerZone() {
       <p className="muted">导出你的创作与推演数据（JSON）。</p>
       <button className="btn" onClick={exportData} disabled={busy}>导出我的数据</button>
       <p className="muted" style={{ marginTop: 16 }}>
-        注销账号：名号将被匿名化且不可恢复，已登录会话全部失效；你创作的奇术、奇人与刻印会保留但归属显示为已注销。
+        注销后，名号将匿名化且不可恢复，所有设备退出登录。奇术、奇人和刻印会保留，归属显示为已注销。
       </p>
       <form onSubmit={deleteAccount} className="inline-form">
         <input
           ref={confirmRef}
+          aria-label="确认注销的账号密码"
           className="input"
           type="password"
           placeholder={`输入 ${user?.username ?? ""} 的密码以确认注销`}
           autoComplete="current-password"
         />
-        <button className="btn" disabled={busy}>注销账号</button>
+        <button className="btn btn-danger" disabled={busy}>注销账号</button>
       </form>
       {err && <p className="err">{err}</p>}
     </div>

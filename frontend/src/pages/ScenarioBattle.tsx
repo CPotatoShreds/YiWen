@@ -3,40 +3,23 @@ import { scenarioQuery } from "../scenarioQueries";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import type { ChallengeContext } from "./ScenarioRosterDetail";
-import { api } from "../api";
+import { rewriting, useChallenge } from "../useChallenge";
+import { RetryChallenge } from "../components/RetryChallenge";
 import { streamEvents } from "../sse";
 import { BookIcon, ChevronLeftIcon, RefreshIcon } from "../components/icons";
-import { ScenarioManuscript, type NarrationStatus } from "../components/ScenarioNarrative";
+import { ScenarioManuscript } from "../components/ScenarioNarrative";
 import { InkWriting } from "../components/InkWriting";
 import { BackButton } from "../components/PageShell";
 import {
   STAGE_TEXT,
   isInProgress,
-  type Message,
   type Stage,
 } from "../scenarioModel";
-
-type Challenge = {
-  id: string;
-  status: string;
-  failure_reason?: string;
-  created_at?: string;
-  is_trial?: boolean;
-  scenario: ChallengeContext["scenario"];
-  roster: { character_name: string };
-  challenger: { character_id?: string; character_name: string };
-  messages: Message[];
-  won: boolean | null;
-  roster_id: string;
-  viewer_role?: "challenger" | "owner" | "both";
-  god_unlocked?: boolean;
-  narration_status?: NarrationStatus;
-};
 
 function deductionFailure(reason?: string) {
   if (reason === "budget_exhausted") return "平台日额度已耗尽";
   if (reason === "budget_pending") return "平台额度正在核销，请稍后再试。";
-  return "推演未能完成，请重新开始。";
+  return "本局推演未能完成。";
 }
 
 const ORDER: Record<Stage, number> = {
@@ -55,45 +38,27 @@ export default function ScenarioBattle() {
   const { data: context, error: contextError, refetch, isFetching } = useQuery(scenarioQuery<ChallengeContext>(path));
   const live = context?.my_challenges.find(item => isInProgress(item.status));
   const currentId = context?.my_challenges.find(item => item.id === requested)?.id;
-  const [challenge, setChallenge] = useState<Challenge | null>(null);
-  const [stage, setStage] = useState<Stage>("loading");
+  const { data: challenge, error: readError, refetch: refreshRun } = useChallenge(currentId);
+  const runStatus = challenge?.status;
+  const streaming = runStatus === "resolving";
+  const [streamStage, setStage] = useState<Stage>("thinking");
+  const stage = !challenge ? "loading" : streaming ? streamStage : "result";
   const [view, setView] = useState<"draft" | "book">("book");
   const [liveDeduction, setLiveDeduction] = useState(""); // 推演正文原文（已解锁者逐字；未解锁者恒空）
   const [liveOwn, setLiveOwn] = useState("");
   const [liveGuardian, setLiveGuardian] = useState(""); // 自己打自己的刻印时，刻印正文同步落墨
   const [streamRetry, setStreamRetry] = useState(0);
-  const [error, setError] = useState("");
-  // 载入当前回合并订阅实时行迹
-  useEffect(() => {
-    if (!currentId) {
-      setChallenge(null);
-      setStage("loading");
-      return;
-    }
-    let alive = true;
-    setChallenge(null);
-    setStage("loading");
-    api<Challenge>(`/scenario-challenges/${currentId}`)
-      .then((data) => {
-        if (!alive) return;
-        setChallenge(data);
-        const next: Stage = data.status === "won" || data.status === "lost" ? "result" : "thinking";
-        setStage((current) => (ORDER[next] >= ORDER[current] || current === "loading" ? next : current));
-        if (data.status === "failed") {
-          setError(deductionFailure(data.failure_reason));
-          setView("draft");
-          return;
-        }
-        setView("book");
-      })
-      .catch((cause: Error) => alive && setError(cause.message));
-    return () => {
-      alive = false;
-    };
-  }, [currentId]);
+  const error = readError?.message || (runStatus === "failed" ? deductionFailure(challenge?.failure_reason) : "");
 
   useEffect(() => {
-    if (!currentId) return;
+    setLiveDeduction("");
+    setLiveOwn("");
+    setLiveGuardian("");
+    setStage("thinking");
+  }, [currentId, streaming]);
+
+  useEffect(() => {
+    if (!currentId || !streaming) return;
     const controller = new AbortController();
     let alive = true;
     let terminal = false;
@@ -146,29 +111,10 @@ export default function ScenarioBattle() {
             if (event.side === "guardian") setLiveGuardian((current) => current + text);
             else setLiveOwn((current) => current + text);
             setStage((current) => (ORDER["views"] >= ORDER[current] ? "views" : current));
-          } else if (event.type === "turn") {
-            const turn = event.turn as Message;
-            setChallenge((current) =>
-              current && current.messages.some((message) => message.created_at === turn.created_at)
-                ? current
-                : current
-                  ? { ...current, messages: [...current.messages, turn] }
-                  : current,
-            );
-            setLiveDeduction("");
-            setLiveOwn("");
-            setLiveGuardian("");
-          } else if (event.type === "error") {
-            // 流已判死：先停重连，再退回操作台让玩家带着原策略重试
+          } else if (event.type === "turn" || event.type === "error" || event.type === "done") {
             terminal = true;
-            setError(String(event.message ?? "推演未能完成"));
-            setStage("loading");
-            setView("draft");
-            setChallenge((current) => current ? {
-              ...current, status: "failed",
-              failure_reason: typeof event.failure_reason === "string" ? event.failure_reason : undefined,
-            } : current);
-          } else if (event.type === "done") terminal = true;
+            void refreshRun();
+          }
         },
         onClose: reconnect,
       },
@@ -179,67 +125,33 @@ export default function ScenarioBattle() {
       controller.abort();
       if (retryTimer) window.clearTimeout(retryTimer);
     };
-  }, [currentId, streamRetry]);
+  }, [currentId, streamRetry, streaming, refreshRun]);
 
-  // 回合终局后刷新记录列表（记录阅读页里应立刻出现这一场）
-  const runStatus = challenge?.status ?? "";
-  const narrationRetrying = Object.values(challenge?.narration_status ?? {}).includes("retrying");
+  // 终局与补写结束后更新名册，检定解锁后重读获准的正文。
+  const retrying = rewriting(challenge);
   useEffect(() => {
-    if (runStatus === "won" || runStatus === "lost" || runStatus === "failed")
-      void refetch();
-  }, [runStatus, refetch]);
-
-  // 检定完成后重新读取本局的授权视角，不重启推演流。
-  const allCracked = !!context?.my_progress?.cracked_cards.length && context.my_progress.cracked_cards.every(card => card.cracked);
+    if (runStatus && !streaming && !retrying) void refetch();
+  }, [runStatus, streaming, retrying, refetch]);
+  const cards = context?.my_progress?.cracked_cards;
+  const allCracked = !!cards?.length && cards.every(card => card.cracked);
   useEffect(() => {
-    if (!allCracked || !currentId || (runStatus !== "won" && runStatus !== "lost")) return;
-    const controller = new AbortController();
-    api<Challenge>(`/scenario-challenges/${currentId}`, { signal: controller.signal })
-      .then(data => setChallenge(current => current?.id === data.id ? data : current))
-      .catch(e => { if (!controller.signal.aborted) setError(e.message); });
-    return () => controller.abort();
-  }, [allCracked, currentId, runStatus]);
-
-  // 推演和转写补写期间轮询持久化状态，正文由 SSE 推送。
-  useEffect(() => {
-    if (!currentId || (runStatus !== "resolving" && !narrationRetrying)) return;
-    let alive = true;
-    let timer: number | undefined;
-    const tick = async () => {
-      try {
-        const data = await api<Challenge>(`/scenario-challenges/${currentId}`);
-        if (!alive) return;
-        setChallenge(data);
-        if (data.status === "failed") {
-          setError(deductionFailure(data.failure_reason));
-          setView("draft");
-          return;
-        }
-        const next: Stage = data.status === "won" || data.status === "lost" ? "result" : "thinking";
-        setStage((current) => (ORDER[next] >= ORDER[current] || current === "loading" ? next : current));
-      } catch {
-        // 静默：网络抖动下轮再试
-      }
-      if (alive) timer = window.setTimeout(() => void tick(), 2000);
-    };
-    timer = window.setTimeout(() => void tick(), 2000);
-    return () => {
-      alive = false;
-      if (timer) window.clearTimeout(timer);
-    };
-  }, [currentId, runStatus, narrationRetrying]);
+    if (allCracked && currentId && !streaming) void refreshRun();
+  }, [allCracked, currentId, streaming, refreshRun]);
 
   if (!context)
-    return contextError || error ? <p className="err">{contextError?.message || error}</p> : <div className="skeleton" style={{ height: 320 }} />;
+    return contextError ? <p className="err">{contextError.message}</p> : <div className="skeleton" style={{ height: 320 }} />;
 
   if (!currentId && isFetching) return <div className="skeleton" style={{ height: 320 }} />;
   if (!currentId && live) return <Navigate to={`${path}/battle?run=${live.id}`} replace />;
   if (!currentId || view === "draft") {
     const characterId = challenge?.challenger.character_id ?? params.get("character");
     const strategy = challenge?.messages.find(message => message.role === "challenger")?.text;
-    return <Navigate to={`${path}?pair=34`} replace state={{ characterId, strategy, error }} />;
+    return <Navigate to={`${path}?pair=34`} replace state={{ characterId, strategy }} />;
   }
 
+  if (readError && !challenge) return <div role="alert">{error}
+    <button className="btn btn-ghost" onClick={() => void refreshRun()}>重新读取</button>
+  </div>;
   const failed = challenge?.status === "failed";
   // 本局视角只认该场 challenge 的 viewer_role；context.viewer_role 仅表示「你是不是这套刻印的作者」，
   // 自己打自己的刻印时两者冲突，拿它判定会把己方正文误当成刻印视角。challenge 未到时才用上下文兜底。
@@ -256,7 +168,7 @@ export default function ScenarioBattle() {
   const showVeil = !!currentId && !failed && stage !== "result" && !liveDeduction && !liveOwn && !liveGuardian;
   // 全破局分三页签：本局尚未落定时，还没进正文的那一页自己演笔墨（与 showVeil 同一条「还在写」）
   const pending = !!currentId && !failed && stage !== "result";
-  // 成卷或出错时，在纸页右缘显示旁注卡片。
+  // 成卷或出错时，在正文后显示结算操作。
   const adjourn = (stage === "result" && !!challenge) || !!error;
 
   return (
@@ -269,29 +181,23 @@ export default function ScenarioBattle() {
           {challenge?.is_trial && <p className="muted">异闻录试炼 · 不计入统计</p>}
         </div>
         <div className="scenario-challenge__actions">
-          {levelId ? (
-            <Link className="btn btn-ghost" to={`/levels/${levelId}/records`}>
-              <BookIcon size={15} /> 翻阅往期
-            </Link>
-          ) : (
-            <Link className="btn btn-ghost" to={`/scenarios/${scenarioSlug}/rosters/${rosterId}/records`}>
-              <BookIcon size={15} /> 翻阅往期
-            </Link>
-          )}
-          <span className={`scenario-stream-status is-${stage}`}>{STAGE_TEXT[stage]}</span>
+          <Link className="btn btn-ghost" to={`${path}/records`}>
+            <BookIcon size={15} /> 翻阅往期
+          </Link>
+          <span className={`scenario-stream-status is-${stage}`}>{failed ? "未成卷" : retrying ? "补写中" : STAGE_TEXT[stage]}</span>
         </div>
       </header>
 
       <div className="scenario-book">
-        <ScenarioManuscript
+        {failed ? <div className="failed-sheet"><h2>{challenge?.challenger.character_name}</h2><p>{challenge?.messages.find(m => m.role === "challenger")?.text}</p></div> : <ScenarioManuscript
           variant="book"
           messages={challenge?.messages ?? []}
           own={own}
           ownLabel={ownLabel}
           guardianLabel={levelId ? challenge?.roster.character_name ?? context.roster.character_name : context.roster.character_name}
-          liveText={own === "guardian" ? liveGuardian : liveOwn}
-          liveGuardian={own === "both" ? liveGuardian : ""}
-          liveDeduction={liveDeduction}
+          liveText={streaming ? (own === "guardian" ? liveGuardian : liveOwn) : ""}
+          liveGuardian={streaming && own === "both" ? liveGuardian : ""}
+          liveDeduction={streaming ? liveDeduction : ""}
           placeholder={showVeil ? <InkWriting /> : undefined}
           pending={pending}
           narrationStatus={challenge?.narration_status}
@@ -299,19 +205,20 @@ export default function ScenarioBattle() {
           emptyText=""
           runningHead={{ left: bookScenario.name, right: trial ? "异闻录试炼" : "" }}
           folio={{ left: levelId ? "关卡模式" : "小天下集", right: trial ? "— 试 —" : "" }}
-        />
+        />}
         {adjourn && (
           <aside
             className={`scenario-adjourn${
-              stage === "result" && challenge ? (challenge.won ? " is-won" : " is-lost") : ""
+              stage === "result" && !failed && challenge ? (challenge.won ? " is-won" : " is-lost") : ""
             }`}
           >
-            {stage === "result" && challenge && (
+            {stage === "result" && !failed && challenge && (
               <span className="scenario-adjourn__seal">{challenge.won ? "胜" : "败"}</span>
             )}
             {error && <p className="err">{error}</p>}
             <div className="scenario-adjourn__actions">
-              <button className="btn btn-primary" onClick={() => setView("draft")}>
+              {challenge && <RetryChallenge key={challenge.id} run={challenge} />}
+              <button className={challenge?.retryable ? "btn btn-ghost" : "btn btn-primary"} onClick={() => setView("draft")}>
                 <RefreshIcon size={14} />
                 再战
               </button>

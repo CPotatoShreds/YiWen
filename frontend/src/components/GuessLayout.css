@@ -91,15 +91,7 @@
 .guess-window textarea:focus { outline: none; border-color: var(--accent); }
 .guess-actions { justify-content: flex-end; gap: 6px; }
 .guess-actions button { position: relative; isolation: isolate; padding: 0 18px; color: var(--ink); font: bold 17px var(--font-seal); }
-.guess-actions button::before {
-  content: ""; position: absolute; inset: 0; z-index: -1;
-  mask: url("../assets/ink-stroke.png") center/100% 100% no-repeat;
-  background: #eadfcf; transition: transform 125ms, background 125ms;
-}
-.guess-actions button:last-child { color: #fff9ed; }
-.guess-actions button:last-child::before { background: #ac442e; }
-.guess-actions button:hover:enabled::before { transform: scaleX(1.04); filter: brightness(.92); }
-.guess-actions button:active:enabled::before { transform: scale(.96); }
+.guess-actions .btn-primary { color:var(--on-accent) }
 .guess-window button:disabled { opacity: .55; cursor: default; }
 @media (max-width: 354px) {
   .guess-answers { grid-template-columns: repeat(2, 1fr); }

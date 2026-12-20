@@ -29,7 +29,7 @@ export default function ChangePassword() {
   return <section className="panel">
     <h2 className="panel-title">修改密码</h2>
     <p className="muted">修改后，所有设备都需要重新登录。</p>
-    <form onSubmit={submit} className="level-editor">
+    <form onSubmit={submit} className="password-form">
       <label className="field">原密码<input className="input" type="password" autoComplete="current-password"
         required value={password} onChange={event => setPassword(event.target.value)} /></label>
       <label className="field">新密码<input className="input" type="password" autoComplete="new-password"

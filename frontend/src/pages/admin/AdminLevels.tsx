@@ -23,7 +23,7 @@ export function AdminLevels() {
     } catch (e) { setError((e as Error).message); }
   }
   return <section className="admin-page">
-    <div className="admin-toolbar"><div><h2>关卡管理</h2><p>先发布教程关，之后按发布顺序追加。草稿仅管理员可见。</p></div>
+    <div className="admin-toolbar"><div><h2>关卡管理</h2><p>草稿仅管理员可见。</p></div>
       <Link className="btn btn-primary" to="/admin/levels/new">编写关卡</Link></div>
     {error && <p className="err">{error}</p>}
     {rows.map(r => <div className="level-row" key={r.id}><span>{r.number ? `第 ${r.number} 关` : "待排序"}</span>

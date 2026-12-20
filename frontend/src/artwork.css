@@ -1,0 +1,35 @@
+/* 画位按用途选图。横幅 2:1、立轴 2:3，完整等比放入，文字另占一栏。 */
+:root {
+  --art-scene: url("./assets/landing.svg");
+  --art-opponent: url("./assets/pine.svg");
+  --art-cloud-note: url("./assets/migrants.svg");
+  --art-river-note: url("./assets/lotus.svg");
+}
+.art-levels { --picture: url("./assets/pass.svg") }
+.art-volumes { --picture: url("./assets/sails.svg") }
+.art-codex { --picture: url("./assets/plum.svg") }
+.art-admin { --picture: url("../artwork/soundscape/tide.webp") }
+.art-settings { --picture: url("../artwork/soundscape/persimmon.webp") }
+.art-cloud { --picture: url("../artwork/yiwenlu/cloud.svg") }
+.art-river { --picture: url("../artwork/yiwenlu/river.svg") }
+.volume-cover:nth-child(4n+2) { --picture:var(--art-scene) }
+.volume-cover:nth-child(4n+3) { --picture:var(--art-river-note) }
+.volume-cover:nth-child(4n) { --picture:var(--art-cloud-note) }
+
+.ink-picture, .ink-catalog::after {
+  display:block;
+  background:var(--picture) center / contain no-repeat;
+  mix-blend-mode:multiply;
+  pointer-events:none;
+}
+.ink-picture { width:100%; aspect-ratio:2 }
+.ink-catalog::after {
+  content:"";
+  align-self:end;
+  aspect-ratio:2/3;
+  width:100%;
+  max-height:62dvh;
+  background-position:bottom right;
+  mask-image:linear-gradient(to right, transparent, black 32%),linear-gradient(transparent, black 25%);
+  mask-composite:intersect;
+}

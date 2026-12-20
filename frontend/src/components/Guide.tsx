@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 
 /**
@@ -12,12 +12,25 @@ export function PaperDialog({ label, close, children, className = "level-dialog"
   className?: string;
   dismissOnBackdrop?: boolean;
 }) {
+  const opener = useRef<HTMLElement | null>(null);
   return <Dialog.Root open onOpenChange={(open) => { if (!open) close(); }}>
     <Dialog.Portal>
       <Dialog.Overlay className="modal-overlay">
         <Dialog.Content
           className={className}
           aria-label={label}
+          onOpenAutoFocus={(event) => {
+            opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            const field = (event.currentTarget as HTMLElement).querySelector<HTMLElement>("[data-dialog-focus]:enabled");
+            if (!field) return;
+            event.preventDefault();
+            field.focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            if (!opener.current?.isConnected) return;
+            event.preventDefault();
+            opener.current.focus();
+          }}
           {...(dismissOnBackdrop ? {} : { onInteractOutside: (event) => event.preventDefault() })}
         >
           <Dialog.Title className="sr-only">{label}</Dialog.Title>

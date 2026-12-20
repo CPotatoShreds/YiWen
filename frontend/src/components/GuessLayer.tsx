@@ -283,9 +283,9 @@ function GuessWindow({ path, level, data, reload, readError }: {
                 )}
                 {unavailable && <p className="muted">{unavailable}</p>}
                 <div className="guess-actions">
-                  <button type="button" disabled={busy || Boolean(readError) || !canVerify}
+                  <button className="btn btn-ghost" type="button" disabled={busy || Boolean(readError) || !canVerify}
                     onClick={() => void send("verify")}>检定看破</button>
-                  <button type="submit" className="guess-submit" disabled={busy || Boolean(readError) || !writable || !draft.trim()}>道出猜测</button>
+                  <button type="submit" className="btn btn-primary guess-submit" disabled={busy || Boolean(readError) || !writable || !draft.trim()}>道出猜测</button>
                 </div>
               </form>
             )}

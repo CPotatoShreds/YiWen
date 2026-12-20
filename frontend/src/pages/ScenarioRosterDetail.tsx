@@ -1,10 +1,10 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { Component, createRef, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import { useQuery } from "@tanstack/react-query";
-import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api";
-import { useApiQuery } from "../useApiQuery";
+import { useFighters } from "../useFighters";
+import { FighterList, StrategyField } from "../components/ChallengeFields";
 import { scenarioQuery } from "../scenarioQueries";
 import { challengeRequestId, startScenarioChallenge } from "../scenarioChallenge";
 import { isInProgress, type ScenarioHistoryItem } from "../scenarioModel";
@@ -12,8 +12,9 @@ import { cardClues, type GuessCard, type Panel } from "../guessModel";
 import { formatShortDateTime } from "../datetime";
 import { SealStamp } from "../components/Ornaments";
 import { BackButton } from "../components/PageShell";
-import { ChevronLeftIcon, ChevronRightIcon, CheckIcon } from "../components/icons";
-import type { Character, ScenarioDraft } from "../types";
+import { ChevronLeftIcon, ChevronRightIcon } from "../components/icons";
+import type { ScenarioDraft } from "../types";
+import { SceneRules } from "../components/SceneRules";
 import "./Yiwenlu.css";
 import "./ChallengeDeck.css";
 
@@ -35,33 +36,6 @@ type Selection = { cards: GuessCard[]; selected: number; pick: (i: number) => vo
 
 const digits = ["一", "二", "三", "四"];
 const ordinal = (i: number) => `第${digits[i]}门`;
-
-function Scene({ scene }: { scene: ScenarioDraft }) {
-  const [tab, setTab] = useState(0);
-  return <Tabs.Root value={String(tab)} onValueChange={(value) => setTab(Number(value))}>
-    <div className="codex__head">
-      <h1>{scene.name}</h1>
-      <SealStamp char={Array.from(scene.name).at(-1)!} className="codex__seal" />
-    </div>
-    <div className="passage scroll" tabIndex={0} aria-label="背景">{scene.background}</div>
-    <Tabs.List className="brush-tabs" aria-label="场景">
-      <Tabs.Trigger value="0">规则</Tabs.Trigger>
-      <Tabs.Trigger value="1">胜利条件</Tabs.Trigger>
-    </Tabs.List>
-    <div className="judgement">
-      {[0, 1].map((index) => (
-        <Tabs.Content key={`${tab}-${index}`} forceMount value={String(index)} tabIndex={0}
-          className={index === tab ? "scroll enter" : "scroll"} inert={index !== tab}>
-          {index === 0 ? scene.rules.map((line, i) => <p key={i}>{line}</p>) : <>
-            <strong>{scene.victory_condition}</strong>
-            {scene.judgement_rules.length > 0 && <h3>补充判定</h3>}
-            {scene.judgement_rules.map((line, i) => <p key={i}>{line}</p>)}
-          </>}
-        </Tabs.Content>
-      ))}
-    </div>
-  </Tabs.Root>;
-}
 
 function OpponentCard({ level, roster, cards, selected, pick, go, active }: Selection & {
   level: boolean; roster: ChallengeContext["roster"]; go: (next: number) => void; active: boolean;
@@ -116,7 +90,7 @@ function Journal({ data, cards, selected, pick, path, go, writing, pending }: Se
       <h2>线索与记录</h2>
       <span>已看破 {cards.filter((c) => c.cracked).length} / {cards.length}</span>
     </div>
-    <Tabs.Root value={String(selected)} onValueChange={(value) => pick(Number(value))}>
+    <Tabs.Root className="deck-tabs" value={String(selected)} onValueChange={(value) => pick(Number(value))}>
       <Tabs.List className="brush-tabs" aria-label="奇术线索">
         {cards.map((_, i) => <Tabs.Trigger key={i} value={String(i)}>{ordinal(i)}</Tabs.Trigger>)}
       </Tabs.List>
@@ -161,18 +135,14 @@ function Draft({ path, active, pending }: {
 }) {
   const { levelId, scenarioSlug, rosterId } = useParams();
   const navigate = useNavigate();
-  const cache = useQueryClient();
   const { state } = useLocation();
   const [chosen, choose] = useState<string>(state?.characterId ?? "");
   const [strategy, setStrategy] = useState<string>(state?.strategy ?? "");
   const [error, setError] = useState<string>(state?.error ?? "");
   const [busy, setBusy] = useState(false);
   const submission = useRef<{ actor: string; text: string; id: string } | null>(null);
-  const characters = useApiQuery<Character[]>("/creator/characters", active);
-  const { data: abilities } = useApiQuery<{ id: string; name: string }[]>("/creator/abilities", active);
-  const available = (characters.data ?? []).filter((c) => c.ability_ids.length >= 1 && c.ability_ids.length <= 4);
-  const names = new Map(abilities?.map((a) => [a.id, a.name]));
-  const actor = available.find((c) => c.id === chosen) ?? available[0];
+  const fighters = useFighters(active);
+  const actor = fighters.available.find(c => c.id === chosen) ?? fighters.available[0];
 
   async function begin() {
     if (busy) return;
@@ -188,7 +158,6 @@ function Draft({ path, active, pending }: {
       const run = levelId ? (await api<{ id: string }>(`${path}/challenges`, {
         method: "POST", body: JSON.stringify({ character_id: actor.id, strategy: text, request_id: id }),
       })).id : await startScenarioChallenge(rosterId!, actor.id, text, id);
-      void cache.invalidateQueries({ queryKey: scenarioQuery(path).queryKey });
       if (levelId) navigate(`/levels/${levelId}/battle?run=${run}`);
       else navigate(`/scenarios/${scenarioSlug}/rosters/${rosterId}/battle?run=${run}`);
     } catch (cause) {
@@ -202,29 +171,8 @@ function Draft({ path, active, pending }: {
       <h2>出战奇人</h2>
       <Link to={levelId ? `/yiwenlu?level=${levelId}` : "/yiwenlu"}>异闻录 <ChevronRightIcon size={14} /></Link>
     </div>
-    <div className="codex__list scroll" role="group" aria-label="出战奇人">
-      {characters.isLoading && <p>正在翻阅…</p>}
-      {characters.error && <p className="err">{characters.error.message}</p>}
-      {characters.data && !available.length && <p>暂无装配奇术的奇人</p>}
-      {available.map((a) => {
-        const arts = a.ability_ids.map((id) => names.get(id)).filter(Boolean).join("　·　");
-        return <button key={a.id} aria-pressed={actor === a} disabled={busy}
-          className={"codex__item" + (actor === a ? " is-active" : "")}
-          onClick={() => choose(a.id)} title={[a.bio, arts].filter(Boolean).join("\n")}>
-          <SealStamp char={Array.from(a.name)[0]} className="codex__item-seal" />
-          <span className="codex__item-body">
-            <b className="codex__item-name">{a.name}</b>
-            <span className="codex__item-meta">{arts || `${a.ability_ids.length} 门奇术`}</span>
-          </span>
-          {actor === a && <CheckIcon size={16} />}
-        </button>;
-      })}
-    </div>
-    <label className="write-field">
-      <span>策略<small>{strategy.length} / 1000</small></span>
-      <textarea id="battle-strategy" value={strategy} disabled={busy} maxLength={1000}
-        onChange={(e) => setStrategy(e.target.value)} placeholder="写下临阵策略" aria-label="策略" />
-    </label>
+    <FighterList fighters={fighters} selected={actor?.id} choose={choose} busy={busy} />
+    <StrategyField value={strategy} change={setStrategy} busy={busy} placeholder="写下临阵策略" />
     {error && <p className="err scroll" role="alert">{error}</p>}
     <footer><button className="btn btn-primary" disabled={busy || (!actor && !pending)} onClick={begin}>
       {busy ? "起笔中…" : pending ? "继续对局" : "开始推演"}
@@ -243,6 +191,86 @@ export default function ChallengeDeck() {
 const pairs = ["12", "23", "34"];
 const titles = ["场景", "奇人", "线索与记录", "推演起笔"];
 
+type TurnProps = { step: number; children: ReactNode };
+type Leaf = { copy: HTMLElement; width: number; scroll: number[] } | null;
+
+// 只保留换边那张纸的旧排版。翻动时两版共用左边缘，宽版逐渐收边，文字不缩放。
+class TurningDeck extends Component<TurnProps> {
+  deck = createRef<HTMLDivElement>();
+  stop = () => {};
+
+  getSnapshotBeforeUpdate({ step }: TurnProps): Leaf {
+    const next = this.props.step;
+    if (Math.abs(next - step) !== 1 || !matchMedia("(min-width:761px) and (prefers-reduced-motion:no-preference)").matches) return null;
+    const sheet = this.deck.current!.children[Math.max(step, next)];
+    const copy = sheet.cloneNode(true) as HTMLElement;
+    copy.inert = true;
+    copy.setAttribute("aria-hidden", "true");
+    copy.classList.add("turn-copy");
+    copy.querySelectorAll("[id]").forEach(node => node.removeAttribute("id"));
+    return { copy, width: sheet.getBoundingClientRect().width,
+      scroll: Array.from(sheet.querySelectorAll(".scroll"), node => node.scrollTop) };
+  }
+
+  componentWillUnmount() { this.stop(); }
+  componentDidUpdate({ step: from }: TurnProps, _: unknown, old: Leaf) {
+    const { step } = this.props;
+    if (step === from) return;
+    this.stop();
+    const deck = this.deck.current!;
+    const forward = step > from;
+    const entering = deck.children[forward ? step + 1 : step] as HTMLElement;
+    entering.focus({ preventScroll: true });
+    if (!old) return;
+
+    const leaving = deck.children[forward ? from : from + 1];
+    const shared = deck.children[Math.max(step, from)] as HTMLElement;
+    const left = deck.children[step].getBoundingClientRect();
+    const right = deck.children[step + 1].getBoundingClientRect();
+    const distance = right.left - left.left;
+    const extra = right.width - left.width;
+    const { copy } = old;
+    Object.assign(copy.style, { left: shared.offsetLeft + "px", width: old.width + "px" });
+    deck.append(copy);
+    copy.querySelectorAll(".scroll").forEach((node, i) => node.scrollTop = old.scroll[i]);
+
+    const timing = { duration: 480, easing: "cubic-bezier(.32,.04,.22,1)", fill: "both" } as const;
+    const slide = (node: Element, x: number) => node.animate([{ transform: "translateX(" + x + "px)" }, { transform: "none" }], timing);
+    const wide = forward ? copy : shared;
+    const narrow = forward ? shared : copy;
+    narrow.style.zIndex = "1";
+    const edge = [{ clipPath: "inset(0)" }, { clipPath: "inset(0 " + extra + "px 0 0)" }];
+    // 题字随纸走，容易换行的正文和页脚先淡出，避免新旧文字叠印。
+    const text = wide.querySelectorAll(":scope > :not(.codex__head,.journal-head), .journal-head span, .byline");
+    const fade = (node: Element, show: boolean) => node.animate(
+      { opacity: show ? [0, 1] : [1, 0] }, { duration: show ? 175 : 120, delay: show ? 120 : 0, fill: "both" });
+    const animations = [
+      slide(leaving, forward ? distance : -distance - extra),
+      slide(entering, forward ? distance + extra : -distance),
+      slide(shared, forward ? distance : -distance),
+      slide(copy, forward ? distance : -distance),
+      wide.animate(forward ? edge : edge.reverse(), timing),
+      ...Array.from(text, node => fade(node, !forward)),
+      fade(narrow, forward),
+    ];
+    const finish = () => {
+      this.stop = () => {};
+      animations[0].onfinish = null;
+      copy.remove();
+      narrow.style.removeProperty("z-index");
+      animations.forEach(a => a.cancel());
+    };
+    this.stop = finish;
+    animations[0].onfinish = finish;
+  }
+
+  render() {
+    const { step, children } = this.props;
+    return <div className="codex__body deck" data-pair={pairs[step]} ref={this.deck}
+      style={{ "--step": step } as CSSProperties}>{children}</div>;
+  }
+}
+
 function Deck({ path, data, levelId }: {
   path: string; data: ChallengeContext; levelId?: string;
 }) {
@@ -250,8 +278,6 @@ function Deck({ path, data, levelId }: {
   const navigate = useNavigate();
   const pair = params.get("pair");
   const step = pair && pairs.includes(pair) ? pairs.indexOf(pair) : levelId ? 0 : 1;
-  const deck = useRef<HTMLDivElement>(null);
-  const prior = useRef(step);
   const [index, pick] = useState(0);
   const known = new Map(data.my_progress?.cracked_cards.map((c) => [c.index, c]));
   const cards = Array.from({ length: data.roster.ability_count }, (_, i) =>
@@ -259,20 +285,19 @@ function Deck({ path, data, levelId }: {
   const selection = { cards, selected: cards[index] ? index : 0, pick };
   const pending = data.my_challenges.find((r) => isInProgress(r.status))?.id;
 
-  useLayoutEffect(() => {
-    if (!deck.current || prior.current === step) return;
-    const target = step > prior.current ? step + 1 : step;
-    prior.current = step;
-    (deck.current.children[target] as HTMLElement).focus({ preventScroll: true });
-  }, [step]);
-
   function go(next: number) {
     if (next === 2 && pending) return navigate(`${path}/battle?run=${pending}`);
     setParams({ pair: pairs[next] }, { preventScrollReset: true });
   }
 
   const sheets = [
-    <Scene key="scene" scene={data.scenario} />,
+    <SceneRules key="scene" scene={data.scenario}>
+      <div className="codex__head">
+        <h1>{data.scenario.name}</h1>
+        <SealStamp char={Array.from(data.scenario.name).at(-1)!} className="codex__seal" />
+      </div>
+      <div className="passage scroll" tabIndex={0} aria-label="背景">{data.scenario.background}</div>
+    </SceneRules>,
     <OpponentCard key="opponent" roster={data.roster} level={!!levelId} {...selection} active={step !== 0} go={go} />,
     <Journal key="journal" data={data} {...selection} path={path} pending={pending} go={go} writing={step === 2} />,
     <Draft key="draft" path={path} active={step === 2} pending={pending} />,
@@ -280,11 +305,12 @@ function Deck({ path, data, levelId }: {
   return <div className={"folio " + (levelId ? "cloud" : "river") + (data.scenario.background.length > 120 ? " extended" : "")}>
     <BackButton to={levelId ? "/levels" : `/scenarios/${data.scenario.slug}`} label={levelId ? "返回关卡列表" : "返回卷"} />
     <div className="deck-mask">
-      <div className="codex__body deck" data-pair={pairs[step]} ref={deck} style={{ "--step": step } as CSSProperties}>
+      <TurningDeck step={step}>
         {sheets.map((content, i) => <article key={i} tabIndex={-1} aria-label={titles[i]}
+          data-side={i <= step ? "left" : "right"}
           className={"codex__sheet " + ["scene", "opponent", "journal", "draft"][i]}
           inert={i < step || i > step + 1}>{content}</article>)}
-      </div>
+      </TurningDeck>
     </div>
   </div>;
 }
