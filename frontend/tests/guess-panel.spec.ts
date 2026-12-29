@@ -100,14 +100,14 @@ test("提交一次猜测，收起后继续轮询，结果和线索同步；检�
   await panel.getByRole("button", { name: "收起猜词" }).click();
   await expect.poll(server.finished, { timeout: 12000 }).toBe(true);
   expect(server.posts()).toBe(1);
-  await expect(page.locator(".columns")).toContainText(question);
+  await expect(page.locator(".journal-content.clues")).toContainText(question);
   await page.getByRole("button", { name: "道出猜测", exact: true }).click();
   await expect(panel.getByRole("region", { name: "本次猜词结果" })).toContainText("是");
   await expect(panel).toContainText("余 0 次");
   await expect(panel.getByRole("button", { name: "道出猜测" })).toBeDisabled();
   await panel.getByRole("button", { name: "检定看破" }).click();
   await expect(panel.getByRole("region", { name: "看破检定结果" }).getByRole("listitem", { name: "第 1 门奇术：看破", exact: true })).toBeVisible({ timeout: 12000 });
-  await expect(page.locator(".columns")).toContainText("借风");
+  await expect(page.locator(".journal-content.clues")).toContainText("借风");
   expect(server.verifies()).toBe(1);
   expect(server.posts()).toBe(1);
   await page.reload();
@@ -235,6 +235,7 @@ test("详情与记录页共享悬浮球位置、展开状态与草稿", async ({
   await page.keyboard.press("Enter");
   const panel = page.getByRole("dialog", { name: "道出猜测" });
   await panel.getByRole("textbox").fill("跨页保留的猜测");
+  await page.getByRole("tab", { name: "记录", exact: true }).click();
   await page.locator(".records a").first().click();
   await expect(page).toHaveURL(new RegExp(`${detailUrl}/records`));
   await expect(panel.getByRole("textbox")).toHaveValue("跨页保留的猜测");
@@ -277,6 +278,6 @@ test("乱序返回的配对固定落入对应气泡，线索与分词顺序一�
   const first = panel.locator(".guess-answers").first();
   await expect(first.getByRole("listitem", { name: "第 1 门奇术：是", exact: true })).toBeVisible({ timeout: 12000 });
   expect(await first.locator("li").evaluateAll((items) => items.map((item) => item.getAttribute("aria-label")))).toEqual(["第 1 门奇术：是", "第 2 门奇术：部分是", "第 3 门奇术：否", "第 4 门奇术：不确定"]);
-  await expect(page.locator(".columns .clue")).toHaveCount(1);
-  await expect(page.locator(".columns .clue")).toContainText("体型很大");
+  await expect(page.locator(".journal-content.clues .clue")).toHaveCount(1);
+  await expect(page.locator(".journal-content.clues .clue")).toContainText("体型很大");
 });

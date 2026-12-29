@@ -1,11 +1,16 @@
+import { useGuide } from "../guide/context";
 import { useState, type ReactNode } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import type { ScenarioDraft } from "../types";
 import "./SceneRules.css";
 
 export function SceneRules({ scene, children }: { scene: ScenarioDraft; children: ReactNode }) {
-  const [tab, setTab] = useState(0);
-  return <Tabs.Root className="deck-tabs scene-rules" value={String(tab)} onValueChange={(value) => setTab(Number(value))}>
+  const guide = useGuide();
+  const [tab, setTab] = useState(() => guide.step === "opponent" ? 1 : 0);
+  return <Tabs.Root className="deck-tabs scene-rules" value={String(tab)} onValueChange={value => {
+    setTab(Number(value));
+    if (guide.step === "victoryTab" && value === "1") guide.go("opponent");
+  }}>
     {children}
     <Tabs.List className="brush-tabs" aria-label="场景">
       <Tabs.Trigger value="0">规则</Tabs.Trigger>

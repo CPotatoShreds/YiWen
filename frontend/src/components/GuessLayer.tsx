@@ -1,3 +1,5 @@
+import { useGuide } from "../guide/context";
+import { BoatImage } from "./InkLandscape";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -32,7 +34,7 @@ function quietLevels(): string[] {
   }
 }
 
-/** 位于路由页面之外，同一刻印/关卡链路上共享悬浮球位置、窗口、轮次展示与草稿。 */
+/** 位于路由页面之外，同一刻印/篇目链路上共享悬浮球位置、窗口、轮次展示与草稿。 */
 export default function GuessLayer() {
   const { pathname } = useLocation();
   const rosterMatch = matchPath({ path: "/scenarios/:scenarioSlug/rosters/:rosterId", end: false }, pathname);
@@ -85,7 +87,7 @@ function GuessWindow({ path, level, data, reload, readError }: {
     },
   });
   const stateData = level ? undefined : state.data;
-  // 判定/检定状态变化后同步回读刻印/关卡上下文，让页面卡片与线索随之更新
+  // 判定/检定状态变化后同步回读刻印/篇目上下文，让页面卡片与线索随之更新
   useEffect(() => {
     if (state.data) void client.invalidateQueries({ queryKey: ["api", path], exact: true });
   }, [state.data, client, path]);
@@ -102,7 +104,8 @@ function GuessWindow({ path, level, data, reload, readError }: {
     !panel?.job && !quietLevels().includes(key));
   const [quiet, setQuiet] = useState(false);
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState("");
+  const guide = useGuide();
+  const [draft, setDraft] = useState<string>(() => guide.draft("guess"));
   const [selectedRound, setSelectedRound] = useState<string>();
   const [submittedText, setSubmittedText] = useState("");
   const [verification, setVerification] = useState<Omit<LocalVerification, "complete">>();
@@ -120,6 +123,15 @@ function GuessWindow({ path, level, data, reload, readError }: {
   const busy = Boolean(sending || pending);
   const writable = !allCracked && credits > 0 && Boolean(run || level);
   const canVerify = Boolean(run || level) && rounds.some((round) => !round.status || round.status === "complete");
+  useEffect(() => {
+    if (["guess", "submitGuess", "feedback"].includes(guide.step)) {
+      setOpen(true);
+      if (guide.step === "guess") guide.save("guess", draft);
+      if (canVerify && guide.step !== "feedback") guide.go("feedback");
+      else if (guide.step === "submitGuess" && !busy && !draft && !canVerify) guide.go("guess");
+    }
+    if (guide.step === "verify") setOpen(false);
+  }, [guide, draft, canVerify, busy]);
   const problem = error || readError || (!busy && panel?.error);
   const unavailable = level
     ? allCracked ? "已全部看破" : ""
@@ -212,11 +224,11 @@ function GuessWindow({ path, level, data, reload, readError }: {
   }
 
   return <>
-    <Dialog.Root open={open} onOpenChange={setOpen} modal={false}>
+    <Dialog.Root open={open} onOpenChange={value => { if (value || !guide.active) setOpen(value); }} modal={false}>
       <Dialog.Trigger className="guess-fab" style={floating.style} {...floating.handlers}
         data-dragging={floating.dragging} data-covered={floating.covered}
         aria-label="道出猜测" aria-describedby={hintId} aria-busy={busy}>
-        猜测
+        <BoatImage />
       </Dialog.Trigger>
       <span id={hintId} className="sr-only">可拖动；方向键调整位置，按 Enter 展开。</span>
       <Dialog.Portal>

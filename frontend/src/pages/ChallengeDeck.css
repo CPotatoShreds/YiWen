@@ -5,6 +5,8 @@
 .deck-mask {container-type:inline-size;overflow:clip; margin:-16px 0 -24px; padding:16px 0 24px}
 .folio .deck {
   --shift:calc(0px - var(--span) - var(--space));
+  --slot-height:54px;
+  --cracked-slot-height:64px;
   display:grid;
   grid-template-columns:var(--span) var(--wide) var(--wide) var(--wide);
   grid-template-rows:var(--leaf);
@@ -24,7 +26,6 @@
   background-color:var(--leaf-paper);
 }
 .deck .journal .deck-tabs {flex:1}
-.deck .journal .columns {grid-template-rows:minmax(0,1fr)}
 .deck .opponent .codex__slots {align-content:start}
 .deck .scroll,.deck textarea {
   overflow:auto;
@@ -34,13 +35,11 @@
   overscroll-behavior:contain;
 }
 .deck button:disabled {cursor:default}
-.deck .draft .journal-head a {display:flex;align-items:center;gap:3px;font:17px var(--title)}
-.deck .draft .journal-head a:hover {text-decoration:underline}
 .deck .draft .err {max-height:3lh}
 .deck .codex__head :is(h1,h2),.deck .byline {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .deck .byline {flex-shrink:2}
 .deck .scene h1 {min-width:0}
-.deck .columns :is(b,p,span) {overflow-wrap:anywhere}
+.deck .journal-content :is(b,p,span) {overflow-wrap:anywhere}
 .deck .scroll:focus-visible {outline:1px solid var(--cue);outline-offset:-1px}
 .deck h1 {font:700 clamp(38px,4.5vw,50px)/1.2 var(--title);letter-spacing:.04em}
 .deck .codex__seal {width:30px;height:30px;transform:rotate(-5deg)}
@@ -102,46 +101,63 @@
   .win-rate b {font-size:20px}
 }
 .deck .opponent .codex__bio {--reading-limit:3lh}
-.deck .opponent .codex__slot {min-height:54px; padding:8px 14px}
+.deck :is(.opponent .codex__slot,.edge-slot) {
+  height:var(--slot-height);min-height:var(--slot-height);
+  color:var(--text);background:#eaddca99;
+}
+.deck :is(.opponent .codex__slot,.edge-slot)[data-cracked=true] {
+  height:var(--cracked-slot-height);min-height:var(--cracked-slot-height);
+}
+.deck .opponent .codex__slot {padding:8px 14px}
+.deck .opponent .codex__slot-body b {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .deck .opponent .codex__slot-body small {white-space:nowrap}
-.deck .opponent .codex__slot[aria-pressed=true] {color:#942e21;background:#efd6c7}
-.deck .opponent .codex__slot[aria-pressed=true] small {color:#834135}
-.deck .opponent .codex__slot:is(:hover,:focus-visible) {background:#3c342d;color:#ffefd6}
-.deck .opponent .codex__slot:is(:hover,:focus-visible) small {color:#ffefd6}
+.deck :is(.opponent .codex__slot,.edge-slot):is([aria-pressed=true],:hover,:focus-visible) {background:#3c342d;color:#ffefd6}
+.deck .opponent .codex__slot:is([aria-pressed=true],:hover,:focus-visible) :is(small,.veiled) {color:inherit}
 .deck .opponent .veiled {font:15px var(--title);opacity:.85}
 .deck .opponent footer {min-height:46px}
 
 .journal-head {justify-content:space-between;gap:10px;flex:none}
 .journal-head>span {font:16px var(--title);color:#705941}
 
-.deck .journal .brush-tabs {justify-content:space-between;gap:0}
+.deck .journal .brush-tabs {justify-content:flex-start;gap:28px}
 .deck .journal .brush-tabs button {font-size:17px;padding-inline:6px}
-.columns {
-  display:grid;
+.edge-slots {
+  position:absolute;left:0;top:calc(50% - 14px);transform:translateY(-50%);
+  display:grid;gap:1px;z-index:1;
+}
+.edge-slot {
+  width:22px;padding:0;border:0;
+  clip-path:polygon(0 0,100% 0,60% 100%,0 100%);
+}
+.edge-slots ~ .deck-tabs .clues {padding-inline-start:8px}
+.journal-content {
   flex:1;
   min-height:0;
-  grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);
   margin-top:6px;
   font:16px/1.55 var(--title);
 }
-.columns h3 {margin-bottom:15px}
-.columns .clues {padding-right:clamp(12px,1.5vw,20px)}
-.columns .records {padding-left:clamp(12px,1.6vw,22px);border-left:1px solid var(--rule)}
-.columns .effect {font-size:17px;color:#43372c;margin-bottom:10px}
-.columns .empty {font:16px var(--title);color:var(--dim)}
-.columns .clue {justify-content:space-between;gap:9px;padding:12px 0;border-bottom:1px solid var(--rule)}
+.journal-content h3 {margin-bottom:15px}
+.journal-content .effect {font-size:17px;color:#43372c;margin-bottom:10px}
+.journal-content :is(.empty,.clue-empty) {font:16px var(--title);color:var(--dim)}
+.journal-content .clue {justify-content:space-between;gap:9px;padding:12px 0;border-bottom:1px solid var(--rule)}
 .clue b {font-size:14px;white-space:nowrap;color:#776343;font-weight:normal}
-.columns .yes {color:#285b44}
-.columns .no {color:var(--red)}
+.journal-content .yes {color:var(--success)}
+.journal-content .no {color:var(--red)}
+.record-row {display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--rule)}
 .records a {
   --bloom:#b647311a;
   position:relative;isolation:isolate;
-  width:100%;gap:10px;min-height:68px;
+  flex:1;min-width:0;gap:10px;min-height:68px;
   padding:8px 0;color:inherit;background:transparent;
-  border:none;border-bottom:1px solid var(--rule);text-align:left;font:17px var(--title)
+  border:none;text-align:left;font:17px var(--title)
 }
 .records a>span:first-child {font-weight:bold;flex:none}
-.records a>span:nth-child(2) {display:grid;gap:5px;min-width:0}
+.record-body {display:grid;flex:1;gap:5px;min-width:0}
+.record-meta {display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 10px}
+.record-strategy {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:15px/1.45 var(--title);color:var(--dim)}
+.record-reuse,.fighter-detail {flex:none;border:0;background:transparent;color:var(--red);font:16px var(--title);padding:6px}
+.record-reuse:not(:disabled):hover,.fighter-detail:not(:disabled):hover {background:#efd6c7}
+.record-reuse:disabled,.fighter-detail:disabled {opacity:.45}
 .records a svg {margin-left:auto;color:var(--red);flex:none}
 .records time {font:13px/1.4 Georgia,serif;letter-spacing:.025em;color:#705c46}
 .deck .draft .codex__list {
@@ -149,7 +165,9 @@
   flex:0 1 auto;max-height:216px;min-height:70px;gap:6px;padding:0
 }
 .deck .draft button.codex__item {padding:9px 18px;gap:10px;min-height:64px;width:100%}
-.deck .draft button.codex__item::before {inset:-5px 0}
+.deck .draft .fighter-row {display:flex;align-items:center;min-width:0}
+.deck .draft .fighter-row .codex__item {flex:1;min-width:0}
+.deck .draft .fighter-detail {display:grid;place-items:center;width:32px;min-height:36px}
 .draft .codex__item-body {gap:4px}
 .draft .codex__item-name {font-size:19px}
 .draft .codex__item-meta {font-size:13px}
@@ -165,6 +183,8 @@
 }
 @media (max-width:760px) {
   .folio .deck {
+    --slot-height:39px;
+    --cracked-slot-height:52px;
     grid-template-columns:minmax(0,1fr);
     grid-template-rows:repeat(4,var(--leaf));
     height:calc(2 * var(--leaf) + var(--space));
@@ -186,19 +206,20 @@
   .deck .opponent .codex__view {width:100%;gap:9px}
   .deck .opponent .codex__bio {--reading-limit:2lh;font-size:15px;line-height:1.55}
   .deck .opponent .codex__section {gap:5px}
-  .deck .opponent .codex__slot {min-height:39px;padding:4px 12px}
+  .deck .opponent .codex__slot {padding:4px 12px}
+  .edge-slot {width:18px}
   .deck .opponent .codex__slot-body b {font-size:16px}
   .deck .opponent .codex__slot-body small {font-size:12px}
   .deck .opponent .codex__section {width:90%}
   .deck footer .btn {font-size:17px;min-height:38px;min-width:96px;padding:6px 15px}
   .deck .opponent footer {min-height:0}
   .deck .opponent footer:empty {display:none}
-  .deck .columns {margin:3px 0;font-size:15px}
-  .columns h3 {font-size:17px;margin-bottom:6px}
-  .columns .effect {font-size:15px}
+  .deck .journal-content {margin:3px 0;font-size:15px}
+  .journal-content h3 {font-size:17px;margin-bottom:6px}
+  .journal-content .effect {font-size:15px}
   .records a {font-size:16px;min-height:55px;gap:5px}
   .records time {font-size:12px}
-  .columns .clue {gap:4px;padding:8px 0}
+  .journal-content .clue {gap:4px;padding:8px 0}
   .deck .draft .codex__list {gap:2px;max-height:151px;min-height:51px}
   .deck .draft button.codex__item {min-height:47px;padding:4px 16px}
   .draft .codex__item-name {font-size:16px}
@@ -225,18 +246,18 @@
 .deck .clues .effect {text-wrap:balance}
 
 .extended .deck .passage {max-height:4lh}
-.deck .journal .columns {padding-bottom:4px}
-.deck .journal .records {border-image:linear-gradient(to bottom,var(--rule) 52%,transparent) 1}
+.deck .journal .journal-content {padding-bottom:4px}
 @media(max-width:760px) {
   .deck .journal .journal-head h2 {font-size:24px}
   .deck .journal-head>span {font-size:14px}
 
-  .deck .journal .columns {padding-bottom:8px}
+  .deck .journal .journal-content {padding-bottom:8px}
   .deck .journal .brush-tabs button {font-size:15px}
   .deck .scene .passage {max-height:5lh}
 }
 @media(min-width:761px) and (max-height:835px) {
-  .deck .opponent .codex__slot {min-height:50px;padding-block:6px}
+  .folio .deck {--slot-height:50px;--cracked-slot-height:60px}
+  .deck .opponent .codex__slot {padding-block:6px}
   .deck article.codex__sheet {gap:15px;--bottom:22px;padding-bottom:var(--bottom)}
   .deck .opponent .codex__view {gap:14px}
   .folio .deck .opponent::after {height:21%}
@@ -265,24 +286,19 @@
   .folio .deck .opponent[data-side="right"] .codex__bio {max-width:calc(var(--wide-measure) * .85);text-wrap:pretty}
   .folio .deck .opponent .codex__section {width:calc(55% + var(--measure) * .25)}
 
-  .folio .columns {grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
-  .columns .clue {min-height:58px; padding-block:7px}
-  .columns .clue span {text-wrap:balance;line-height:1.4;max-width:calc(var(--measure) * .52 - clamp(12px,1.5vw,20px) - 51px)}
-  .columns .effect {max-width:calc(var(--measure) * .51 - 15px)}
+  .journal-content .clue {min-height:58px; padding-block:7px}
+  .journal-content .clue span {text-wrap:pretty;line-height:1.4}
   .deck .journal-head h2 {white-space:nowrap}
 
 }
 @media(min-width:761px) and (max-width:900px) {
   .deck .journal-head h2 {font-size:26px}
   .deck .journal-head span {font-size:14px}
-  .deck .journal .columns {font-size:15px}
-  .deck .journal .columns h3 {font-size:17px}
-  .deck .journal .columns time {font-size:12px}
-  .deck .journal .records {padding-left:10px}
+  .deck .journal .journal-content {font-size:15px}
+  .deck .journal .journal-content h3 {font-size:17px}
+  .deck .journal .journal-content time {font-size:12px}
   .deck .journal .records a {font-size:16px;gap:5px}
-  .deck .journal .clues {padding-right:10px}
   .deck .journal .brush-tabs button {font-size:16px}
-  .deck .columns .clue {gap:4px}
-  .deck .columns .clue span {max-width:calc(var(--measure) * .52 - 56px)}
+  .deck .journal-content .clue {gap:4px}
   .deck .scene .passage {max-height:5lh;line-height:1.73}
 }

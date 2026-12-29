@@ -1,3 +1,4 @@
+import { useGuide } from "../guide/context";
 import { useQuery } from "@tanstack/react-query";
 import { scenarioQuery } from "../scenarioQueries";
 import { useEffect, useState } from "react";
@@ -40,6 +41,10 @@ export default function ScenarioBattle() {
   const currentId = context?.my_challenges.find(item => item.id === requested)?.id;
   const { data: challenge, error: readError, refetch: refreshRun } = useChallenge(currentId);
   const runStatus = challenge?.status;
+  const guide = useGuide();
+  useEffect(() => {
+    if (guide.step === "battle" && (runStatus === "won" || runStatus === "lost")) guide.go("ask");
+  }, [runStatus, guide]);
   const streaming = runStatus === "resolving";
   const [streamStage, setStage] = useState<Stage>("thinking");
   const stage = !challenge ? "loading" : streaming ? streamStage : "result";
@@ -173,7 +178,7 @@ export default function ScenarioBattle() {
 
   return (
     <section className="panel world-story scenario-challenge is-book">
-      <BackButton to={backHref} label={levelId ? "返回关卡" : "退出并返回刻印详情"} />
+      <BackButton to={backHref} label={levelId ? "返回篇目" : "退出并返回刻印详情"} />
       <header className="scenario-challenge__masthead">
         <div>
           <h1>{bookScenario.name}</h1>
@@ -204,7 +209,7 @@ export default function ScenarioBattle() {
           unlocked={!!challenge?.god_unlocked}
           emptyText=""
           runningHead={{ left: bookScenario.name, right: trial ? "异闻录试炼" : "" }}
-          folio={{ left: levelId ? "关卡模式" : "小天下集", right: trial ? "— 试 —" : "" }}
+          folio={{ left: levelId ? "入世集" : "小天下集", right: trial ? "— 试 —" : "" }}
         />}
         {adjourn && (
           <aside
@@ -224,7 +229,7 @@ export default function ScenarioBattle() {
               </button>
               <Link className="btn btn-ghost" to={backHref}>
                 <ChevronLeftIcon size={14} />
-                {levelId ? "返回关卡" : "返回"}
+                {levelId ? "返回篇目" : "返回"}
               </Link>
             </div>
           </aside>

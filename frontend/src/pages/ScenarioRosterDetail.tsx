@@ -1,4 +1,5 @@
-import { Component, createRef, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useGuide } from "../guide/context";
+import { Component, useEffect, createRef, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -33,6 +34,7 @@ export type ChallengeContext = {
 };
 
 type Selection = { cards: GuessCard[]; selected: number; pick: (i: number) => void };
+type JournalTab = "clues" | "records";
 
 const digits = ["一", "二", "三", "四"];
 const ordinal = (i: number) => `第${digits[i]}门`;
@@ -56,6 +58,7 @@ function OpponentCard({ level, roster, cards, selected, pick, go, active }: Sele
         </div>
         <div className="codex__slots" role="group" aria-label="装配奇术">
           {cards.map((card, i) => <button key={card.index} className="codex__slot" aria-pressed={i === selected}
+            data-cracked={card.cracked} title={card.cracked ? card.name : undefined}
             onClick={() => pick(i)}>
             <span className="codex__slot-body">
               <b>{card.cracked ? card.name : ordinal(i)}</b>
@@ -78,8 +81,9 @@ function OpponentCard({ level, roster, cards, selected, pick, go, active }: Sele
   </>;
 }
 
-function Journal({ data, cards, selected, pick, path, go, writing, pending }: Selection & {
+function Journal({ data, cards, selected, pick, path, go, writing, pending, tab, setTab, reuse }: Selection & {
   data: ChallengeContext; path: string; go: (next: number) => void; writing: boolean; pending?: string;
+  tab: JournalTab; setTab: (tab: JournalTab) => void; reuse: (run: ScenarioHistoryItem) => void;
 }) {
   const runs = data.my_challenges;
   const card = cards[selected];
@@ -90,38 +94,48 @@ function Journal({ data, cards, selected, pick, path, go, writing, pending }: Se
       <h2>线索与记录</h2>
       <span>已看破 {cards.filter((c) => c.cracked).length} / {cards.length}</span>
     </div>
-    <Tabs.Root className="deck-tabs" value={String(selected)} onValueChange={(value) => pick(Number(value))}>
-      <Tabs.List className="brush-tabs" aria-label="奇术线索">
-        {cards.map((_, i) => <Tabs.Trigger key={i} value={String(i)}>{ordinal(i)}</Tabs.Trigger>)}
+    {writing && tab === "clues" && cards.length > 1 && <div className="edge-slots" role="group" aria-label="切换奇术">
+      {cards.map((item, i) => <button key={item.index} className="edge-slot" aria-pressed={i === selected}
+        data-cracked={item.cracked}
+        aria-label={item.cracked ? `${ordinal(i)}：${item.name}（已看破）` : `${ordinal(i)}：未看破`}
+        title={item.cracked ? item.name : ordinal(i)} onClick={() => pick(i)} />)}
+    </div>}
+    <Tabs.Root className="deck-tabs" value={tab} onValueChange={(value) => setTab(value as JournalTab)}>
+      <Tabs.List className="brush-tabs" aria-label="线索与记录">
+        <Tabs.Trigger value="clues">线索</Tabs.Trigger>
+        <Tabs.Trigger value="records">记录</Tabs.Trigger>
       </Tabs.List>
-      <div className="columns">
-        <Tabs.Content key={selected} value={String(selected)} tabIndex={0}
-          className="clues scroll enter">
-          <h3>{card?.cracked ? card.name : "奇术线索"}</h3>
+      <Tabs.Content value="clues" className="journal-content clues scroll">
+        <div key={selected} className="enter">
+          {card?.cracked && <h3>{card.name}</h3>}
           {card?.cracked && <p className="effect">{card.effect}</p>}
           {!card?.cracked && card?.missing && <p className="effect">{card.missing}</p>}
           {clues.map((c, i) => <div className="clue" key={i}>
             <span>{c.text}</span>
             <b className={c.verdict === "是" ? "yes" : c.verdict === "否" ? "no" : ""}>{c.verdict}</b>
           </div>)}
-          {!clues.length && !card?.missing && <p className="empty">暂无线索</p>}
-        </Tabs.Content>
-        <section className="records scroll">
-          <h3>往期记录</h3>
-          {runs.map((run) => {
-            const live = isInProgress(run.status);
-            return <Link key={run.id} to={`${path}/${live ? "battle" : "records"}?run=${run.id}`}>
+          {!clues.length && !card?.missing && <p className="clue-empty">暂无</p>}
+        </div>
+      </Tabs.Content>
+      <Tabs.Content value="records" className="journal-content records scroll enter">
+        {runs.map((run) => {
+          const live = isInProgress(run.status);
+          return <div className="record-row" key={run.id}>
+            <Link className="ink-slat" to={`${path}/${live ? "battle" : "records"}?run=${run.id}`}>
               <span className={run.won ? "yes" : run.won === false ? "no" : ""}>
                 {live ? "推演中" : run.status === "failed" ? "未成卷" : run.won ? "胜" : "负"}
               </span>
-              <span><b>{run.challenger_character_name}</b>
+              <span className="record-body"><span className="record-meta"><b>{run.challenger_character_name}</b>
                 <time>{formatShortDateTime(run.created_at)}</time></span>
+                <span className="record-strategy">{run.strategy || "未填写策略"}</span></span>
               <ChevronRightIcon size={14} />
-            </Link>;
-          })}
-          {!runs.length && <p className="empty">暂无记录</p>}
-        </section>
-      </div>
+            </Link>
+            <button className="record-reuse" disabled={!!pending || !run.challenger_character_id}
+              onClick={() => reuse(run)} title={pending ? "请先完成当前对局" : !run.challenger_character_id ? "原奇人已不存在" : "将本局奇人与策略填入起笔页"}>复用</button>
+          </div>;
+        })}
+        {!runs.length && <p className="clue-empty">暂无</p>}
+      </Tabs.Content>
     </Tabs.Root>
     <footer className="page-actions">
       <button className="btn btn-ghost" inert={!writing} onClick={() => go(1)}><ChevronLeftIcon size={16} />返回</button>
@@ -130,19 +144,20 @@ function Journal({ data, cards, selected, pick, path, go, writing, pending }: Se
   </>;
 }
 
-function Draft({ path, active, pending }: {
-  path: string; active: boolean; pending?: string;
+function Draft({ path, active, pending, chosen, choose, strategy, setStrategy, inspect }: {
+  path: string; active: boolean; pending?: string; chosen: string; choose: (id: string) => void;
+  strategy: string; setStrategy: (text: string) => void; inspect: (id: string, actorId: string) => void;
 }) {
   const { levelId, scenarioSlug, rosterId } = useParams();
   const navigate = useNavigate();
   const { state } = useLocation();
-  const [chosen, choose] = useState<string>(state?.characterId ?? "");
-  const [strategy, setStrategy] = useState<string>(state?.strategy ?? "");
   const [error, setError] = useState<string>(state?.error ?? "");
   const [busy, setBusy] = useState(false);
+  const guide = useGuide();
   const submission = useRef<{ actor: string; text: string; id: string } | null>(null);
   const fighters = useFighters(active);
-  const actor = fighters.available.find(c => c.id === chosen) ?? fighters.available[0];
+  const actor = chosen ? fighters.available.find(c => c.id === chosen) : fighters.available[0];
+  const unavailable = !!chosen && !!fighters.characters.data && !actor;
 
   async function begin() {
     if (busy) return;
@@ -158,7 +173,8 @@ function Draft({ path, active, pending }: {
       const run = levelId ? (await api<{ id: string }>(`${path}/challenges`, {
         method: "POST", body: JSON.stringify({ character_id: actor.id, strategy: text, request_id: id }),
       })).id : await startScenarioChallenge(rosterId!, actor.id, text, id);
-      if (levelId) navigate(`/levels/${levelId}/battle?run=${run}`);
+      if (guide.step === "launch") guide.go("battle", path + "/battle?run=" + run);
+      else if (levelId) navigate(`/levels/${levelId}/battle?run=${run}`);
       else navigate(`/scenarios/${scenarioSlug}/rosters/${rosterId}/battle?run=${run}`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "推演启动失败");
@@ -169,9 +185,10 @@ function Draft({ path, active, pending }: {
   return <>
     <div className="journal-head">
       <h2>出战奇人</h2>
-      <Link to={levelId ? `/yiwenlu?level=${levelId}` : "/yiwenlu"}>异闻录 <ChevronRightIcon size={14} /></Link>
     </div>
-    <FighterList fighters={fighters} selected={actor?.id} choose={choose} busy={busy} />
+    <FighterList fighters={fighters} selected={actor?.id} choose={choose} busy={busy}
+      inspect={(id) => inspect(id, actor?.id ?? chosen)} />
+    {unavailable && <p className="err" role="alert">原奇人已不可出战，请重新选择。</p>}
     <StrategyField value={strategy} change={setStrategy} busy={busy} placeholder="写下临阵策略" />
     {error && <p className="err scroll" role="alert">{error}</p>}
     <footer><button className="btn btn-primary" disabled={busy || (!actor && !pending)} onClick={begin}>
@@ -276,9 +293,20 @@ function Deck({ path, data, levelId }: {
 }) {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
+  const { state } = useLocation();
   const pair = params.get("pair");
   const step = pair && pairs.includes(pair) ? pairs.indexOf(pair) : levelId ? 0 : 1;
-  const [index, pick] = useState(0);
+  const [index, pick] = useState<number>(state?.clueIndex ?? 0);
+  const guide = useGuide();
+  const [tab, setTab] = useState<JournalTab>(state?.journalTab ?? (guide.step === "cluesTab" ? "records" : "clues"));
+  const [chosen, choose] = useState<string>(state?.characterId ?? "");
+  const [strategy, setStrategy] = useState<string>(() => state?.strategy ?? guide.draft("strategy"));
+  useEffect(() => {
+    if (guide.step === "strategy") guide.save("strategy", strategy);
+    if (guide.step === "launch" && data.my_challenges.length) {
+      guide.go("battle", path + "/battle?run=" + data.my_challenges[0].id);
+    }
+  }, [guide, strategy, data.my_challenges, path]);
   const known = new Map(data.my_progress?.cracked_cards.map((c) => [c.index, c]));
   const cards = Array.from({ length: data.roster.ability_count }, (_, i) =>
     known.get(i + 1) ?? { index: i + 1, cracked: false });
@@ -290,6 +318,24 @@ function Deck({ path, data, levelId }: {
     setParams({ pair: pairs[next] }, { preventScrollReset: true });
   }
 
+  function reuse(run: ScenarioHistoryItem) {
+    if (pending || !run.challenger_character_id) return;
+    choose(run.challenger_character_id);
+    setStrategy(run.strategy ?? "");
+    go(2);
+  }
+
+  function inspect(id: string, actorId: string) {
+    if (levelId && guide.step === "inspectFighter") {
+      guide.go("fighterInfo", "/yiwenlu/characters/" + id + "?" + new URLSearchParams({ level: levelId }));
+      return;
+    }
+    navigate(`/yiwenlu/characters/${id}`, { state: {
+      from: { pathname: path, search: "?pair=34" },
+      draft: { characterId: actorId, strategy, clueIndex: selection.selected, journalTab: tab },
+    } });
+  }
+
   const sheets = [
     <SceneRules key="scene" scene={data.scenario}>
       <div className="codex__head">
@@ -298,12 +344,17 @@ function Deck({ path, data, levelId }: {
       </div>
       <div className="passage scroll" tabIndex={0} aria-label="背景">{data.scenario.background}</div>
     </SceneRules>,
-    <OpponentCard key="opponent" roster={data.roster} level={!!levelId} {...selection} active={step !== 0} go={go} />,
-    <Journal key="journal" data={data} {...selection} path={path} pending={pending} go={go} writing={step === 2} />,
-    <Draft key="draft" path={path} active={step === 2} pending={pending} />,
+    <OpponentCard key="opponent" roster={data.roster} level={!!levelId} {...selection} pick={(i) => { pick(i); setTab("clues"); }} active={step !== 0} go={go} />,
+    <Journal key="journal" data={data} {...selection} path={path} pending={pending} go={go} writing={step === 2} tab={tab} setTab={value => {
+      setTab(value);
+      if (guide.step === "recordsTab" && value === "records") guide.go("cluesTab");
+      if (guide.step === "cluesTab" && value === "clues") guide.go("prepare");
+    }} reuse={reuse} />,
+    <Draft key="draft" path={path} active={step === 2} pending={pending} chosen={chosen} choose={choose}
+      strategy={strategy} setStrategy={setStrategy} inspect={inspect} />,
   ];
   return <div className={"folio " + (levelId ? "cloud" : "river") + (data.scenario.background.length > 120 ? " extended" : "")}>
-    <BackButton to={levelId ? "/levels" : `/scenarios/${data.scenario.slug}`} label={levelId ? "返回关卡列表" : "返回卷"} />
+    <BackButton to={levelId ? "/levels" : `/scenarios/${data.scenario.slug}`} label={levelId ? "返回入世集" : "返回卷"} />
     <div className="deck-mask">
       <TurningDeck step={step}>
         {sheets.map((content, i) => <article key={i} tabIndex={-1} aria-label={titles[i]}
