@@ -2,6 +2,7 @@ services:
   db:
     image: postgres:16-alpine
     container_name: ynfight-postgres
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ynfight
       POSTGRES_PASSWORD: ynfight
@@ -19,6 +20,7 @@ services:
   redis:
     image: redis:7-alpine
     container_name: ynfight-redis
+    restart: unless-stopped
     # SSE 临时快照与事件。
     command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
     ports:
@@ -31,6 +33,7 @@ services:
 
   llm-limit-redis:
     image: redis:7-alpine
+    restart: unless-stopped
     command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
     ports:
       - "127.0.0.1:6382:6379"
@@ -43,6 +46,7 @@ services:
   llm-gateway:
     build: ./gateway
     image: ynfight-llm-gateway:local
+    restart: unless-stopped
     stop_grace_period: 145s
     env_file:
       - path: .env.gateway
