@@ -1,0 +1,251 @@
+.cover-preview {
+  --paper:var(--surface);
+  --text:#292b29;
+  --dim:#545953;
+  --mark:#a53528;
+  --shade:0 10px 24px -19px #27342e63;
+  --hand:"STXingkai","华文行楷",var(--font-seal);
+}
+.cover-preview .container { padding-bottom:124px }
+/* 旧「落笔」仅保留在预览里。 */
+article.volume-cover {
+  align-items:center; text-align:center;
+  padding:clamp(23px,2.5vw,36px); padding-bottom:40px;
+}
+article.volume-cover h2 {
+  position:relative;
+  padding:0 .2em;
+  font:400 clamp(34px,3.3vw,40px)/1.28 var(--hand);
+  letter-spacing:.04em;
+}
+article.volume-cover h2::after {
+  content:"";
+  position:absolute;
+  inset:auto 0 4px;
+  height:18px;
+  z-index:-1;
+  background:#b7352433;
+  mask:var(--ink-stroke) center/100% 100% no-repeat;
+  transform:rotate(-4deg);
+  transition:transform var(--dur-base) var(--ease);
+}
+@media(prefers-reduced-motion:no-preference) {
+  article.volume-cover:is(:hover,:focus-visible) h2::after { transform:rotate(-1deg) scale(1.1,1.6) }
+}
+@media(max-width:840px) {
+  .volume-gallery article.volume-cover { padding:22px 26px 29px }
+}
+.proof-controls {
+  position:fixed; bottom:20px; left:50%; transform:translateX(-50%); z-index:2;
+  display:flex; justify-content:center; align-items:center; flex-wrap:wrap;
+  width:max-content; max-width:96vw; padding:4px;
+  background:var(--paper); box-shadow:0 4px 28px #24262224;
+}
+.proof-controls div { display:flex; align-items:center }
+.proof-controls div+div::before { content:""; height:18px; width:1px; margin:0 8px; background:#252c282e }
+.proof-controls :is(button,a) {
+  display:grid; place-items:center; border:0; color:var(--dim); background:none;
+  cursor:pointer; font:15px var(--font-body); min-height:44px; padding:0 15px; white-space:nowrap;
+}
+.proof-controls :is(button,a):not([aria-pressed=true]):hover { color:var(--mark) }
+.proof-controls [aria-pressed=true] { background:var(--text); color:white }
+.proof-controls [aria-current] { color:var(--mark); font-weight:700 }
+.proofs {
+  margin:36px auto 0; width:100%; max-width:960px;
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(16px,2vw,24px);
+}
+.proofs--volumes { max-width:none }
+.proof {
+  position:relative; isolation:isolate; display:flex; flex-direction:column; align-items:start;
+  padding:clamp(23px,2.5vw,36px); text-align:left;
+  font:18px/1.55 var(--font-seal); color:var(--text); overflow-wrap:anywhere;
+  background:var(--paper); box-shadow:var(--shade);
+  transition:transform var(--dur-base) var(--ease),color var(--dur-fast);
+}
+.proof h2 { font:700 clamp(32px,3.2vw,42px)/1.25 var(--font-seal); letter-spacing:.04em }
+.proof span { margin-top:10px; color:var(--dim) }
+.proof p { font:17px/1.85 var(--font-seal); margin-top:24px }
+.proof strong {
+  display:flex; align-items:center; gap:6px; margin-top:auto; padding-top:32px;
+  font-size:18px; color:var(--mark); letter-spacing:.08em;
+}
+.proofs--home strong::before {
+  content:""; height:1px; width:32px; background:currentColor; margin-right:-18px;
+  transform-origin:right; transition:transform var(--dur-base) var(--ease);
+}
+.proofs--home .proof:is(:hover,:focus-visible) strong::before { transform:scaleX(1.3) }
+.proof:is(:hover,:focus-visible) h2 { color:var(--mark) }
+@media(prefers-reduced-motion:no-preference) {
+  .proof:is(:hover,:focus-visible) { transform:translateY(-4px) }
+}
+
+/* 纸角翻起时露出下一页。 */
+[data-style=leaf] .proof {
+  --fold:38px;
+  background:linear-gradient(135deg,var(--paper) calc(100% - .7 * var(--fold)),transparent 0);
+  box-shadow:none; filter:drop-shadow(0 6px 8px #2129230e);
+}
+[data-style=leaf] .proof::after {
+  content:""; position:absolute; bottom:0; right:0; width:var(--fold); height:var(--fold);
+  background:linear-gradient(135deg,#e7e8e2 5%,#fff 49%,#dfe0d9 50%,#f4f5f0 55%,#fffdf9);
+  border-top-left-radius:45% 15%; box-shadow:-4px -4px 7px -5px #38393340;
+  transform-origin:bottom right; transition:transform var(--dur-base) var(--ease);
+}
+[data-style=leaf] .proof:is(:hover,:focus-visible)::after { transform:scale(1.23) }
+[data-style=leaf] .proofs--home .proof { padding-block:40px 28px }
+[data-style=leaf] .proofs--home strong { padding-top:44px }
+
+/* 题字旁的一笔朱砂沿字脚铺开。 */
+[data-style=stroke] .proof { align-items:center; text-align:center }
+[data-style=stroke] .proofs--home .proof { background:none; box-shadow:none }
+[data-style=stroke] .proof h2 { font:400 clamp(40px,4.4vw,60px)/1.28 var(--hand); position:relative }
+[data-style=stroke] .proof h2::after {
+  content:""; position:absolute; bottom:4px; left:-10%; width:120%; height:18px; z-index:-1;
+  background:#b7352433; mask:var(--ink-stroke) center/100% 100% no-repeat;
+  transform:rotate(-4deg); transition:transform var(--dur-base);
+}
+[data-style=stroke] .proof:is(:hover,:focus-visible) h2::after { transform:rotate(-1deg) scale(1.1,1.6) }
+[data-style=stroke] .proofs--home .proof { padding:22px 12px }
+[data-style=stroke] .proofs--home h2::before {
+  content:""; position:absolute; inset:-6% -26%; z-index:-1;
+  background:var(--paper); mask:var(--ink-stroke) center/100% 100% no-repeat;
+}
+[data-style=stroke] .proofs--home strong { display:none }
+
+/* 让三个入口共用一整片空白。 */
+[data-style=open] .proofs { gap:0 }
+[data-style=open] .proofs--home { margin-top:16px }
+[data-style=open] .proof {
+  align-items:center; text-align:center; background:none; box-shadow:none; padding-inline:20px;
+}
+[data-style=open] .proof+.proof::before {
+  content:""; position:absolute; left:0; top:12%; bottom:12%; width:1px;
+  background:linear-gradient(transparent,#2d342e50,transparent);
+}
+[data-style=open] .proof h2 { font-weight:400; letter-spacing:.12em }
+[data-style=open] .proof span { margin-top:16px }
+[data-style=open] .proofs--volumes { background:var(--paper); box-shadow:var(--shade) }
+[data-style=open] .proof p { text-align:left; max-width:15em }
+
+/* 用卷名首字的局部代替插图。 */
+[data-style=print] .proof {
+  overflow:hidden; clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%);
+  box-shadow:none; padding-inline:clamp(30px,3vw,42px);
+}
+[data-style=print] .proofs { gap:8px }
+[data-style=print] .proof::before {
+  content:attr(data-initial) / ""; position:absolute; z-index:-1; right:-.18em; top:-.12em;
+  font:clamp(172px,18vw,242px)/1 var(--hand); color:#2528250e;
+  transform:rotate(-12deg); transition:transform var(--dur-slow) var(--ease);
+}
+[data-style=print] .proof:is(:hover,:focus-visible)::before { transform:rotate(-6deg) translateX(-.05em) }
+[data-style=print] .proof:focus-visible { outline-offset:-12px }
+
+/* 透字卷形对照。封面继续裁切透字，页边在外层独立成形。 */
+[data-style=print] .proofs[data-edges] { gap:32px clamp(16px,2vw,24px) }
+.edge-option { display:flex; flex-direction:column; gap:14px; min-width:0 }
+.edge-option > span {
+  display:flex; align-items:center; justify-content:center; gap:4px;
+  font:700 20px/1.4 var(--font-seal); color:var(--text);
+}
+.edge-option:is(:hover,:focus-visible) > span { color:var(--mark) }
+.volume-edge {
+  position:relative; display:flex; flex:1; isolation:isolate;
+  --rule:0 1px 1px #39352e33;
+  --rest:0 12px 18px -9px #27241d42;
+}
+.volume-edge::before, .volume-edge::after {
+  content:""; position:absolute; z-index:-1; pointer-events:none;
+  background:var(--paper); box-shadow:var(--rule);
+}
+.volume-edge::before { box-shadow:var(--rule),var(--rest) }
+[data-style=print] .volume-edge .proof {
+  width:100%; clip-path:none; transform:none; box-shadow:var(--rule);
+  padding-inline:clamp(24px,2.6vw,36px);
+}
+.volume-edge h2 { text-wrap:balance }
+@media(prefers-reduced-motion:no-preference) {
+  .volume-edge { transition:transform var(--dur-base) var(--ease) }
+  .volume-edge:hover, .edge-option:is(:hover,:focus-visible) .volume-edge { transform:translateY(-4px) }
+}
+
+/* 横向收窄的两层页脚。 */
+[data-edge=stack] {
+  & .proof, &::before, &::after { border-radius:4px 8px 8px 4px }
+  &::before { inset:14px 8px -9px; background:#eae7de }
+  &::after { inset:8px 4px -5px; background:#f5f2ea }
+}
+
+/* 圆脊从左边连续包到底面，书口收在封面内。 */
+[data-edge=spine] {
+  & .proof {
+    border-radius:16px 5px 5px 13px;
+    background:linear-gradient(90deg,#38312830,transparent 7px,#fff9 10px,#6358440c 17px,transparent 23px),var(--paper);
+  }
+  &::before { inset:15px 0 -11px; background:#d1cdc2; border-radius:0 0 5px 16px }
+  &::after {
+    inset:16px 3px -9px 6px; border-radius:0 0 4px 10px;
+    background:linear-gradient(90deg,#413d3640,transparent 14px),
+      repeating-linear-gradient(0deg,#edeae2 0 2px,#d7d4ca 2px 3px);
+  }
+}
+
+/* 封面与内页沿右下角逐层抬起，左边仍对齐。 */
+[data-edge=arc] {
+  & .proof { border-radius:4px 18px 78% 4px / 5px 12px 30px 5px }
+  &::after {
+    inset:8px 2px -3px 0; border-radius:0 12px 69% 4px / 0 10px 19px 5px;
+    background:linear-gradient(175deg,#bebab1 82%,#f6f4ed 97%);
+  }
+  &::before {
+    inset:16px 5px -6px 1px; border-radius:0 8px 55% 4px / 0 8px 9px 5px;
+    background:linear-gradient(176deg,#bbb7ae 87%,#f4f2ec 99%);
+  }
+}
+
+/* 像目录一样沿同一条基线查阅。 */
+[data-style=index] .proofs { max-width:760px; grid-template-columns:1fr; gap:10px }
+[data-style=index] .proofs--volumes { max-width:960px }
+[data-style=index] .proof {
+  display:grid; grid-template-columns:auto 1fr auto; gap:0 26px; align-items:center;
+  padding:20px 32px;
+}
+[data-style=index] .proof h2 { font-size:32px }
+[data-style=index] .proof span { margin:0; font-size:17px; display:flex; align-items:center; gap:20px }
+[data-style=index] .proof span::after { content:""; height:1px; flex:1; background:#333a3124 }
+[data-style=index] .proof strong { padding:0; margin:0; grid-column:3; grid-row:1/-1 }
+[data-style=index] .proof p { grid-column:1/3; margin-top:10px; font-size:16px }
+[data-style=index] .proofs--volumes .proof { grid-template-rows:auto auto }
+
+@media(max-width:840px) {
+  .cover-preview .proof-controls { position:relative; order:-1; transform:none; left:auto; bottom:auto; margin:8px auto }
+  .cover-preview .container { padding-block:24px 40px }
+  .proofs { max-width:520px; grid-template-columns:minmax(0,1fr); gap:14px; margin-top:20px }
+  .proof { padding:22px 26px }
+  .cover-preview[data-style] .proofs--home .proof { padding:21px 24px }
+  [data-style=leaf] .proofs--home .proof { --fold:23px }
+  .proofs--home .proof h2 { font-size:28px }
+  .proofs--home .proof span { font-size:16px; margin-top:5px }
+  .proofs--home .proof strong { position:absolute; right:24px; top:50%; transform:translateY(-50%); padding:0 }
+  .proofs--home .proof strong::before { width:24px }
+  .proof p { margin-top:14px }
+  .proof strong { padding-top:18px }
+  [data-style=stroke] .proofs--home h2 { font-size:38px }
+  [data-style=open] .proof+.proof::before { left:10%; right:10%; top:0; height:1px; width:auto; background:linear-gradient(90deg,transparent,#2d342e50,transparent) }
+  [data-style=open] .proofs--home .proof { align-items:start }
+  [data-style=open] .proofs--home { background:var(--paper) }
+  [data-style=print] .proof::before { font-size:132px; right:48px }
+  [data-style=index] .proof { padding:18px; gap:0 8px; grid-template-columns:1fr auto }
+  [data-style=index] .proof span { grid-column:1; font-size:16px }
+  [data-style=index] .proofs--home span::after { display:none }
+  [data-style=index] .proof strong { grid-column:2; grid-row:1/3 }
+  [data-style=index] .proof p { grid-column:1/3 }
+  [data-style=index] .proofs--volumes .proof { grid-template-rows:auto auto auto }
+}
+@media(max-width:560px) {
+  .proof-controls :is(button,a) { padding:0 8px; font-size:14px }
+  .proof-controls div+div::before { margin:0 4px }
+}
+@media(max-width:355px) {
+  .proof-controls :is(button,a) { padding:0 5px; font-size:13px }
+}

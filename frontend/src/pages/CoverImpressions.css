@@ -1,0 +1,81 @@
+/* 轮廓、底层和磨损随卡面缩放，正文保持原字号。 */
+.binding.impression[data-binding] {
+  --base:#571812;
+  --dye:#9d241d;
+  --scuff:#ffcba05c;
+  --ghost:#4a040640;
+  --letter:#fff9ef;
+  --mark:#ffe3cb;
+  --shadow-color:#35161640;
+  transform:none;
+  &:has(.home-gate__choice) { --skew:0deg }
+  & > :is(.home-gate__choice,.volume-cover) {
+    background:none; box-shadow:none; overflow:visible;
+    color:var(--letter); padding:48px 12% 53px;
+  }
+  & .home-gate__choice {
+    justify-content:center; min-height:254px; padding:45px 13% 50px;
+    &::before { content:none }
+    & i { margin-top:0; padding-top:24px; color:var(--mark) }
+  }
+  & .home-gate__choice h2, & span { color:var(--letter) }
+  & strong, & :is(a,article):is(:hover,:focus-visible) h2 { color:var(--mark) }
+  & .volume-cover h2::after { background:var(--mark); opacity:.33 }
+  & :focus-visible { outline:2px solid var(--ink); outline-offset:3px }
+  & .print-face {
+    position:absolute; inset:0; z-index:-1; pointer-events:none;
+    width:100%; height:100%; overflow:visible;
+    filter:drop-shadow(0 9px 7px var(--shadow-color));
+    & text { font:258px var(--hand); fill:var(--ghost) }
+  }
+}
+.binding.impression:is([data-binding=frost],[data-binding=moon]) {
+  --dye:#f4f3ef; --base:#464342; --scuff:#ffffffbf;
+  --letter:#272424; --mark:var(--accent-strong); --ghost:#2d292522;
+  & .home-gate__choice h2 { color:var(--accent-strong) }
+  & .print-face rect { mix-blend-mode:difference; opacity:.5 }
+}
+.binding.impression[data-binding=stele] {
+  --base:#121111; --dye:#2c2a2a; --scuff:#d4cdc366; --ghost:#fff5e51f; --mark:#ffb8a0;
+  & > .volume-cover { padding-top:66px }
+}
+.binding.impression[data-binding=brush] {
+  --dye:#a12415; --ghost:#ffd1b12b; --shadow-color:transparent;
+  & > .volume-cover { padding:68px 13% 76px }
+  & .home-gate__choice { padding-bottom:62px }
+}
+.binding.impression:is([data-binding=moon],[data-binding=fanleaf]) {
+  & .home-gate__choice { align-items:center }
+  & > .volume-cover { padding:62px 16% 72px }
+  & .print-face text { font-size:217px }
+}
+.binding.impression[data-binding=moon] {
+  --base:#77736d; --dye:#efeeea;
+  & .home-gate__choice { padding-top:67px }
+  & .volume-cover h2 { max-width:94% }
+}
+.binding.impression[data-binding=fanleaf] {
+  --dye:#98251e; --ghost:#4306083b;
+  & .home-gate__choice { padding-bottom:63px }
+}
+@media(max-width:1000px) {
+  .binding.impression[data-binding] > .volume-cover {
+    padding-inline:12%;
+    & p { margin-top:16px }
+    & strong { padding-top:20px }
+  }
+  .binding.impression[data-binding=fanleaf] > .volume-cover { padding-inline:14% }
+  .binding.impression[data-binding=brush] > .volume-cover { padding-top:76px }
+  .binding.impression[data-binding=moon] > .volume-cover { padding-top:68px }
+}
+@media(max-width:840px) {
+  .binding.impression[data-binding] .home-gate__choice {
+    min-height:168px; padding:40px 17% 44px 12%;
+    & i { padding:0; right:13% }
+  }
+  .binding.impression:is([data-binding=moon],[data-binding=fanleaf]) .home-gate__choice {
+    align-items:center; padding-inline:10%; min-height:204px;
+    & i { top:auto; right:auto; bottom:24%; transform:translateY(50%) }
+  }
+  .binding.impression[data-binding=moon] .home-gate__choice { padding-top:52px }
+}

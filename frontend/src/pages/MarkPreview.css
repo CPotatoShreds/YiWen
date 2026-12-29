@@ -1,0 +1,39 @@
+.mark-preview { max-width:var(--width-page); font:18px/1.5 var(--font-seal) }
+.mark-preview header { display:flex; align-items:baseline; flex-wrap:wrap; gap:8px 24px; margin-bottom:20px }
+.mark-preview header span { color:var(--muted) }
+.mark-options {
+  display:grid;
+  grid-template-columns:repeat(6,1fr);
+  background:var(--leaf-paper);
+  margin-bottom:24px;
+}
+.mark-options button {
+  display:grid;
+  justify-items:center;
+  gap:12px;
+  position:relative;
+  padding:24px 0 16px;
+  font:inherit;
+  cursor:pointer;
+  border:0;
+  background:none;
+  color:var(--ink);
+}
+.mark-options button:is([aria-pressed=true],:hover) { color:var(--accent-strong) }
+.mark-options button[aria-pressed=true]::after {
+  content:"";
+  position:absolute;
+  bottom:6px;
+  width:2em;
+  height:4px;
+  background:var(--accent);
+  mask:var(--ink-stroke) center/100% 100% no-repeat;
+}
+@media(max-width:640px) {
+  .app-redesign .mark-preview { padding-block:24px }
+  .mark-preview header { gap:6px 14px; margin-bottom:12px }
+  .mark-preview header span { font-size:15px }
+  .mark-options { grid-template-columns:repeat(3,1fr); margin-bottom:14px }
+  .mark-options button { padding:12px 0 14px; gap:4px }
+  .mark-options svg { width:56px; height:56px }
+}

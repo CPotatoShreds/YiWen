@@ -1,0 +1,48 @@
+.ink-style-review { max-width: 1180px; margin: 0 auto; padding: 28px 24px 64px; color: var(--ink); }
+.ink-style-review header { margin-bottom: 28px; }
+.ink-style-review h1 { font: 700 28px var(--font-seal); }
+.ink-style-review header p { margin: 12px 0; color: var(--muted); }
+.ink-style-review__tools { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 22px; }
+.ink-style-review select { color: inherit; border: 1px solid var(--line-strong); padding: 6px 10px; background: var(--surface); }
+.ink-style-review__item { padding: 22px 24px; margin-bottom: 20px; background: var(--leaf-paper, #fcf3e6); border-top: 1px solid var(--line-strong); }
+.ink-style-review__heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px 20px; }
+.ink-style-review h2 { margin: 0; font: 700 21px var(--font-seal); }
+.ink-style-review__heading > span { color: var(--muted); font-size: 13px; }
+.ink-style-review__variants { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 14px 0 20px; }
+.ink-style-review__variants p { color: var(--muted); margin: 0 0 10px; font-size: 13px; }
+.ink-style-review__sample.codex__body { display: flex; align-items: center; min-height: 96px; height: auto; padding: 12px 0; }
+.ink-style-sample { position: relative; isolation: isolate; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; min-height: 56px; min-width: 144px; max-width: 100%; padding: 12px 24px; border: 0; color: #942e21; background: transparent; font: 700 21px var(--font-seal); cursor: pointer; }
+.ink-style-sample.is-wide { width: 100%; }
+.ink-style-sample small { font: 400 16px var(--font-seal); }
+.ink-style-sample--brush::before { content: ""; position: absolute; inset: -5px 0; z-index: -1; background: #b53a2529; mask: var(--ink-stroke) center/100% 100% no-repeat; }
+.ink-style-sample--brush.is-hover::before, .ink-style-sample--brush:hover::before { background: #ab38251a; }
+.ink-style-sample--brush.is-primary { color: #fff8ed; }
+.ink-style-sample--brush.is-primary::before { background: #b04730; }
+.ink-style-sample--brush.is-primary.is-hover::before { background: #9d3425; }
+.ink-style-sample--black { color: #ffefd6; background: #3c342d; clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); }
+.ink-style-review__choices { display: flex; flex-wrap: wrap; gap: 16px; border: 0; padding: 0; margin: 0; }
+.ink-style-review__choices legend { margin-bottom: 8px; font-size: 13px; color: var(--muted); }
+.ink-style-review__choices label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.ink-style-review input { accent-color: var(--accent); }
+@media(max-width: 640px) { .ink-style-review { padding: 20px 12px; } .ink-style-review__item { padding: 18px 14px; } .ink-style-review__variants { grid-template-columns: 1fr; gap: 20px; } }
+
+.ink-style-sample__identity { display: grid; text-align: left; flex: 1; min-width: 0; gap: 3px; }
+.ink-style-sample__identity b { font: 700 17px/1.35 var(--font-seal); }
+.ink-style-sample__identity small { font-size: 12px; }
+.ink-style-review .sample-codex-character .ink-style-sample,
+.ink-style-review .sample-codex-ability .ink-style-sample { width: 244px; max-width: 100%; }
+.ink-style-review .sample-level-row .ink-style-sample { display: grid; grid-template-columns: 5em minmax(0, 1fr) 18px; gap: 12px; min-height: 70px; text-align: left; }
+.ink-style-review .sample-level-row .ink-style-sample b { font: 700 23px var(--font-seal); }
+.ink-style-review .sample-level-row .ink-style-sample__ordinal { font-size: 17px; }
+.ink-style-review .sample-create .ink-style-sample { width: 244px; max-width: 100%; font-size: 17px; min-height: 43px; justify-content: center; }
+.ink-style-review .sample-start,
+.ink-style-review .sample-submit,
+.ink-style-review .sample-return { justify-content: flex-end; border-top: 1px solid var(--line-strong); }
+.ink-style-review .sample-start .ink-style-sample { width: 152px; min-width: 0; font-size: 19px; justify-content: center; }
+.ink-style-review .sample-submit .ink-style-sample { width: auto; min-width: 152px; font-size: 18px; justify-content: center; }
+.ink-style-review .sample-return .ink-style-sample { min-width: 96px; font-size: 17px; justify-content: center; }
+
+.ink-style-review .sample-record-row .ink-style-sample { flex-wrap: nowrap; min-height: 84px; text-align: left; }
+.ink-style-sample__verdict { font: 700 26px var(--font-seal); }
+.ink-style-sample__identity time { margin-left: 12px; font: 400 11px var(--font-seal); opacity: .72; }
+.ink-style-review .sample-record-row small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -6,6 +6,9 @@ import { ConfirmProvider } from "./components/ConfirmProvider";
 import AdminLayout from "./components/AdminLayout";
 import "./levels.css";
 
+const InkStyleReview = import.meta.env.DEV ? lazy(() => import("./pages/InkStyleReview")) : null;
+const CoverPreview = import.meta.env.DEV ? lazy(() => import("./pages/CoverPreview")) : null;
+const MarkPreview = import.meta.env.DEV ? lazy(() => import("./pages/MarkPreview")) : null;
 const GuideDemo = import.meta.env.DEV ? lazy(() => import("./guide/DemoPage")) : null;
 const Login = lazy(() => import("./pages/Login"));
 const Register = lazy(() => import("./pages/Register"));
@@ -117,6 +120,15 @@ function SessionRoutes() {
 }
 
 export default function App() {
+  if (MarkPreview && location.pathname === "/mark-preview") {
+    return <BrowserRouter><Suspense fallback={<AppLoading />}><MarkPreview /></Suspense></BrowserRouter>;
+  }
+  if (CoverPreview && location.pathname === "/cover-preview") {
+    return <BrowserRouter><Suspense fallback={<AppLoading />}><CoverPreview /></Suspense></BrowserRouter>;
+  }
+  if (InkStyleReview && location.pathname === "/ink-style-review") {
+    return <MemoryRouter><Suspense fallback={<AppLoading />}><InkStyleReview /></Suspense></MemoryRouter>;
+  }
   if (GuideDemo && location.pathname === "/guide-preview") {
     return <Suspense fallback={<AppLoading />}><GuideDemo /></Suspense>;
   }
