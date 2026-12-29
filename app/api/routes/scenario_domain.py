@@ -48,9 +48,15 @@ from app.services.scenario.views import (
     public_guess_rounds as _public_guess_rounds,
 )
 
-creator_router = APIRouter(prefix="/creator/scenarios", tags=["creator-scenario-rosters"])
+async def require_volumes(current: Annotated[User, Depends(get_current_user)], db: Annotated[AsyncSession, Depends(get_db)]):
+    if not await db.scalar(select(func.volumes_unlocked(current.id))):
+        raise HTTPException(403, "请先通过入世集前三篇")
+
+
+archive_router = APIRouter()
+creator_router = APIRouter(prefix="/creator/scenarios", tags=["creator-scenario-rosters"], dependencies=[Depends(require_volumes)])
 admin_router = APIRouter(prefix="/admin/scenarios", tags=["admin-scenarios"])
-public_router = APIRouter(prefix="/scenarios", tags=["scenarios"], dependencies=[Depends(get_current_user)])
+public_router = APIRouter(prefix="/scenarios", tags=["scenarios"], dependencies=[Depends(require_volumes)])
 
 
 async def _scenario_by_ref(db: AsyncSession, scenario_ref: str) -> Scenario | None:
@@ -140,6 +146,15 @@ async def _roster_abilities(db: AsyncSession, roster: ScenarioRoster) -> list:
     if roster.current_revision_id:
         return list((await db.execute(select(ScenarioRosterRevisionAbility).where(ScenarioRosterRevisionAbility.revision_id == roster.current_revision_id).order_by(ScenarioRosterRevisionAbility.position))).scalars())
     return list((await db.execute(select(ScenarioRosterAbility).where(ScenarioRosterAbility.roster_id == roster.id).order_by(ScenarioRosterAbility.position))).scalars())
+
+
+@archive_router.get("/auth/me/records")
+async def my_records(current: Annotated[User, Depends(get_current_user)], db: Annotated[AsyncSession, Depends(get_db)]):
+    query = select(ScenarioChallengeRun).where(
+        ScenarioChallengeRun.challenger_id == current.id,
+        ScenarioChallengeRun.scenario_snapshot["level_number"].as_integer().is_(None),
+    ).order_by(desc(ScenarioChallengeRun.created_at))
+    return {"my_challenges": [await _challenge_history_out(db, row) for row in (await db.scalars(query)).all()]}
 
 
 async def _challenge_history_out(db: AsyncSession, challenge: ScenarioChallengeRun) -> ScenarioChallengeHistoryOut:

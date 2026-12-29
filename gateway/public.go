@@ -240,6 +240,17 @@ func snapshot(scene object) object {
 	return fields
 }
 
+func requireVolumes(ctx context.Context, tx pgx.Tx, uid int64) error {
+	var unlocked bool
+	if err := tx.QueryRow(ctx, "SELECT volumes_unlocked($1)", uid).Scan(&unlocked); err != nil {
+		return err
+	}
+	if !unlocked {
+		return apiError{403, "请先通过入世集前三篇"}
+	}
+	return nil
+}
+
 func (s *server) retryChallenge(w http.ResponseWriter, r *http.Request, u identity) {
 	ctx, id := r.Context(), r.PathValue("id")
 	var input struct {
@@ -271,6 +282,11 @@ func (s *server) retryChallenge(w http.ResponseWriter, r *http.Request, u identi
 		}
 		if int64(num(c, "challenger_id")) != u.uid {
 			return apiError{403, "仅挑战者可重试"}
+		}
+		if obj(c, "scenario_snapshot")["level_number"] == nil {
+			if err := requireVolumes(ctx, tx, u.uid); err != nil {
+				return err
+			}
 		}
 		status := str(c, "status")
 		derived := obj(c, "derived")
@@ -386,6 +402,11 @@ func (s *server) createChallenge(w http.ResponseWriter, r *http.Request, u ident
 	}
 	var out object
 	err = pgx.BeginFunc(ctx, s.store.db, func(tx pgx.Tx) error {
+		if !level {
+			if err := requireVolumes(ctx, tx, u.uid); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", id); err != nil {
 			return err
 		}
@@ -498,6 +519,11 @@ func (s *server) command(w http.ResponseWriter, r *http.Request, u identity) {
 		c, err := one(ctx, tx, "SELECT to_jsonb(c) FROM scenario_challenge_runs c WHERE id=$1 FOR UPDATE", id)
 		if err != nil {
 			return err
+		}
+		if obj(c, "scenario_snapshot")["level_number"] == nil {
+			if err := requireVolumes(ctx, tx, u.uid); err != nil {
+				return err
+			}
 		}
 		out, err = beginGuess(ctx, tx, u.uid, c, p, data, verify)
 		return err

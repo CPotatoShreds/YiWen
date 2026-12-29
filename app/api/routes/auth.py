@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
-from sqlalchemy import select, text, update
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,7 +23,7 @@ from app.models.user import User
 from app.schemas.user import (
     ChangePasswordRequest,
     DeleteAccountRequest,
-    OnboardingUpdate,
+    GuideProgress,
     RefreshRequest,
     Token,
     UserLogin,
@@ -48,7 +48,7 @@ def session_expired() -> AppError:
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 @limiter.limit(settings.RATELIMIT_REGISTER)
 async def register(request: Request, response: Response, body: UserRegister, db: DB) -> User:
-    user = User(username=body.username, password_hash=await hash_password(body.password), onboarding_status="pending")
+    user = User(username=body.username, password_hash=await hash_password(body.password), guide={"step": "sail"})
     db.add(user)
     try:
         await db.flush()
@@ -73,7 +73,7 @@ async def login(request: Request, body: UserLogin, response: Response, db: DB) -
     if int(await cache.get(key) or 0) >= _LOGIN_FAIL_LIMIT:
         raise AppError("AUTH_LOCKED", "失败次数过多，请稍后再试", 429)
     user = await db.scalar(select(User).where(User.username == body.username).with_for_update())
-    if user is None or user.deleted_at is not None or not await verify_password(body.password, user.password_hash):
+    if user is None or user.deleted_at is not None or user.role == "system" or not await verify_password(body.password, user.password_hash):
         await cache.eval(
             "local n = redis.call('INCR', KEYS[1]); if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end",
             1, key, _LOGIN_LOCK_SECONDS,
@@ -127,23 +127,18 @@ async def logout(request: Request, response: Response, db: DB, body: RefreshRequ
 
 
 @router.get("/me", response_model=UserOut)
-async def me(current: Member, response: Response) -> User:
+async def me(current: Member, response: Response, db: DB) -> UserOut:
     response.headers["Cache-Control"] = "no-store"
-    return current
+    member = UserOut.model_validate(current)
+    member.volumes_unlocked = await db.scalar(select(func.volumes_unlocked(current.id)))
+    return member
 
 
-@router.post("/me/onboarding", response_model=UserOut)
-async def update_onboarding(body: OnboardingUpdate, current: Member, response: Response, db: DB) -> User:
-    change = update(User).where(User.id == current.id, User.deleted_at.is_(None))
-    if body.action == "start":
-        change = change.where(User.onboarding_status == "pending").values(onboarding_status="started")
-    else:
-        change = change.values(onboarding_status="done")
-    await db.execute(change)
-    await db.refresh(current)
+@router.put("/me/guide")
+async def save_guide(body: GuideProgress, current: Member, db: DB) -> GuideProgress:
+    current.guide = body.model_dump()
     await db.commit()
-    response.headers["Cache-Control"] = "no-store"
-    return current
+    return body
 
 
 @router.get("/me/export")
@@ -191,7 +186,7 @@ async def export_me(
 @router.put("/me/password", status_code=204)
 async def change_password(body: ChangePasswordRequest, current: Member, response: Response, db: DB) -> None:
     user = await accounts.lock_user(db, current.id)
-    if user is None or user.deleted_at is not None or not await verify_password(body.password, user.password_hash):
+    if user is None or user.deleted_at is not None or user.role == "system" or not await verify_password(body.password, user.password_hash):
         raise AppError("AUTH_INVALID_CREDENTIALS", "原密码错误", 403)
     user.password_hash = await hash_password(body.new_password)
     await accounts.revoke_sessions(db, user.id)
@@ -202,7 +197,7 @@ async def change_password(body: ChangePasswordRequest, current: Member, response
 @router.delete("/me", status_code=204)
 async def delete_me(body: DeleteAccountRequest, current: Member, response: Response, db: DB) -> None:
     user = await accounts.lock_user(db, current.id)
-    if user is None or user.deleted_at is not None or not await verify_password(body.password, user.password_hash):
+    if user is None or user.deleted_at is not None or user.role == "system" or not await verify_password(body.password, user.password_hash):
         raise AppError("AUTH_INVALID_CREDENTIALS", "密码错误，账号未注销", 403)
     await accounts.anonymize(db, user)
     await db.commit()

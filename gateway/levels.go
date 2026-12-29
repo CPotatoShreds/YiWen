@@ -25,7 +25,7 @@ func levelAccess(ctx context.Context, tx pgx.Tx, l object, uid int64) error {
 		return err
 	}
 	if !passed {
-		return apiError{403, "请先通过上一关"}
+		return apiError{403, "请先通过上一篇"}
 	}
 	return nil
 }
@@ -95,7 +95,16 @@ func (s *server) level(w http.ResponseWriter, r *http.Request, u identity) {
 	var result any
 	err := pgx.BeginFunc(ctx, s.store.db, func(tx pgx.Tx) error {
 		if id == "" && r.Method == "GET" {
-			rows, e := tx.Query(ctx, `SELECT to_jsonb(s),p.first_victory_challenges IS NOT NULL FROM scenarios s LEFT JOIN scenario_roster_progress p ON s.id=p.roster_id AND p.challenger_id=$1 WHERE level_number IS NOT NULL AND ($2 OR level_number>0 AND status='published') ORDER BY level_number,created_at`, u.uid, admin)
+			rows, e := tx.Query(ctx, `
+				SELECT to_jsonb(s), p.first_victory_challenges IS NOT NULL,
+					coalesce(p.cracked_cards, '[]'::json),
+					CASE WHEN $2 OR p.roster_id IS NULL THEN 0 ELSE (
+						SELECT count(*) FROM scenario_roster_abilities a WHERE a.roster_id = s.id
+					) END
+				FROM scenarios s
+				LEFT JOIN scenario_roster_progress p ON s.id = p.roster_id AND p.challenger_id = $1
+				WHERE level_number IS NOT NULL AND ($2 OR level_number > 0 AND status = 'published')
+				ORDER BY level_number, created_at`, u.uid, admin)
 			if e != nil {
 				return e
 			}
@@ -105,12 +114,15 @@ func (s *server) level(w http.ResponseWriter, r *http.Request, u identity) {
 			for rows.Next() {
 				var l object
 				var passed bool
-				if e = rows.Scan(&l, &passed); e != nil {
+				var cards []object
+				var abilityCount int
+				if e = rows.Scan(&l, &passed, &cards, &abilityCount); e != nil {
 					return e
 				}
 				item := summary(l)
 				if !admin {
 					item["passed"] = passed
+					item["all_cracked"] = allCracked(cards, abilityCount)
 					item["available"] = available
 					available = passed
 				}
@@ -125,7 +137,7 @@ func (s *server) level(w http.ResponseWriter, r *http.Request, u identity) {
 			}
 		}
 		if admin && r.Method != "GET" && !publish && !validLevel(body) {
-			return invalid("请检查关卡信息和奇术内容")
+			return invalid("请检查篇目信息和奇术内容")
 		}
 		if id == "" {
 			id = uuid.NewString()

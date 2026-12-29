@@ -1,10 +1,10 @@
-"""关卡入口、权限、结算与询问重放。仅使用独立测试库和替身模型。"""
+"""篇目入口、权限、结算与询问重放。仅使用独立测试库和替身模型。"""
 from uuid import uuid4
 
 from app.main import app
 from tests.ai_runtime import AIClient as TestClient
 from tests.ai_runtime import wait_for
-from tests.test_scenario_domain import _character, _promote, _user
+from tests.test_scenario_domain import _challenge_body, _character, _promote, _user
 
 
 def test_levels(ai_service):
@@ -19,20 +19,31 @@ def test_levels(ai_service):
                     "character_name": "悍匪", "abilities": [{"name": "隐术", "effect": "旧答案"}]}
         admin = "/api/admin/levels"
         opening = c.get("/api/levels").json()[0]
-        assert opening["number"] == 1 and opening["name"] == "山道遇匪" and opening["available"]
+        assert opening["number"] == 1 and opening["name"] == "林间遇匪" and opening["available"]
+        assert not opening["passed"] and not opening["all_cracked"]
         first = c.post(admin, json=data).json()["id"]
         second = c.post(admin, json={**data, "name": "林间再会"}).json()["id"]
         path = "/api/levels/" + first
         edit = admin + "/" + first
         assert c.get(path).status_code == 404
-        assert c.post(edit + "/publish").json()["number"] == 2
-        assert c.post(admin + "/" + second + "/publish").json()["number"] == 3
+        assert c.post(edit + "/publish").json()["number"] == 4
+        assert c.post(admin + "/" + second + "/publish").json()["number"] == 5
         assert c.get(path).status_code == 403
         opening_path = "/api/levels/" + opening["id"]
         launch = {"character_id": character, "strategy": "", "request_id": str(uuid4())}
         assert c.post(opening_path + "/challenges", json=launch).status_code == 201
         wait_for(lambda: c.get(opening_path).json(), lambda view: view["passed"])
         assert c.get("/api/levels/" + second).status_code == 403
+        for level in c.get("/api/levels").json()[1:3]:
+            assert not c.get("/api/auth/me").json()["volumes_unlocked"]
+            assert c.get("/api/scenarios").status_code == 403
+            assert c.get("/api/auth/me/records").json()["my_challenges"] == []
+            assert c.post("/api/scenario-rosters/" + first + "/challenges", json=_challenge_body(character)).status_code == 403
+            entry = "/api/levels/" + level["id"]
+            assert c.post(entry + "/challenges", json=_challenge_body(character)).status_code == 201
+            wait_for(lambda: c.get(entry).json(), lambda view: view["passed"])
+        assert c.get("/api/auth/me").json()["volumes_unlocked"]
+        assert "封喉卷" in c.get("/api/scenarios").text
         assert first not in c.get("/api/scenarios").text
         assert c.get("/api/scenarios/" + first).status_code == 404
         assert c.get("/api/admin/scenarios/" + first).status_code == 404
@@ -84,6 +95,8 @@ def test_levels(ai_service):
         assert first_check["id"] and first_check["created_at"] and first_check["round"] == 1
         assert panel()["guess_rounds"][0]["created_at"]
         assert c.get(detail).json()["god_unlocked"]
+        catalog = next(item for item in c.get("/api/levels").json() if item["id"] == first)
+        assert catalog["passed"] and catalog["all_cracked"]
         assert panel()["guess_credits"] == 5
         assert c.put(edit, json={**data, "background": "新背景"}).is_success
         assert not panel()["needs_refresh"]
@@ -92,6 +105,7 @@ def test_levels(ai_service):
         assert panel()["needs_refresh"]
         cards = panel()["cracked_cards"]
         assert len(cards) == 2 and cards[0]["effect"] == "旧答案" and "name" not in cards[1]
+        assert not next(item for item in c.get("/api/levels").json() if item["id"] == first)["all_cracked"]
         assert c.get(detail).json()["scenario"]["background"] == "山道"
         assert c.get(detail).json()["god_unlocked"]
         later = start()

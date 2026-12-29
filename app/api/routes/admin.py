@@ -42,7 +42,7 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 
 @router.get("/stats", response_model=StatsOut)
 async def stats(admin: Annotated[User, Depends(get_current_admin)], db: Annotated[AsyncSession, Depends(get_db)]):
-    return StatsOut(total_users=await db.scalar(select(func.count()).select_from(User).where(User.deleted_at.is_(None))), total_abilities=await db.scalar(select(func.count()).select_from(Ability)))
+    return StatsOut(total_users=await db.scalar(select(func.count()).select_from(User).where(User.deleted_at.is_(None), User.role != 'system')), total_abilities=await db.scalar(select(func.count()).select_from(Ability)))
 
 
 @router.get("/users", response_model=list[AdminUserOut])
@@ -53,7 +53,7 @@ async def users(
     limit: int | None = Query(default=None, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
 ):
-    q = select(User).where(User.deleted_at.is_(None)).order_by(User.id)
+    q = select(User).where(User.deleted_at.is_(None), User.role != 'system').order_by(User.id)
     if search:
         q = q.where(User.username.contains(search))
     if offset:
@@ -84,7 +84,7 @@ async def create_user(body: AdminUserCreate, admin: Annotated[User, Depends(get_
 @router.put("/users/{user_id}", response_model=AdminUserOut)
 async def update_user(user_id: int, body: AdminUserUpdate, admin: Annotated[User, Depends(get_current_admin)], db: Annotated[AsyncSession, Depends(get_db)]):
     user = await accounts.lock_user(db, user_id)
-    if user is None or user.deleted_at is not None:
+    if user is None or user.deleted_at is not None or user.role == 'system':
         raise HTTPException(404, "异闻师不存在")
     if body.is_admin is False and user_id == admin.id:
         raise HTTPException(400, "不能取消自己的管理员权限")
@@ -114,7 +114,7 @@ async def delete_user(user_id: int, admin: Annotated[User, Depends(get_current_a
     if user_id == admin.id:
         raise HTTPException(400, "不能删除自己的账号")
     user = await accounts.lock_user(db, user_id)
-    if user is None or user.deleted_at is not None:
+    if user is None or user.deleted_at is not None or user.role == 'system':
         raise HTTPException(404, "异闻师不存在")
     await db.execute(update(RequestLog).where(RequestLog.user_id == user_id).values(user_id=None))
     await accounts.anonymize(db, user)

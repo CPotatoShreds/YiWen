@@ -348,9 +348,7 @@ CREATE TABLE public.users (
     password_hash character varying(128) NOT NULL,
     created_at timestamp without time zone DEFAULT now() NOT NULL,
     role character varying(16) DEFAULT 'user'::character varying NOT NULL,
-    deleted_at timestamp without time zone,
-    onboarding_status character varying(8) DEFAULT 'done'::character varying NOT NULL,
-    CONSTRAINT ck_users_onboarding_status CHECK (((onboarding_status)::text = ANY (ARRAY[('pending'::character varying)::text, ('started'::character varying)::text, ('done'::character varying)::text])))
+    deleted_at timestamp without time zone
 );
 
 CREATE SEQUENCE public.users_id_seq
@@ -583,24 +581,4 @@ ALTER TABLE ONLY public.scenario_rosters
 
 ALTER TABLE ONLY public.scenarios
     ADD CONSTRAINT scenarios_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE RESTRICT;
-
-INSERT INTO public.scenarios (
-    id,level_number,name,slug,normalized_name,subtitle,introduction,status,published_at,
-    background,rules,victory_condition,judgement_rules
-) VALUES (
-    '71000000-0000-4000-8000-000000000001',1,'山道遇匪',
-    'level-71000000000040008000000000000001','level:710000000000400080000000','','','published',now(),
-    '山道上，一名悍匪拦住了你的去路，双方已经注意到彼此。',
-    '["此次对决只有双方参与，无旁人介入。"]','击败悍匪。',
-    '["悍匪认输或失去继续对抗的能力视为达成。","仅绕行离开、僵持或双方同时失败均不算达成。"]'
-);
-INSERT INTO public.scenario_rosters (
-    id,scenario_id,name,character_name,character_bio,guidance,state,published_at
-) VALUES (
-    '71000000-0000-4000-8000-000000000001','71000000-0000-4000-8000-000000000001',
-    '悍匪','悍匪','一名拦路的普通悍匪。','','published',now()
-);
-INSERT INTO public.scenario_roster_abilities (roster_id,"position",name,effect,detail) VALUES (
-    '71000000-0000-4000-8000-000000000001',1,'悍匪刀法','一门普通本领，没有超常效果。',''
-);
 """

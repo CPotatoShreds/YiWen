@@ -19,6 +19,15 @@ def _user(client: TestClient, prefix: str) -> tuple[str, dict]:
     return name, {"Authorization": f"Bearer {token}"}
 
 
+def _volume_user(client, prefix):
+    name, headers = _user(client, prefix)
+    with psycopg.connect(os.environ["DATABASE_URL"].replace("+asyncpg", "")) as db:
+        db.execute("""INSERT INTO scenario_roster_progress(roster_id, challenger_id, attempts, first_victory_challenges)
+                      SELECT s.id, u.id, 1, 1 FROM scenarios s CROSS JOIN users u
+                      WHERE s.level_number BETWEEN 1 AND 3 AND u.username=%s""", (name,))
+    return name, headers
+
+
 def _character(client: TestClient, headers: dict, name: str) -> str:
     ability = client.post("/api/creator/abilities", headers=headers, json={"name": f"术{name}", "effect": "留下可观察痕迹"}).json()
     character = client.post("/api/creator/characters", headers=headers, json={"name": name, "bio": "擅长追踪"}).json()
@@ -55,7 +64,7 @@ def _scenario_payload(name: str) -> dict:
 
 def test_roster_is_public_and_author_trial_is_excluded_from_stats():
     with TestClient(app) as client:
-        admin_name, admin = _user(client, "scadm")
+        admin_name, admin = _volume_user(client, "scadm")
         assert client.post("/api/admin/scenarios", headers=admin, json=_scenario_payload("追捕")).status_code == 403
         _promote(admin_name)
         admin = {"Authorization": admin["Authorization"]}
@@ -66,7 +75,7 @@ def test_roster_is_public_and_author_trial_is_excluded_from_stats():
         assert scenario.json()["judgement_rules"] == ["双方皆失去战斗能力判定为失败"]
         assert scenario.json()["slug"] == "zhui-bu"
         assert client.post(f"/api/admin/scenarios/{scenario.json()['id']}/publish", headers=admin).status_code == 200
-        _, author = _user(client, "scauth")
+        _, author = _volume_user(client, "scauth")
         character_id = _character(client, author, "清风")
         roster = client.post(f"/api/creator/scenarios/{scenario.json()['id']}/rosters", headers=author, json={"character_id": character_id, "guidance": "沿着脚印追踪"})
         assert roster.status_code == 201, roster.text
@@ -90,11 +99,11 @@ def test_roster_is_public_and_author_trial_is_excluded_from_stats():
 
 def test_challenge_submits_strategy_and_starts_asynchronously():
     with TestClient(app) as client:
-        admin_name, admin = _user(client, "streamadm")
+        admin_name, admin = _volume_user(client, "streamadm")
         _promote(admin_name)
         scenario = client.post("/api/admin/scenarios", headers=admin, json=_scenario_payload("流式追捕")).json()
         assert client.post(f"/api/admin/scenarios/{scenario['id']}/publish", headers=admin).status_code == 200
-        _, author = _user(client, "streamusr")
+        _, author = _volume_user(client, "streamusr")
         character_id = _character(client, author, "流影")
         roster = client.post(f"/api/creator/scenarios/{scenario['id']}/rosters", headers=author, json={"character_id": character_id, "guidance": "沿着脚印追踪"}).json()
 
@@ -113,12 +122,12 @@ def test_challenge_submits_strategy_and_starts_asynchronously():
 
 def test_roster_detail_scopes_history_and_progress_to_viewer():
     with TestClient(app) as client:
-        admin_name, admin = _user(client, "detailadm")
+        admin_name, admin = _volume_user(client, "detailadm")
         _promote(admin_name)
         scenario = client.post("/api/admin/scenarios", headers=admin, json=_scenario_payload("详情追捕")).json()
         assert client.post(f"/api/admin/scenarios/{scenario['id']}/publish", headers=admin).status_code == 200
-        _, author = _user(client, "dauthor")
-        _, challenger = _user(client, "dchallenger")
+        _, author = _volume_user(client, "dauthor")
+        challenger_name, challenger = _volume_user(client, "dchallenger")
         author_character = _character(client, author, "守风")
         challenger_character = _character(client, challenger, "逐影")
         roster = client.post(f"/api/creator/scenarios/{scenario['id']}/rosters", headers=author, json={"character_id": author_character, "guidance": "沿脚印追踪"}).json()
@@ -139,10 +148,25 @@ def test_roster_detail_scopes_history_and_progress_to_viewer():
         assert "next_cursor" not in owner_detail.json()
         assert client.get(f"/api/scenarios/{scenario['id']}/rosters/{run['id']}", headers=challenger).status_code == 404
 
+        # Simulate an existing player with a historical battle but only two level victories.
+        with psycopg.connect(os.environ["DATABASE_URL"].replace("+asyncpg", "")) as db:
+            db.execute("""UPDATE scenario_roster_progress SET first_victory_challenges=NULL
+                          WHERE roster_id=(SELECT id FROM scenarios WHERE level_number=3)
+                          AND challenger_id=(SELECT id FROM users WHERE username=%s)""", (challenger_name,))
+        assert client.get("/api/scenarios", headers=challenger).status_code == 403
+        assert client.get(f"/api/creator/scenarios/{scenario['id']}/rosters", headers=challenger).status_code == 403
+        archive = client.get("/api/auth/me/records", headers=challenger).json()
+        assert [row["id"] for row in archive["my_challenges"]] == [run["id"]]
+        assert client.get("/api/auth/me/records", headers=author).json()["my_challenges"] == []
+        saved = f"/api/scenario-challenges/{run['id']}"
+        assert client.get(saved, headers=challenger).is_success
+        assert client.post(saved + "/retry", headers=challenger).status_code == 403
+        assert client.post(saved + "/guess", headers=challenger, json={"text": "追踪"}).status_code == 403
+
 
 def test_scenario_slug_uses_a_short_suffix_on_collision():
     with TestClient(app) as client:
-        admin_name, admin = _user(client, "slugadm")
+        admin_name, admin = _volume_user(client, "slugadm")
         _promote(admin_name)
         first = client.post("/api/admin/scenarios", headers=admin, json=_scenario_payload("山 河")).json()
         second = client.post("/api/admin/scenarios", headers=admin, json=_scenario_payload("山-河")).json()
@@ -155,12 +179,12 @@ def test_scenario_slug_uses_a_short_suffix_on_collision():
 def test_roster_detail_gives_author_every_card_as_known():
     """作者看自己的刻印：卡面恒为已知——判据是"你是这套刻印的作者"，不是看破进度，也不看试炼标记。"""
     with TestClient(app) as client:
-        admin_name, admin = _user(client, "ownadm")
+        admin_name, admin = _volume_user(client, "ownadm")
         _promote(admin_name)
         scenario = client.post("/api/admin/scenarios", headers=admin, json=_scenario_payload("自识卷"))
         assert scenario.status_code == 201, scenario.text
         assert client.post(f"/api/admin/scenarios/{scenario.json()['id']}/publish", headers=admin).status_code == 200
-        _, author = _user(client, "ownauthor")
+        _, author = _volume_user(client, "ownauthor")
         guardian = _character(client, author, "守风")
         roster = client.post(
             f"/api/creator/scenarios/{scenario.json()['id']}/rosters",
@@ -177,7 +201,7 @@ def test_roster_detail_gives_author_every_card_as_known():
         assert cards and all(card["cracked"] and card["name"] for card in cards)
 
         # 旁人同一份刻印仍是未看破（没有进度就没有卡面）
-        _, stranger = _user(client, "ownother")
+        _, stranger = _volume_user(client, "ownother")
         other = client.get(f"/api/scenarios/{scenario.json()['slug']}/rosters/{roster.json()['id']}", headers=stranger)
         assert other.status_code == 200, other.text
         assert other.json()["viewer_role"] == "challenger"
@@ -187,13 +211,13 @@ def test_roster_detail_gives_author_every_card_as_known():
 def test_roster_snapshot_and_revision_keep_ability_at_input_limits():
     long_name, long_effect, long_detail = "术" * 10, "效" * 50, "理" * 500
     with TestClient(app) as client:
-        admin_name, admin = _user(client, "wddadm")
+        admin_name, admin = _volume_user(client, "wddadm")
         _promote(admin_name)
         scenario = client.post("/api/admin/scenarios", headers=admin, json=_scenario_payload("刻印长文二"))
         assert scenario.status_code == 201, scenario.text
         assert client.post(f"/api/admin/scenarios/{scenario.json()['id']}/publish", headers=admin).status_code == 200
 
-        _, author = _user(client, "wdaauth")
+        _, author = _volume_user(client, "wdaauth")
         ability = client.post("/api/creator/abilities", headers=author, json={"name": long_name, "effect": long_effect, "detail": long_detail}).json()
         character = client.post("/api/creator/characters", headers=author, json={"name": "归元客", "bio": "写得长"}).json()
         assert client.put(
@@ -225,11 +249,11 @@ def test_roster_snapshot_and_revision_keep_ability_at_input_limits():
 
 def test_roster_requires_session_and_member_export_follows_visibility():
     with TestClient(app) as client, TestClient(app) as anonymous:
-        admin_name, admin = _user(client, "viewadm")
+        admin_name, admin = _volume_user(client, "viewadm")
         _promote(admin_name)
         scenario = client.post("/api/admin/scenarios", headers=admin, json=_scenario_payload("公开视图")).json()
         assert client.post(f"/api/admin/scenarios/{scenario['id']}/publish", headers=admin).status_code == 200
-        _, author = _user(client, "viewauthor")
+        _, author = _volume_user(client, "viewauthor")
         character = _character(client, author, "藏锋")
         roster = client.post(f"/api/creator/scenarios/{scenario['id']}/rosters", headers=author,
                              json={"character_id": character, "guidance": "作者私有策略"}).json()
@@ -238,7 +262,7 @@ def test_roster_requires_session_and_member_export_follows_visibility():
         for path in ("/api/scenarios", f"/api/scenarios/{scenario['slug']}",
                      f"/api/scenarios/{scenario['slug']}/rosters", nested):
             assert anonymous.get(path).status_code == 401
-        _, challenger = _user(client, "viewchall")
+        _, challenger = _volume_user(client, "viewchall")
         author_path = f"/api/creator/scenarios/rosters/{roster['id']}"
         admin_path = f"/api/admin/scenarios/{scenario['id']}/rosters"
         assert client.get(author_path, headers=author).json()["guidance"] == "作者私有策略"
@@ -275,14 +299,14 @@ def test_roster_requires_session_and_member_export_follows_visibility():
 ])
 def test_go_battle_privacy_and_atomic_settlement(ai_service, trial, repair):
     with TestClient(app) as client:
-        name, owner = _user(client, "trial")
+        name, owner = _volume_user(client, "trial")
         _promote(name)
         scene = client.post("/api/admin/scenarios", headers=owner, json=_scenario_payload("观局" + uuid4().hex[:5])).json()
         assert client.post(f"/api/admin/scenarios/{scene['id']}/publish", headers=owner).is_success
         guardian = _character(client, owner, "影")
         roster = client.post(f"/api/creator/scenarios/{scene['id']}/rosters", headers=owner,
                              json={"character_id": guardian, "guidance": "隐藏策略"}).json()
-        player = owner if trial else _user(client, "chall")[1]
+        player = owner if trial else _volume_user(client, "chall")[1]
         assert client.post("/api/llm/credits/check-in", headers=player).is_success
         actor = _character(client, player, "星")
         path = f"/api/scenario-rosters/{roster['id']}/challenges"
@@ -405,18 +429,18 @@ def test_go_battle_privacy_and_atomic_settlement(ai_service, trial, repair):
 
 
 def _battle_fixture(client: TestClient, prefix: str):
-    admin_name, admin = _user(client, prefix + "adm")
+    admin_name, admin = _volume_user(client, prefix + "adm")
     _promote(admin_name)
     scenario = client.post("/api/admin/scenarios", headers=admin, json=_scenario_payload("重试" + uuid4().hex[:5])).json()
     assert client.post(f"/api/admin/scenarios/{scenario['id']}/publish", headers=admin).is_success
-    _, owner = _user(client, prefix + "own")
+    _, owner = _volume_user(client, prefix + "own")
     guardian = _character(client, owner, "影")
     roster = client.post(
         f"/api/creator/scenarios/{scenario['id']}/rosters",
         headers=owner,
         json={"character_id": guardian, "guidance": "隐藏策略"},
     ).json()
-    _, player = _user(client, prefix + "pl")
+    _, player = _volume_user(client, prefix + "pl")
     assert client.post("/api/llm/credits/check-in", headers=player).is_success
     actor = _character(client, player, "星")
     return scenario, owner, player, roster, actor

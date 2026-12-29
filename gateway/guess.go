@@ -42,7 +42,7 @@ func newGuessAtoms(text string) ([]object, error) {
 
 func beginGuess(ctx context.Context, tx pgx.Tx, user int64, c, p, data object, verify bool) (object, error) {
 	if obj(c, "scenario_snapshot")["level_number"] != nil {
-		return nil, conflict("请在关卡中询问")
+		return nil, conflict("请在篇目中询问")
 	}
 	if c["status"] == "failed" || c["guess_in_flight"] == true || c["verify_in_flight"] == true {
 		return nil, conflict("当前无法提交，请检查对局状态")
