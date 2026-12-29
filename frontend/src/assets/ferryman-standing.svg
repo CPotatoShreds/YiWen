@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 100" width="240" height="100">
+  <defs>
+    <linearGradient id="wash" x2=".87" y2=".46">
+      <stop stop-color="#737864" stop-opacity=".52"/>
+      <stop offset=".55" stop-color="#515948" stop-opacity=".86"/>
+      <stop offset="1" stop-color="#353f36"/>
+    </linearGradient>
+    <linearGradient id="hull" x2="1" y2=".08">
+      <stop stop-color="#747963" stop-opacity=".55"/>
+      <stop offset=".48" stop-color="#41483c"/>
+      <stop offset="1" stop-color="#545b4e" stop-opacity=".8"/>
+    </linearGradient>
+    <filter id="bleed" x="-25%" y="-30%" width="150%" height="160%">
+      <feGaussianBlur stdDeviation="1.9"/>
+    </filter>
+    <g id="skiff" fill="#394136">
+      <g transform="translate(-5 0)">
+        <path d="M106 18Q110 22 110 27L117 26 119 22 121 22 119 17Z"/>
+        <path fill="url(#wash)" d="M113 23C97 27 102 46 88 64L94 61 86 72Q102 75 124 72C118 51 123 30 113 23Z"/>
+        <path opacity=".34" d="M115 24Q102 29 93 48L102 44 99 51Q117 46 121 39Z"/>
+        <path d="M94 21C102 18 108 13 111 9Q116 14 129 16L124 17 131 17Q112 21 94 21Z"/>
+      </g>
+      <path fill="url(#hull)" d="M18 60Q48 74 132 71Q198 69 224 55Q214 80 154 82C99 84 42 82 18 60Z"/>
+      <path opacity=".45" d="M28 67Q95 86 204 66Q189 76 154 79C99 84 46 78 28 67Z"/>
+    </g>
+  </defs>
+  <use href="#skiff" filter="url(#bleed)" opacity=".38"/>
+  <use href="#skiff" opacity=".66"/>
+</svg>

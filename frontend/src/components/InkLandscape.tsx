@@ -1,4 +1,12 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import sailingBoat from "../assets/ferryman-sailing.svg";
+import standingBoat from "../assets/ferryman-standing.svg";
+import { driftToBerth } from "./boatMotion";
+import fishingBoat from "../assets/ferryman-fishing.svg";
+
+const BOAT_WIDTH = 240;
+const BOAT_HEIGHT = 100;
+const BOAT_WATERLINE = 83;
 
 /* ============================================================
    墨色山水 · 全站底景
@@ -27,7 +35,6 @@ const LANDSCAPE = {
   speed: 40,
   boatX: 73,
   boatY: 85,
-  boatSize: 94,
 } as const;
 
 const rng = (seed: number) => {
@@ -204,45 +211,20 @@ function paintMountains() {
   return mount;
 }
 
-/** 乌篷、斗笠和蓑衣只留剪影。留出篷与人之间的水色。 */
-function paintBoat() {
-  const boat = document.createElement("canvas");
-  boat.width = 420;
-  boat.height = 230;
-  const g = boat.getContext("2d")!;
-  const rand = rng(18);
-  const wash = (outline: string, opacity = 1) => {
-    const shape = new Path2D(outline);
-    for (let i = 0; i < 8; i++) {
-      g.save();
-      g.translate((rand() - 0.5) * 1.8, (rand() - 0.5) * 1.5);
-      g.filter = i < 2 ? "blur(1.1px)" : "none";
-      g.fillStyle = `rgba(43,48,39,${0.24 * opacity})`;
-      g.fill(shape);
-      g.restore();
-    }
-  };
-
-  wash("M90 182 Q95 142 109 141 L148 138 Q162 138 168 190 Z", 0.72);
-  wash("M133 188 Q137 140 149 139 Q162 141 167 191 Z", 0.54);
-  wash("M177 189 Q189 172 196 144 Q198 132 208 128 L207 117 L224 117 L221 131 Q229 134 231 149 L239 163 Q251 158 256 169 L264 185 Q223 193 177 189");
-  wash("M188 118 Q205 109 215 99 Q225 111 242 119 Q216 124 188 118");
-  wash("M216 139 Q229 155 247 152 L250 158 Q234 163 219 157 Z", 0.9);
-  g.strokeStyle = "rgba(56,63,48,.82)";
-  g.lineWidth = 1.8;
-  g.stroke(new Path2D("M241 157 Q334 81 377 123"));
-  g.strokeStyle = "rgba(56,63,48,.48)";
-  g.lineWidth = 1;
-  g.stroke(new Path2D("M377 123 Q380 163 373 204"));
-  wash("M48 161 C102 189 221 203 350 154 Q340 182 309 193 Q248 211 171 207 C101 205 67 189 48 161");
-  return boat;
-}
-
 /* 画稿与视口无关、参数固定：全站只生成一次。
    路由来回切换、组件反复挂载都直接复用这张画布，不再重算墨点——这正是
    「每次回首页卡一下」的根因（原先每次挂载要同步跑 5 万多次 canvas 调用）。 */
-let shared: { mount: HTMLCanvasElement; boat: HTMLCanvasElement } | null = null;
-const getArtwork = () => (shared ??= { mount: paintMountains(), boat: paintBoat() });
+let mountains: HTMLCanvasElement | undefined;
+const boats = new Map<string, HTMLImageElement>();
+
+function loadBoat(src: string) {
+  const cached = boats.get(src);
+  if (cached) return cached;
+  const image = new Image();
+  image.src = src;
+  boats.set(src, image);
+  return image;
+}
 
 class Landscape {
   canvas: HTMLCanvasElement;
@@ -253,14 +235,13 @@ class Landscape {
   scale = 1;
   clock = 0;
   mount: HTMLCanvasElement;
-  boat: HTMLCanvasElement;
+  boat: HTMLImageElement;
   flat = document.createElement("canvas");
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, boat: HTMLImageElement) {
     this.canvas = canvas;
-    const art = getArtwork();
-    this.mount = art.mount;
-    this.boat = art.boat;
+    this.mount = mountains ??= paintMountains();
+    this.boat = boat;
     this.resize();
   }
 
@@ -288,7 +269,7 @@ class Landscape {
     this.clock += dt * (LANDSCAPE.speed / 40);
   }
 
-  draw(t: number) {
+  draw(t: number, target: HTMLElement | null, elapsed?: number) {
     const c = this.ctx;
     const w = this.w;
     const h = this.h;
@@ -357,37 +338,65 @@ class Landscape {
       c.stroke();
     }
 
-    // 孤舟：原处轻摇；倒影与三圈水纹跟着船走。
-    // 尺寸跟画幅缩放，但要封顶在屏宽 24%——竖屏（cover 后 scale 接近 1）里
-    // 不封顶会让一叶小舟变成占掉半屏的大船。
-    const bob = Math.sin(t * 0.83) * 1.7;
-    const bs = Math.min(Math.min(1.1, Math.max(0.42, s)) * 0.53, (w * 0.24) / 420) * (LANDSCAPE.boatSize / 100);
-    const bx = (w * LANDSCAPE.boatX) / 100;
-    const by = Math.max(waterline + 20, (h * LANDSCAPE.boatY) / 100) + bob;
-    c.save();
-    c.translate(bx, by);
-    c.rotate(Math.sin(t * 0.61) * 0.009);
-    c.drawImage(this.boat, -210 * bs, -202 * bs, 420 * bs, 230 * bs);
-    c.restore();
+    // 小舟是山水中的点景，窄屏也保留足够的留白。
+    if (!this.boat.naturalWidth) return;
+    const motion = elapsed === undefined ? undefined : driftToBerth(elapsed);
+    const bob = Math.sin(t * 0.83) * 1.15;
+    const width = Math.min(w * 0.18, Math.max(70, Math.min(w * 0.082, 112)));
+    const scale = width / BOAT_WIDTH;
+    const half = width / 2;
+    const berth = w * LANDSCAPE.boatX / 100;
+    const bx = motion ? -half + (berth + half) * motion.progress : berth;
+    const by = Math.max(waterline + 20, h * LANDSCAPE.boatY / 100) + bob + (motion?.heave ?? 0);
+    const roll = Math.sin(t * 0.61) * 0.009 + (motion?.roll ?? 0);
+    const left = bx - half;
+    const top = by - BOAT_WATERLINE * scale;
+    const height = BOAT_HEIGHT * scale;
+    if (target) Object.assign(target.style, {
+      left: left + "px", top: top - Math.max(0, 44 - height) / 2 + "px",
+      width: width + "px", height: Math.max(44, height) + "px",
+    });
 
-    // 倒影只取断续的横笔，离船越远越淡，随波错开。
+    // 逐行折回水面，船底的墨色最深，往下逐渐散入水纹。
     c.save();
-    for (let y = 0; y < 80; y += 4) {
-      const fade = 1 - y / 80;
-      const wave = Math.sin(y * 0.53 + flow * 0.75);
-      const shift = (wave * 7 + Math.sin(y * 1.7 - flow) * 5) * bs;
-      c.globalAlpha = (LANDSCAPE.water / 100) * 0.14 * fade * (0.75 + 0.25 * wave);
-      c.drawImage(this.boat, 0, 202 - y, 420, 4, bx - 210 * bs + shift, by + (6 + y * 0.58) * bs, 420 * bs, 1.9 * bs);
+    const unit = this.boat.naturalHeight / BOAT_HEIGHT;
+    for (let y = 0; y < BOAT_WATERLINE; y += 4) {
+      const strip = Math.min(4, BOAT_WATERLINE - y);
+      const fade = 1 - y / BOAT_WATERLINE;
+      const wave = Math.sin(y * 0.39 + flow * 0.75);
+      c.globalAlpha = 0.27 * Math.sqrt(LANDSCAPE.water / 100) * fade * (0.85 + 0.15 * wave);
+      c.drawImage(this.boat, 0, (BOAT_WATERLINE - y - strip) * unit, this.boat.naturalWidth, strip * unit,
+        left + wave * scale * 4, by + 1 + y * scale * 0.48, width, strip * scale * 0.36);
     }
     c.restore();
 
     c.save();
-    c.translate(bx, by + 7 * bs);
+    c.translate(bx, by);
+    c.rotate(roll);
+    c.drawImage(this.boat, -half, -BOAT_WATERLINE * scale, width, height);
+    c.restore();
+
+    c.save();
+    if (motion?.wake) {
+      c.strokeStyle = "rgba(82,95,74,0.32)";
+      c.lineWidth = 0.65;
+      for (let i = 0; i < 3; i++) {
+        c.globalAlpha = motion.wake * (1 - i * 0.21);
+        const stern = left + width * 0.19;
+        const y = by + 2 + i * 2.1;
+        c.beginPath();
+        c.moveTo(stern, y);
+        c.bezierCurveTo(stern - width * 0.25, y + 1, left - width * 0.15, y - 1, left - width * (0.22 + i * 0.13), y + 3);
+        c.stroke();
+      }
+      c.globalAlpha = 1;
+    }
+    c.translate(bx, by + 5 * scale);
     c.scale(1, 0.16);
     for (let i = 0; i < 3; i++) {
-      const radius = (80 + i * 27 + Math.sin(flow * 0.4 + i) * 5) * bs;
+      const radius = (77 + i * 18 + Math.sin(flow * 0.4 + i) * 4) * scale;
       c.beginPath();
-      c.ellipse(0, i * 5, radius, 25 + i * 9, 0, 0, Math.PI * 2);
+      c.ellipse(0, i * 4, radius, 18 + i * 7, 0, 0, Math.PI * 2);
       c.strokeStyle = `rgba(82,95,74,${((0.12 - i * 0.025) * LANDSCAPE.water) / 70})`;
       c.lineWidth = 0.8;
       c.stroke();
@@ -396,20 +405,40 @@ class Landscape {
   }
 }
 
-export default function InkLandscape() {
+export function BoatImage() {
+  return <img src={fishingBoat} alt="" />;
+}
+
+export default function InkLandscape({ mode = "idle" }: { mode?: "idle" | "sail" | "boat" | "landed" }) {
+  const target = useRef<HTMLButtonElement>(null);
+  const [driftingBoat] = useState(() => {
+    if (import.meta.env.DEV && location.pathname === "/guide-preview/run") {
+      return new URLSearchParams(location.search).get("pose") === "standing" ? standingBoat : sailingBoat;
+    }
+    return sailingBoat;
+  });
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
-    const scene = new Landscape(canvas);
+    const boat = loadBoat(mode === "idle" ? fishingBoat : driftingBoat);
+    const scene = new Landscape(canvas, boat);
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
     // 缓流不需要 60fps：30fps 省一半合成，肉眼无差
     if (reduce.matches) {
-      scene.draw(0);
-      return () => {};
+      const draw = () => { scene.resize(); scene.draw(0, target.current); };
+      draw();
+      window.addEventListener("resize", draw);
+      boat.addEventListener("load", draw);
+      return () => {
+        boat.removeEventListener("load", draw);
+        window.removeEventListener("resize", draw);
+      };
     }
 
+    const startTime = performance.now();
+    scene.draw(0, target.current, mode === "sail" ? 0 : undefined);
     let raf = 0;
     let last = 0;
     let dead = false;
@@ -422,7 +451,7 @@ export default function InkLandscape() {
       if (now - last < 32) return;
       scene.advance(Math.min(0.08, (now - last) / 1000));
       last = now;
-      scene.draw(scene.clock);
+      scene.draw(scene.clock, target.current, mode === "sail" ? now - startTime : undefined);
     };
     const start = () => {
       last = 0;
@@ -449,10 +478,11 @@ export default function InkLandscape() {
       clearTimeout(resizeTimer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, []);
+  }, [mode, driftingBoat]);
 
   return (
     <>
+      {mode === "boat" && <button ref={target} className="guide-boat" aria-label="蓑翁的小舟" />}
       <canvas ref={ref} className="site-ink" aria-hidden="true" />
       {/* 纸纤维压在所有墨之上，山水与站点内容同在一张纸上 */}
       <div className="site-ink-paper" aria-hidden="true" />
