@@ -9,7 +9,7 @@
   --ink-stroke: url("./assets/ink-stroke.png");
 
   --control-height: 44px;
-  /* 色板：唯一主色是 --accent（朱砂印章红）。墨绿仅用于命中/成功态，克制使用。 */
+  /* 色板：唯一主色是 --accent（朱砂印章红）。绿色仅用于美术素材。 */
   --ground: #f4efe3;           /* 宣纸暖白 */
   --ground-2: #ebe3d0;         /* 稍深纸色（凹槽/条带） */
   --surface: #faf6ec;          /* 纸面（卡片） */
@@ -20,8 +20,8 @@
   --accent: #b03a2e;           /* 朱砂印章红 */
   --accent-strong: #8f2a1f;    /* 深朱砂 */
   --accent-soft: #f4e0d4;      /* 朱砂淡晕 */
-  --success: #467a53;          /* 墨绿 */
-  --success-soft: #e4eee2;
+  --success: var(--ink);
+  --success-soft: var(--ground-2);
 
   /* 主色的 RGB 分量：写 rgba() 时用 var() 拼，避免十六进制色值散落各处 */
   --ink-rgb: 47, 43, 38;          /* 同 --ink */

@@ -91,7 +91,7 @@ These guidelines are working if: fewer unnecessary changes in diffs, fewer rewri
 ### 不可随意修改的内容
 
 - `app/services/nodes/`（含 `nodes/ability/understanding.py`）中的推演、判定、转写、猜词与三相奇术理论提示词是用户手调内容，默认冻结；任何提示词文字、示例、约束或措辞调整必须先征得用户同意。移动文件、修正 docstring 中的模块指引不受此限，但提示词常量必须逐字节保持（迁移后用脚本比对验证）。
-- 前端遵循古镇纸墨风：宣纸暖白、暖炭墨、朱砂主色，命中态克制使用墨绿；禁止 emoji、紫蓝渐变和 Tailwind/Framer Motion，图标使用 `frontend/src/components/icons.tsx`。
+- 前端遵循古镇纸墨风：宣纸暖白、暖炭墨、朱砂主色，界面组件禁用绿色，绿色仅限美术素材；禁止 emoji、紫蓝渐变和 Tailwind/Framer Motion，图标使用 `frontend/src/components/icons.tsx`。
 - 后端字段名和 API 路径保持英文稳定；用户可见术语遵循说书语系，完整清单见 `docs/product-design.md` 开头的术语字典（唯一真相），现役条目为：小天下集（若干卷的集合）、卷、立卷（创建卷，落库为草稿）、奇人刻印（短称「刻印」，创建动作也叫「刻印」）、对局、推演（LLM 行迹演算）、奇术、奇人、异闻师、道出猜测、看破、挑战者 / 刻印（侧别）。原「情景/卷册/阵容/排布阵容/挑战记录/异闻（指条目时）/守方」等旧称一律退役（界面文案、代码注释、现役文档三处口径一致）——「异闻」只留在产品名「异闻录」与身份称谓「异闻师」里。
 - 删列或删表前核实现役读写与数据实况。开发期可以把已退役的结构移出现役基线。删除或覆盖现有数据库、备份及资产仍须获得明确授权。
 

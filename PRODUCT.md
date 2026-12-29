@@ -39,7 +39,7 @@ web
 
 ## Brand Commitments
 
-- **古镇纸墨风视觉系统**（AGENTS.md 钉死）：宣纸暖白、暖炭墨、朱砂主色、命中态克制的墨绿；禁止 emoji、紫蓝渐变与 Tailwind/Framer Motion；图标统一取 `frontend/src/components/icons.tsx`；
+- **古镇纸墨风视觉系统**（AGENTS.md 钉死）：宣纸暖白、暖炭墨、朱砂主色，绿色仅限美术素材；禁止 emoji、紫蓝渐变与 Tailwind/Framer Motion；图标统一取 `frontend/src/components/icons.tsx`；
 - 术语即世界观：一切面向玩家的文案使用说书语系（上表）。
 
 ## Evidence on Hand

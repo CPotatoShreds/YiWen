@@ -9,7 +9,7 @@
 
 ## Visual World
 
-古镇纸墨风：宣纸铺底、暖炭墨书写、朱砂作唯一主色（印章红），墨绿只用于命中/成功态。气质是有人生活的江边书院：能展卷、编修、过招、翻阅旧事。背景山水与孤舟保留；卷脊、印章、书页、信笺各有功能。不能把游戏入口改成商业推广页，也不把藏录做成统计仪表盘。
+古镇纸墨风：宣纸铺底、暖炭墨书写、朱砂作唯一主色（印章红），绿色仅限美术素材。气质是有人生活的江边书院：能展卷、编修、过招、翻阅旧事。背景山水与孤舟保留；卷脊、印章、书页、信笺各有功能。不能把游戏入口改成商业推广页，也不把藏录做成统计仪表盘。
 
 ## Palette
 
@@ -22,7 +22,7 @@
 | `--muted` | `#6f675c` | 次要文字（淡墨灰） |
 | `--line` / `--line-strong` | `#dcd2bb` / `#c3b699` | 淡/深墨线 |
 | `--accent` / `--accent-strong` / `--accent-soft` | `#b03a2e` / `#8f2a1f` / `#f4e0d4` | 朱砂主色/深朱砂/淡晕 |
-| `--success` / `--success-soft` | `#467a53` / `#e4eee2` | 墨绿：命中、胜局（克制） |
+| `--success` / `--success-soft` | `var(--ink)` / `var(--ground-2)` | 命中、胜局沿用暖炭墨和浅纸色 |
 
 约束：不使用 emoji、紫蓝渐变、Tailwind/Framer Motion；图标一律取 `frontend/src/components/icons.tsx`。
 
@@ -39,8 +39,8 @@
 - **卷首双栏（`.scenario-info`）**：一条竖线分幅。左半立挑战目标（楷体大字）、本场对手（`.scenario-opponent`：姓名、简介两行截断、门数与胜率）与卷末 meta；右半并置卷规则（`cjk-ideographic` 序号）与补充判定。
 - **操作台（`.scenario-console`）**：左 300px 人物榜（`.scenario-picker`，一人一行，选中整行亮朱脊），右一张无框横线信笺（`.scenario-sheet`，正文落在线里）。人数超过四位时榜内滚动。
 - **书页布局（`.scenario-book` / `.scenario-rail`）**：两栏。左轨竖排五段进度（圆点串成一条线，已过段落转朱砂实心、当前段加朱砂光圈）与终局面板（`.scenario-result`：印章在上、判词其次、再战/回看/返回竖排按钮）——结果与操作在侧栏，不在页脚。右栏纸页**高度固定**（`clamp(460px, 68vh, 780px)`），正文在纸内滚动，纸本身不随字数变长；落墨**不跟随滚动**——滚动位置只由读者控制，新字落在视口外也不把人往下拽。窄屏下侧栏拆平：进度压成一行序号、终局落到纸下。
-- **账册（`.records-ledger` / `.records-row`）**：记录阅读页骨架（账册行阅）。行以淡墨线分隔，选中行底色转 `--ground-2` 且箭头旋转 90°；展开部位（`.records-row__folio`）内嵌书页与判词条（`.records-verdict`，胜=墨绿、负=朱砂）。
-- **印章**：`SealStamp` 用于胜负与落款；胜/负同时以文字色（墨绿/深朱砂）强化。
+- **账册（`.records-ledger` / `.records-row`）**：记录阅读页骨架（账册行阅）。行以淡墨线分隔，选中行底色转 `--ground-2` 且箭头旋转 90°；展开部位（`.records-row__folio`）内嵌书页与判词条（`.records-verdict`，胜=暖炭墨、负=朱砂）。
+- **印章**：`SealStamp` 用于胜负与落款；胜/负同时以文字色（暖炭墨/深朱砂）强化。
 - **页头**：`.scenario-challenge__masthead` + 右侧操作簇（`.scenario-challenge__actions`：翻阅往期按钮 + 状态胶囊）。
 
 ## Surfaces
