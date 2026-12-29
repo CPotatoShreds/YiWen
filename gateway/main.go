@@ -47,7 +47,7 @@ func writeJSON(w http.ResponseWriter, status int, data any) {
 
 func writeError(w http.ResponseWriter, status int, code string) {
 	if _, public := w.(publicWriter); public {
-		message := map[string]string{"credential_missing": "请输入可用的模型密钥并确认模型配置。", "profile_not_found": "方案不存在。", "invalid_profile": "请选择官方厂商与模型，检查方案名称和密钥。", "insufficient_points": "模型点数不足，请签到领取点数。", "budget_exhausted": "平台模型今日额度已用完。", "rate_limited": "模型请求较多，请稍后重试。", "upstream_rate_limited": "供应商当前限流，请稍后重试。"}[code]
+		message := map[string]string{"credential_missing": "请输入可用的模型密钥并确认模型配置。", "profile_not_found": "方案不存在。", "invalid_profile": "请选择官方厂商与模型，检查方案名称和密钥。", "insufficient_points": "墨迹不足，请签到领取墨迹。", "budget_exhausted": "平台模型今日额度已用完。", "rate_limited": "模型请求较多，请稍后重试。", "upstream_rate_limited": "供应商当前限流，请稍后重试。"}[code]
 		if message == "" {
 			message = "模型服务暂时无法完成此操作。"
 		}

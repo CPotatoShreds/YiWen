@@ -14,7 +14,7 @@ type Usage = { id: string; points: number; date: string; attempts: {
 
 const EMPTY_FORM = { label: "", provider: "", api_key: "", model: "" };
 const ACTION_LABELS: Record<string, string> = {
-  ability: "奇术解析", battle: "对局推演", guess: "猜词", verify: "主动检定", inquiry: "关卡询问",
+  ability: "奇术解析", battle: "对局推演", guess: "猜词", verify: "主动检定", inquiry: "篇目询问",
 };
 export default function ModelProfiles() {
   const confirm = useConfirm();
@@ -184,22 +184,22 @@ export default function ModelProfiles() {
         <select className="input" disabled={selecting || busy}
           value={profiles.find(p => p.is_active)?.id ?? ""}
           onChange={e => void selectModel(e.target.value ? Number(e.target.value) : null)}>
-          <option value="">平台默认 · 消耗点数</option>
+          <option value="">平台默认 · 消耗墨迹</option>
           {profiles.map(p => <option key={p.id} disabled={!p.base_url} value={p.id}>{p.label} · {p.model}</option>)}
         </select>
       </label>}
       {wallet && (
         <div className="field" style={{ marginBlock: 16 }}>
           <div className="panel__head">
-            <span>可用点数 <b className="wallet-balance">{wallet.available.toLocaleString("zh-CN")}</b></span>
+            <span>可用墨迹 <b className="wallet-balance">{wallet.available.toLocaleString("zh-CN")}</b></span>
             <button type="button" className="btn btn-sm btn-ghost"
               disabled={wallet.checked_in || savingWallet}
               onClick={() => void checkIn()}>
-              {wallet.checked_in ? "今日已签到" : "签到领取 30 点"}
+              {wallet.checked_in ? "今日已签到" : "签到领取 30 墨迹"}
             </button>
           </div>
-          {wallet.available < wallet.points && <small className="muted">有 {wallet.points - wallet.available} 点正在结算。</small>}
-          <small className="muted">签到余额最多累计 300 点。平台模型按倍率汇总 Token，每 1,000 Token 折 1 点，向上取整。</small>
+          {wallet.available < wallet.points && <small className="muted">有 {wallet.points - wallet.available} 墨迹正在结算。</small>}
+          <small className="muted">签到余额最多累计 300 墨迹。平台模型按倍率汇总 Token，每 1,000 Token 折 1 墨迹，向上取整。</small>
         </div>
       )}
       {loading ? <p className="muted">正在读取模型配置…</p> : profiles.length === 0 ? (
@@ -238,7 +238,7 @@ export default function ModelProfiles() {
             <ul>
               {usage.map((entry) => (
                 <li key={entry.id}>
-                  <strong>{ACTION_LABELS[entry.id.split(":")[0]] ?? "模型调用"} · {entry.points} 点</strong>
+                  <strong>{ACTION_LABELS[entry.id.split(":")[0]] ?? "模型调用"} · {entry.points} 墨迹</strong>
                   <span className="muted"> · {new Date(entry.date).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}</span>
                   <ul>
                     {entry.attempts.map((attempt, index) => (
@@ -246,7 +246,7 @@ export default function ModelProfiles() {
                         {attempt.model} · {attempt.source === "personal" ? "自配" : "平台"}
                         {attempt.input === null || attempt.output === null ? " · 用量未回报" :
                           ` · 输入 ${attempt.input} / 输出 ${attempt.output} Token`}
-                        {attempt.estimated && "（估算）"}{!attempt.accepted && " · 未计入点数"}
+                        {attempt.estimated && "（估算）"}{!attempt.accepted && " · 未计入墨迹"}
                       </li>
                     ))}
                   </ul>

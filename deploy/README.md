@@ -13,8 +13,8 @@
 首次运行部署脚本会生成缺少的 `deploy/.env.production` 和 `deploy/.env.gateway` 模板。填写配置并创建下述数据库角色后再次运行。脚本会等待平台完成迁移，执行授权脚本，再启动 AI 服务和入口并等待就绪。授权失败时部署会停止。保护两个文件的权限，备份网关存储密钥。
 
 - `.env.production` 配置随机的 `SECRET_KEY`（两个服务共用，已有部署可从原应用数据卷沿用）、PostgreSQL 口令、`LLM_GATEWAY_TOKEN`（至少 24 个随机字符）和 HTTPS 会话。应用通过 Compose 注入内部网关地址。
-- `.env.gateway` 配置独立 PostgreSQL DSN、`LLM_GATEWAY_STORAGE_KEY`、平台厂商 Key、两个 Decisions 模型、模型点数倍率（LLM_MODEL_MULTIPLIERS）和共享 Token 日预算（LLM_DAILY_TOKEN_BUDGET）。日额度按上海日历日统计正倍率平台模型。额度配置为 0 时，新动作仍可用显式 0 倍率模型或合规的自带 Key。已有部署应把厂商 Key 从应用环境迁到此文件。平台与 Go 从同一 Compose 配置读取 `JWT_ALGORITHM`，支持 HS256、HS384 和 HS512。
-- 数据库管理员创建专用登录角色 `llm_gateway`，将其连接串配置到 `.env.gateway`。账号只能读取鉴权所需列，另有对局、关卡、模型账务和追踪所需的读写权限。手动部署时每次迁移后由库所有者执行 [ai-grants.sql](ai-grants.sql)。
+- `.env.gateway` 配置独立 PostgreSQL DSN、`LLM_GATEWAY_STORAGE_KEY`、平台厂商 Key、两个 Decisions 模型、模型墨迹倍率（LLM_MODEL_MULTIPLIERS）和共享 Token 日预算（LLM_DAILY_TOKEN_BUDGET）。日额度按上海日历日统计正倍率平台模型。额度配置为 0 时，新动作仍可用显式 0 倍率模型或合规的自带 Key。已有部署应把厂商 Key 从应用环境迁到此文件。平台与 Go 从同一 Compose 配置读取 `JWT_ALGORITHM`，支持 HS256、HS384 和 HS512。
+- 数据库管理员创建专用登录角色 `llm_gateway`，将其连接串配置到 `.env.gateway`。账号只能读取鉴权所需列，另有对局、篇目、模型账务和追踪所需的读写权限。手动部署时每次迁移后由库所有者执行 [ai-grants.sql](ai-grants.sql)。
 
 ```bash
 cd deploy
@@ -25,7 +25,7 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 
 切换旧版前先停新请求，保留历史执行进程直到排空，按 [切换检查](../docs/ai-execution.md) 核对。首次部署可跳过排空。
 
-应用入口自动执行 `alembic upgrade head`。在首次授予权限前，应用可以完成迁移与一般浏览，网关健康检查报告存储不可用。启用平台 AI 的环境在完成授权后检查 `/api/ready` 的 `llm_gateway`、`platform_configured`、`platform` 和 `decisions`，再实际发起一次试炼并核对正文及点数。进程健康检查允许额度耗尽后的浏览，不能替代业务验收。
+应用入口自动执行 `alembic upgrade head`。在首次授予权限前，应用可以完成迁移与一般浏览，网关健康检查报告存储不可用。启用平台 AI 的环境在完成授权后检查 `/api/ready` 的 `llm_gateway`、`platform_configured`、`platform` 和 `decisions`，再实际发起一次试炼并核对正文及墨迹。进程健康检查允许额度耗尽后的浏览，不能替代业务验收。
 
 ```bash
 SERVER=user@server-ip ./deploy/deploy.sh
@@ -47,7 +47,7 @@ docker compose --env-file deploy/.env.production -f deploy/docker-compose.prod.y
 
 数据库每日自动备份（服务器 cron，7 天滚动）+ 定时拉回本机（`scripts/pull_backup.sh`，异地副本的最简形式，无需对象存储）——脚本、cron 与 Windows 任务计划程序示例见 **[docs/数据库备份与恢复.md](../docs/数据库备份与恢复.md)**。
 
-升级到 `b42f8c1e603d` 前先备份数据库并暂停入口，等待旧执行器及独立练习结束。迁移会删除旧引导字段并发布第一关，需要 1 号关卡尚未被占用。新版健康后，可删除同一 Compose 项目内标记为 `tutorial-redis` 的旧容器。
+升级到 `b42f8c1e603d` 前先备份数据库并暂停入口，等待旧执行器及独立练习结束。迁移会删除旧引导字段并发布第一篇，需要 1 号篇目尚未被占用。新版健康后，可删除同一 Compose 项目内标记为 `tutorial-redis` 的旧容器。
 
 应用数据卷保存日志，JWT 密钥由 .env.production 提供。迁移服务器时一并保管 `.env.gateway` 的存储密钥，用于解密 PostgreSQL 中的用户凭证。
 
