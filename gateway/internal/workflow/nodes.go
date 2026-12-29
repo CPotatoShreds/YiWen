@@ -30,6 +30,21 @@ type Node struct {
 	} `json:"tool"`
 }
 
+// Output declares the structured JSON object a node must return. The transport
+// layer decides whether it travels as a forced tool call or response_format.
+type Output struct {
+	Name   string          `json:"name"`
+	Schema json.RawMessage `json:"schema"`
+}
+
+type Request struct {
+	Messages    []Message `json:"messages"`
+	MaxTokens   *int      `json:"max_tokens,omitempty"`
+	Temperature *float64  `json:"temperature,omitempty"`
+	Stream      bool      `json:"stream"`
+	Output      *Output   `json:"output,omitempty"`
+}
+
 var nodes map[string]Node
 var slot = regexp.MustCompile(`\{\{|\}\}|\{[a-z_]+\}`)
 
@@ -39,10 +54,10 @@ func init() {
 	}
 }
 
-func Render(name string, vars map[string]string) (map[string]any, error) {
+func Render(name string, vars map[string]string) (Request, error) {
 	node, ok := nodes[name]
 	if !ok {
-		return nil, errors.New("unknown model node")
+		return Request{}, errors.New("unknown model node")
 	}
 	var messages []Message
 	for _, m := range node.Messages {
@@ -58,23 +73,20 @@ func Render(name string, vars map[string]string) (map[string]any, error) {
 			return v
 		})
 		if missing {
-			return nil, errors.New("missing prompt input")
+			return Request{}, errors.New("missing prompt input")
 		}
 		messages = append(messages, m)
 	}
-	body := map[string]any{"messages": messages, "stream": node.Tool == nil}
-	if node.MaxTokens != nil {
-		body["max_tokens"] = *node.MaxTokens
-	}
-	if node.Temperature != nil {
-		body["temperature"] = *node.Temperature
-	}
+	request := Request{Messages: messages, MaxTokens: node.MaxTokens, Temperature: node.Temperature, Stream: node.Tool == nil}
 	if node.Tool != nil {
-		body["tools"] = []any{node.Tool}
-		body["tool_choice"] = map[string]any{"type": "function", "function": map[string]string{"name": node.Tool.Function.Name}}
-		body["parallel_tool_calls"] = false
+		request.Output = &Output{Name: node.Tool.Function.Name, Schema: node.Tool.Function.Parameters}
 	}
-	return body, nil
+	return request, nil
+}
+
+func validObject(text string) bool {
+	trimmed := strings.TrimSpace(text)
+	return json.Valid([]byte(trimmed)) && strings.HasPrefix(trimmed, "{")
 }
 
 func Extract(name string, data []byte) (json.RawMessage, error) {
@@ -85,18 +97,26 @@ func Extract(name string, data []byte) (json.RawMessage, error) {
 	var wire struct {
 		Choices []struct {
 			Message struct {
-				Tools []struct {
+				Content string `json:"content"`
+				Tools   []struct {
 					Function struct{ Name, Arguments string }
 				} `json:"tool_calls"`
 			}
 		}
 	}
-	if json.Unmarshal(data, &wire) != nil || len(wire.Choices) == 0 || len(wire.Choices[0].Message.Tools) == 0 {
+	if json.Unmarshal(data, &wire) != nil || len(wire.Choices) == 0 {
 		return nil, errors.New("missing tool result")
 	}
-	f := wire.Choices[0].Message.Tools[0].Function
-	if f.Name != node.Tool.Function.Name || !json.Valid([]byte(f.Arguments)) || !strings.HasPrefix(strings.TrimSpace(f.Arguments), "{") {
-		return nil, errors.New("invalid tool result")
+	message := wire.Choices[0].Message
+	if len(message.Tools) > 0 {
+		f := message.Tools[0].Function
+		if f.Name != node.Tool.Function.Name || !validObject(f.Arguments) {
+			return nil, errors.New("invalid tool result")
+		}
+		return json.RawMessage(strings.TrimSpace(f.Arguments)), nil
 	}
-	return []byte(f.Arguments), nil
+	if validObject(message.Content) {
+		return json.RawMessage(strings.TrimSpace(message.Content)), nil
+	}
+	return nil, errors.New("missing structured result")
 }

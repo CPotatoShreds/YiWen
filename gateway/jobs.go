@@ -217,7 +217,7 @@ func (s *server) model(ctx context.Context, j job, node, step string, params map
 	return acceptedAttempt{}, last
 }
 
-func (s *server) request(ctx context.Context, j job, a acceptedAttempt, b object, role string, frame func(string)) ([]byte, error) {
+func (s *server) request(ctx context.Context, j job, a acceptedAttempt, b any, role string, frame func(string)) ([]byte, error) {
 	start := time.Now()
 	input, err := json.Marshal(b)
 	if err != nil {

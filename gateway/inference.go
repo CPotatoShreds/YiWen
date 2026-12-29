@@ -296,6 +296,9 @@ func (s *server) execute(parent context.Context, c call, body map[string]json.Ra
 		}
 		return nil, fmt.Errorf("%w: %v", errExecutionPending, err)
 	}
+	if body, err = wireRequest(body, route); err != nil {
+		return nil, err
+	}
 	data, maxOutput, err := normalizedRequest(body, route, decision, stream)
 	if err != nil || len(data) > maxBody {
 		return nil, errors.New("invalid_request")
