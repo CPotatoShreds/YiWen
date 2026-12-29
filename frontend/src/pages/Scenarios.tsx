@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import PageShell from "../components/PageShell";
 import { scenarioQuery } from "../scenarioQueries";
 import { ScrollIcon, ChevronRightIcon } from "../components/icons";
-import { EmptyScroll, SealStamp } from "../components/Ornaments";
+import { EmptyScroll } from "../components/Ornaments";
 import type { Scenario } from "../types";
 import "./Scenarios.css";
 
@@ -28,15 +28,11 @@ export default function Scenarios() {
       {!!items?.length && (
         <div className="volume-gallery">
           {items.map(scenario => (
-            <Link className="volume-cover art-river" to={`/scenarios/${scenario.slug}`} key={scenario.id}>
-              <header>
-                <h2>{scenario.name}</h2>
-                <SealStamp char={Array.from(scenario.name)[0]} size={28} />
-              </header>
+            <Link className="volume-cover" data-initial={Array.from(scenario.name)[0]} to={`/scenarios/${scenario.slug}`} key={scenario.id}>
+              <h2>{scenario.name}</h2>
               {scenario.subtitle && <span>{scenario.subtitle}</span>}
               <p>{scenario.introduction}</p>
-              <i className="ink-picture" aria-hidden="true" />
-              <strong>入卷<ChevronRightIcon size={16} /></strong>
+              <strong>入卷<ChevronRightIcon size={17} /></strong>
             </Link>
           ))}
         </div>

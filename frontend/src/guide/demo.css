@@ -1,0 +1,13 @@
+.guide-demo { display: flex; flex-direction: column; height: 100dvh; background: var(--leaf-paper, #f7efe1) }
+.guide-demo__bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 12px 20px; border-bottom: 1px solid #cdb997; background: #fcf3e6 }
+.guide-demo__bar h1 { margin: 0; font: 700 22px var(--font-seal) }
+.guide-demo__bar select { margin-left: 4px; max-width: 180px; padding: 5px; color: inherit; background: #fffbf3; border: 1px solid #cdb997 }
+.guide-demo__frame { flex: 1; min-height: 0; width: 100%; border: 0; align-self: center; background: #f5eee1 }
+.guide-demo__frame.is-narrow { width: min(390px, 100%); box-shadow: 0 0 0 1px #cdb997 }
+
+.guide-demo__copy { display: grid; gap: 8px; padding: 12px 20px; max-height: 40dvh; overflow: auto; background: #fff9ee; border-bottom: 1px solid #cdb997 }
+.guide-demo__copy p { margin: 0 }
+.guide-demo__copy label { display: grid; gap: 4px; max-width: 780px }
+.guide-demo__copy :is(textarea, input) { min-width: 0; border: 1px solid #cdb997; padding: 6px 10px; color: var(--ink); background: #fffcf7; font: inherit }
+.guide-demo__copy textarea { resize: vertical }
+.guide-demo__copy-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px }

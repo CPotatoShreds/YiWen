@@ -63,7 +63,6 @@
 .codex__item-name { font: 700 17px/1.35 var(--title); letter-spacing: .05em; }
 .codex__item-meta { font-size: 12px; color: var(--muted); }
 .codex__item.is-active .codex__item-meta { color: color-mix(in srgb, var(--cue) 72%, var(--muted)); }
-.codex__list-empty { padding: 16px 10px; color: var(--muted); font-size: 12.5px; text-align: center; }
 
 .codex__main { min-width: 0; height: var(--leaf); }
 .codex__sheet {
@@ -165,9 +164,18 @@
 .codex__view button svg { flex: none; color: var(--cue); }
 .codex__view .codex__slot:is(:hover,:focus-visible) { background: #3c342d; color: #ffefd6; }
 .codex__view .codex__slot:is(:hover,:focus-visible) :is(small,svg) { color: #f6e1c7; }
-.codex__carrier:hover { color: var(--cue); }
+.codex__body .codex__view .codex__carrier {
+  --pigment: #ab74401e;
+  --bloom: #b53a2529;
+}
+.codex__body .codex__view .codex__carrier:is(:hover,:focus-visible) { color:var(--cue) }
+.codex__body .codex__view .codex__carrier:active { color:#fff8ed; filter:none }
+.codex__body .codex__view .codex__carrier:active::before {
+  background-color:#9d3425;
+  transition:none;
+}
+.codex__body .codex__view .codex__carrier:active > svg { color:inherit }
 .codex__body button { cursor: pointer; }
-.codex__blank .btn { justify-self: center; }
 .codex__body .btn-primary { border: 0; min-height: 43px; font: 700 17px/1.25 var(--title); letter-spacing: .1em; color: #fff8ed; }
 .codex__edit .field { display: grid; margin-bottom: 0; }
 .codex__edit-actions .btn-danger { margin-right: auto; }
@@ -177,14 +185,13 @@
   & .codex__edit-actions .btn { font:700 17px/1.25 var(--title); letter-spacing:.08em; min-height:43px }
   @media (min-width:761px) { & .codex__edit-actions .btn { min-width:96px } }
   & .codex__actions .btn-icon { --pigment:transparent; --bloom:#aa392624; color:var(--cue) }
-  & .codex__view .codex__carrier { --pigment:#ab74401e; --bloom:#af402327 }
   & .codex__list .codex__item {
     --pigment:transparent;
     --bloom:#ab38251a;
-    &::before { inset:-7px 0 -11px }
+    &:where(:not(.ink-slat))::before { inset:-7px 0 -11px }
     &.is-active { --pigment:#b53a2529; --bloom:var(--pigment) }
   }
-  & .codex__view .codex__carrier::before { inset:-4px 0 }
+  & .codex__rail .codex__list .codex__item::before { inset:0; mask:none }
 }
 
 .codex__body {
@@ -201,7 +208,7 @@
   & .codex__tab { transition:background-color 130ms,color 100ms }
   & .codex__tab:hover:not(.is-active) { background:#ad44200e; color:#8c3020 }
   & .codex__list { scrollbar-width:thin }
-  & .codex__notice { position:absolute; z-index:3; top:12px; right:78px; padding:3px 10px; border:0; background:var(--surface); color:#36614b; font:16px var(--title); pointer-events:none; animation:codex-notice-out 170ms ease 1450ms forwards }
+  & .codex__notice { position:absolute; z-index:3; top:12px; right:78px; padding:3px 10px; border:0; background:var(--surface); color:var(--success); font:16px var(--title); pointer-events:none; animation:codex-notice-out 170ms ease 1450ms forwards }
 }
 @keyframes codex-notice-out { to { opacity:0 } }
 .codex__tab {

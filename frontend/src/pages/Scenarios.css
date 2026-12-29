@@ -2,86 +2,55 @@
   display:flex;
   flex-wrap:wrap;
   justify-content:center;
-  gap:48px clamp(32px,4vw,54px);
-  padding:clamp(24px,5vh,56px) 14px;
+  gap:32px clamp(16px,2vw,24px);
+  margin:36px auto 0;
 }
 .volume-cover {
-  --rim:#776541;
-  --inset:clamp(22px,2.7vw,36px);
-  position:relative;
-  isolation:isolate;
-  flex:0 1 30%;
-  min-width:min(100%,266px);
-  max-width:100%;
-  min-height:clamp(420px,56dvh,540px);
-  display:flex;
-  flex-direction:column;
+  flex:0 1 calc((100% - 48px) / 3);
+  padding:clamp(23px,2.5vw,36px) clamp(24px,2.6vw,36px);
+}
+.volume-cover:only-child { flex-basis:420px }
+/* 透字裁在封面内。两层实色投影分别缩进 4px 和 8px，随整卷移动。 */
+.volume-cover[data-initial] {
+  overflow:hidden;
   align-items:flex-start;
-  padding:42px var(--inset) 0;
-  font-family:var(--font-seal);
-  color:var(--ink);
-  overflow-wrap:anywhere;
-  background:linear-gradient(110deg,#fff9ed82,transparent 70%),var(--leaf-paper);
-  border-block:12px solid #c4b48845;
-  outline:1px solid #ac8c553d;
-  outline-offset:-9px;
-  box-shadow:0 9px 22px -10px #473c2842;
-  transition:box-shadow var(--dur-base),color var(--dur-fast);
+  color:#292b29;
+  background:var(--surface);
+  border-radius:4px 8px 8px 4px;
+  box-shadow:
+    0 1px 1px #39352e33,
+    0 9px 0 -4px #f5f2ea, 0 10px 1px -4px #39352e33,
+    0 17px 0 -8px #eae7de, 0 18px 1px -8px #39352e33,
+    0 21px 18px -14px #27241d42;
 }
-.volume-cover:only-child { flex-basis:432px; min-height:clamp(450px,61dvh,600px) }
-.volume-cover::before,.volume-cover::after {
-  content:"";
-  position:absolute;
-  inset-inline:-12px;
-  height:9px;
-  border-radius:2px;
-  background:
-    linear-gradient(to right,#382d21 7px,#c4a36f 7px 9px,transparent 9px calc(100% - 9px),#c4a36f calc(100% - 9px) calc(100% - 7px),#382d21 calc(100% - 7px)),
-    linear-gradient(#423629,var(--rim) 32%,#453829 74%,#362b22);
-  box-shadow:0 3px 4px #3b29171a;
-}
-.volume-cover::before { top:-16px }
-.volume-cover::after { bottom:-16px }
-.volume-cover header { display:flex; align-items:center; gap:12px; width:100% }
-.volume-cover header svg { flex:none; transform:rotate(-5deg) }
+.volume-cover[data-initial] span { color:#545953 }
+.volume-cover[data-initial] strong { color:#a53528 }
 .volume-cover :is(h2,span,p) {
+  max-width:100%;
   display:-webkit-box;
   -webkit-box-orient:vertical;
   -webkit-line-clamp:2;
   overflow:hidden;
 }
-.volume-cover h2 { min-width:0; font:700 clamp(32px,3.2vw,42px)/1.24 var(--font-seal); letter-spacing:.06em }
-.volume-cover > span { margin-top:12px; font-size:18px; color:#80543a; line-height:1.6 }
-.volume-cover p { margin-top:26px; font-size:17px; color:var(--ink); line-height:1.85; -webkit-line-clamp:4 }
+.volume-cover h2 { text-wrap:balance }
+.volume-cover p {
+  margin-top:24px;
+  font:17px/1.85 var(--font-seal);
+  text-align:left;
+  -webkit-line-clamp:4;
+}
 .volume-cover strong {
-  position:absolute;
-  left:var(--inset);
-  bottom:32px;
   display:flex;
   align-items:center;
   gap:6px;
+  margin-top:auto;
+  padding-top:32px;
   color:var(--accent-strong);
-  font-size:19px;
-  letter-spacing:.12em;
+  letter-spacing:.08em;
 }
-.volume-cover .ink-picture {
-  flex:1 0 168px;
-  max-height:340px;
-  width:calc(100% + 2 * var(--inset));
-  margin:auto calc(-1 * var(--inset)) 0;
-  aspect-ratio:auto;
-  background-position:right bottom;
-  mask-image:linear-gradient(transparent,black 28%),radial-gradient(ellipse 165px 120px at left bottom,transparent 68%,black);
-  mask-composite:intersect;
-}
-.volume-cover:is(:hover,:focus-visible) {
-  --rim:#aa6746;
-  text-decoration:none;
-  color:var(--accent-strong);
-  box-shadow:0 12px 28px -10px #473c286b;
-}
-.volume-cover:focus-visible { outline:2px solid var(--accent); outline-offset:5px }
-.volume-cover:active { background-color:#f4e5d0 }
-@media(max-width:680px) {
-  .volume-cover { flex-basis:100%; min-height:360px; padding-top:28px }
+@media(max-width:840px) {
+  .volume-gallery { max-width:520px; margin-top:20px }
+  .volume-gallery .volume-cover { flex-basis:100%; padding-block:22px }
+  .volume-cover p { margin-top:14px }
+  .volume-cover strong { padding-top:18px }
 }

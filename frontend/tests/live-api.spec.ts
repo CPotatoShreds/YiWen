@@ -10,8 +10,10 @@ test("真实 API：创建奇人、刷新读取、删除与缓存同步", async (
   expect(registered.status()).toBe(201);
   expect((await page.request.post("/api/auth/login", { data: { username, password } })).ok()).toBe(true);
   try {
-    await page.goto("/yiwenlu");
-    await page.getByRole("button", { name: "写一位奇人" }).click();
+    await page.goto("/home");
+    await page.getByRole("button", { name: "退出引导" }).click();
+    await page.locator('a[href="/yiwenlu"]').click();
+    await page.getByRole("button", { name: "新建奇人" }).click();
     await page.getByRole("textbox", { name: "名字" }).fill("临江听雨");
     await page.getByRole("button", { name: "收录", exact: true }).click();
     await expect(page.getByRole("heading", { name: "临江听雨" })).toBeVisible();
@@ -20,7 +22,7 @@ test("真实 API：创建奇人、刷新读取、删除与缓存同步", async (
     await page.getByRole("button", { name: "编辑 临江听雨" }).click();
     await page.getByRole("button", { name: "删除", exact: true }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "确认", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "异闻录尚是空白" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "奇人篇尚空" })).toBeVisible();
     const characters = await page.request.get("/api/creator/characters");
     expect(await characters.json()).toEqual([]);
   } finally {

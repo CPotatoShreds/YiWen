@@ -5,16 +5,10 @@
   --art-cloud-note: url("./assets/migrants.svg");
   --art-river-note: url("./assets/lotus.svg");
 }
-.art-levels { --picture: url("./assets/pass.svg") }
 .art-volumes { --picture: url("./assets/sails.svg") }
-.art-codex { --picture: url("./assets/plum.svg") }
 .art-admin { --picture: url("../artwork/soundscape/tide.webp") }
 .art-settings { --picture: url("../artwork/soundscape/persimmon.webp") }
 .art-cloud { --picture: url("../artwork/yiwenlu/cloud.svg") }
-.art-river { --picture: url("../artwork/yiwenlu/river.svg") }
-.volume-cover:nth-child(4n+2) { --picture:var(--art-scene) }
-.volume-cover:nth-child(4n+3) { --picture:var(--art-river-note) }
-.volume-cover:nth-child(4n) { --picture:var(--art-cloud-note) }
 
 .ink-picture, .ink-catalog::after {
   display:block;

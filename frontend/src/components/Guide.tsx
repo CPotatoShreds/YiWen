@@ -40,10 +40,3 @@ export function PaperDialog({ label, close, children, className = "level-dialog"
     </Dialog.Portal>
   </Dialog.Root>;
 }
-
-export function GuideNote({ children }: { children: ReactNode }) {
-  return <aside className="onboarding-guide">
-    <img src="/suoweng.png" alt="" />
-    <div><strong>蓑翁</strong>{children}</div>
-  </aside>;
-}

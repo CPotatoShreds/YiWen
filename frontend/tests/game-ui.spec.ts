@@ -9,11 +9,11 @@ for (const width of [1440, 768, 390]) {
     page.on("pageerror", (e) => errors.push(e.message));
     const base = `/scenarios/${scenario.slug}`;
     const pages: [string, string, RegExp][] = [
-      ["home", "/home", /关卡模式|小天下集|异闻录/],
+      ["home", "/home", /入世集|小天下集|异闻录/],
       ["volumes", "/scenarios", /小天下集/],
       ["volume", base, /夜渡听潮/],
       ["codex", "/yiwenlu", /异闻录/],
-      ["levels", "/levels", /关卡模式/],
+      ["levels", "/levels", /入世集/],
       ["level", `/levels/${level.id}`, /山道遇匪/],
       ["roster", `${base}/rosters/${roster.id}`, /撑伞客|夜渡听潮/],
       ["battle", `${base}/rosters/${roster.id}/battle?run=${history.id}`, /夜渡听潮/],
@@ -36,7 +36,7 @@ for (const width of [1440, 768, 390]) {
 test("空册可创建奇人，经首页返回后仍能读取", async ({ page }) => {
   await mockGame(page, { empty: true });
   await page.goto("/yiwenlu");
-  await page.getByRole("button", { name: "写一位奇人" }).click();
+  await page.getByRole("button", { name: "新建奇人" }).click();
   await page.getByRole("textbox", { name: "名字" }).fill("听雨客");
   await page.getByRole("button", { name: "收录", exact: true }).click();
   await expect(page.getByRole("heading", { name: "听雨客" })).toBeVisible();
@@ -132,11 +132,14 @@ test("四卡刻印页可在场景、奇人、线索与起笔之间翻页", async
   await expect(page).toHaveURL(`/scenarios/${scenario.slug}`);
 });
 
-test("关卡模式列出关卡并可进入四卡关卡页", async ({ page }) => {
+test("入世集列出篇目并可进入四卡篇目页", async ({ page }) => {
   await mockGame(page);
   await page.goto("/levels");
   const row = page.getByRole("link", { name: /山道遇匪/ });
   await expect(row).toBeVisible();
+  await row.hover();
+  await expect.poll(() => row.evaluate(el => getComputedStyle(el, "::before").backgroundColor)).toBe("rgba(174, 69, 37, 0.09)");
+  expect(await row.evaluate(el => getComputedStyle(el, "::before").maskImage)).toBe("none");
   await row.click();
   await expect(page).toHaveURL(`/levels/${level.id}`);
   await expect(page.locator(".deck")).toHaveAttribute("data-pair", "12");
@@ -145,12 +148,32 @@ test("关卡模式列出关卡并可进入四卡关卡页", async ({ page }) => 
   await expect(page.locator(".scene").getByRole("tabpanel")).toContainText("在第三声钟响之前");
 });
 
-test("待引导账号首次进入被送往引导页并可跳过", async ({ page }) => {
+test("篇目只显示已经获得的成就鱼", async ({ page }) => {
+  await mockGame(page);
+  await page.route("**/api/levels", route => route.fulfill({ json: [
+    { ...level, passed: true, all_cracked: false },
+    { ...level, id: "insight", number: 2, passed: false, all_cracked: true },
+    { ...level, id: "complete", number: 3, passed: true, all_cracked: true },
+  ] }));
+  await page.goto("/levels");
+  const fish = (label: string) => page.getByRole("img", { name: label, exact: true }).locator("svg > g");
+  const red = fish("挑战成功 · 奇术尚未全部看破");
+  await expect(red).toHaveCount(1);
+  await expect(red.locator("path").first()).toHaveAttribute("fill", /-red\)$/);
+  const white = fish("挑战尚未成功 · 已看破全部奇术");
+  await expect(white).toHaveCount(1);
+  await expect(white.locator("path").last()).toHaveAttribute("fill", /-white\)$/);
+  const pair = fish("挑战成功 · 已看破全部奇术");
+  await expect(pair).toHaveCount(2);
+  await expect(pair.locator("circle")).toHaveCount(0);
+  for (const brush of await pair.locator("path").all()) await expect(brush).toHaveCSS("stroke", "none");
+});
+
+test("新账号直接进入引导并可退出", async ({ page }) => {
   await mockGame(page, { onboarded: false });
   await page.goto("/home");
-  await expect(page).toHaveURL(/\/onboarding$/);
-  await expect(page.getByRole("heading", { name: "第一次来异闻录？" })).toBeVisible();
-  await page.getByRole("button", { name: "跳过引导" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "退出引导" }).click();
   await expect(page).toHaveURL(/\/home$/);
 });
 
@@ -191,12 +214,12 @@ test("设置页模型方案弹窗保存后关闭并回显", async ({ page }) => 
   await expect(page.getByText("方案已创建并激活")).toBeVisible();
 });
 
-test("管理员可进入关卡管理并打开编写关卡", async ({ page }) => {
+test("管理员可进入入世集管理并打开编写篇目", async ({ page }) => {
   await mockGame(page, { admin: true });
   await page.goto("/admin/levels");
-  await expect(page.getByRole("heading", { name: "关卡管理" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "入世集管理" })).toBeVisible();
   await expect(page.getByText("山道遇匪")).toBeVisible();
-  await page.getByRole("link", { name: "编写关卡" }).click();
+  await page.getByRole("link", { name: "编写篇目" }).click();
   await expect(page).toHaveURL(/\/admin\/levels\/new$/);
-  await expect(page.getByRole("heading", { name: "编写关卡" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "编写篇目" })).toBeVisible();
 });

@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { useAuth } from "../auth";
 import { api } from "../api";
 
 /** 旧单局归档路由（/scenario-challenges/:id）的兼容跳转：解析归属后送往记录阅读页。 */
 export default function ChallengeRedirect() {
   const { id } = useParams<{ id: string }>();
   const nav = useNavigate();
+  const { user } = useAuth();
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -19,6 +21,10 @@ export default function ChallengeRedirect() {
           nav(`/levels/${detail.scenario_id}/records?run=${id}`, { replace: true });
           return;
         }
+        if (!user?.volumes_unlocked) {
+          nav("/me/records?run=" + id, { replace: true });
+          return;
+        }
         const scenario = await api<{ slug: string }>(`/scenarios/${detail.scenario_id}`);
         if (!alive) return;
         nav(`/scenarios/${scenario.slug}/rosters/${detail.roster_id}/records?run=${id}`, { replace: true });
@@ -29,7 +35,7 @@ export default function ChallengeRedirect() {
     return () => {
       alive = false;
     };
-  }, [id, nav]);
+  }, [id, nav, user?.volumes_unlocked]);
 
   return error ? <p className="err">{error}</p> : <div className="skeleton" style={{ height: 320 }} />;
 }

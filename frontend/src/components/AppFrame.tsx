@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
+import { useGuide } from "../guide/context";
+import { demo } from "../guide/demo";
 import UserMenu from "./UserMenu";
 import InkLandscape from "./InkLandscape";
 import GuessLayer from "./GuessLayer";
@@ -9,6 +11,7 @@ const MotionPreview = import.meta.env.DEV && new URLSearchParams(location.search
   ? lazy(() => import("./MotionPreview")) : null;
 
 export default function AppFrame({ children }: { children: ReactNode }) {
+  const { step, intro } = useGuide();
   const { pathname } = useLocation();
   const path = pathname.startsWith("/yiwenlu/") ? "/yiwenlu" : pathname;
   const main = useRef<HTMLElement>(null);
@@ -23,9 +26,10 @@ export default function AppFrame({ children }: { children: ReactNode }) {
     main.current?.focus({ preventScroll: true });
   }, [pathname]);
   return <div className="app app-redesign">
-    <InkLandscape />
+    <InkLandscape mode={step === "sail" ? "sail"
+      : step === "boat" ? "boat" : intro ? "landed" : "idle"} />
     <a className="skip-link" href="#main-content">跳到主要内容</a>
-    <UserMenu />
+    {!intro && !demo && <UserMenu />}
     <div className="eaves" aria-hidden="true" />
     <main className="container" id="main-content" tabIndex={-1} ref={main}>
       {MotionPreview

@@ -1,3 +1,4 @@
+import { demoMember, rehearse } from "./guide/rehearsal";
 import { queryClient } from "./queryClient";
 
 // API 客户端：Cookie 会话、续签、超时重试与统一错误。
@@ -112,6 +113,11 @@ export async function fetchWithSession(path: string, opts: RequestInit): Promise
 }
 
 async function rawFetch<T>(path: string, fetchOpts: RequestInit, connectTimeout: number, method: string): Promise<T> {
+  if (demoMember) {
+    if (path === "/auth/me" && method === "GET") return demoMember as T;
+    if (path.startsWith("/auth/")) throw new ApiError(403, "演示不连接账号服务");
+  }
+  if (rehearse && !path.startsWith("/auth/")) return rehearse(path, fetchOpts) as T;
   const maxAttempts = method === "GET" ? GET_RETRIES + 1 : 1;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const ctrl = new AbortController();

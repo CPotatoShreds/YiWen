@@ -1,13 +1,16 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useGuide } from "../guide/context";
+import { presets } from "../guide/script";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, api, request } from "../api";
 import { useApiQuery } from "../useApiQuery";
 import { useConfirm } from "../useConfirm";
 import { BookIcon, ChevronRightIcon, PencilIcon, PlusIcon, TrashIcon, XIcon } from "../components/icons";
-import { EmptyScroll, SealStamp } from "../components/Ornaments";
+import { SealStamp } from "../components/Ornaments";
 import PageShell from "../components/PageShell";
+import { returnTo } from "../nav";
 import "./Yiwenlu.css";
 
 type Kind = "character" | "ability";
@@ -34,18 +37,21 @@ const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)")
 
 /**
  * 异闻录工作台：左栏名册（奇人篇 / 奇术篇），右栏同一张卷面查看与编辑。
- * 奇人 ↔ 奇术互相可点：奇人卷上的奇术槽跳到奇术卷，奇术卷标出载于哪几位奇人名帖。
+ * 奇人和奇术可互相跳转，奇术详情列出装配它的奇人。
  */
 export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
   const confirm = useConfirm();
   const { id: urlId } = useParams();
   const route = useNavigate();
+  const { state } = useLocation();
+  const draftReturn = state?.draft ? returnTo(state) : null;
   const [params] = useSearchParams();
   const level = params.get("level");
   const navigate = (url: string) => route(level
     ? url + (url.includes("?") ? "&" : "?") + new URLSearchParams({ level })
-    : url);
+    : url, { state });
 
+  const guide = useGuide();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -91,7 +97,7 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
     return currentCharacter.ability_ids.flatMap((id) => abilities.filter((item) => item.id === id));
   }, [currentCharacter, detail, abilities]);
 
-  /** 这门奇术载于哪几位奇人名帖——删奇术会级联摘除，必须先摆出来。 */
+  /** 删除奇术会同时解除装配，确认前列出受影响的奇人。 */
   const carriers = currentAbility
     ? characters.filter((item) => item.ability_ids.includes(currentAbility.id))
     : [];
@@ -195,7 +201,7 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
     action();
   };
 
-  const enterEdit = () => {
+  const enterEdit = useCallback(() => {
     if (!current) return;
     setError("");
     setNotice("");
@@ -208,7 +214,7 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
     });
     setIsNew(false);
     setEditing(true);
-  };
+  }, [current, currentCharacter, currentAbility]);
 
   const enterCreate = async (target: Kind = kind) => {
     if (editing && dirty && !(await confirm("放弃未保存的修改？"))) return;
@@ -220,6 +226,42 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
     setEditing(true);
     if (target !== kind) navigate(`/yiwenlu?p=${target}`);
   };
+
+  // Re-open an unfinished page after refresh. A persisted asset wins over a draft.
+  const writingHero = ["hero", "saveHero"].includes(guide.step);
+  const writingArt = ["art", "saveArt"].includes(guide.step);
+  useEffect(() => {
+    if (!ready || busy || editing) return;
+    if ((writingHero && kind === "character") || (writingArt && kind === "ability")) {
+      if (current) {
+        guide.go(writingHero ? "arts" : "heroes", pathOf(kind, current.id));
+        return;
+      }
+      const stored = guide.draft(kind);
+      setForm(stored ? JSON.parse(stored) : { ...BLANK });
+      setIsNew(true);
+      setEditing(true);
+    }
+    if ((guide.step === "equip" || guide.step === "saveGear") && currentCharacter && abilities.length) {
+      if (currentCharacter.ability_ids.includes(abilities[0].id)) guide.go("home");
+      else {
+        enterEdit();
+        if (guide.step === "saveGear") setForm(prev => ({ ...prev, ability_ids: [abilities[0].id] }));
+      }
+    }
+  }, [ready, busy, editing, kind, current, guide, abilities, writingHero, writingArt, currentCharacter, enterEdit]);
+
+  useEffect(() => {
+    if (!editing || !isNew || (!writingHero && !writingArt)) return;
+    guide.save(kind, JSON.stringify(form));
+  }, [form, editing, isNew, kind, writingHero, writingArt, guide]);
+
+  useEffect(() => {
+    if (guide.pair == null || !editing) return;
+    const p = presets[guide.pair];
+    if (guide.step === "saveHero") setForm(old => old.name ? old : { ...old, name: p.name, bio: p.bio });
+    if (guide.step === "saveArt") setForm(old => old.name ? old : { ...old, name: p.art, effect: p.effect, detail: p.detail });
+  }, [guide.step, guide.pair, editing]);
 
   const cancelEdit = async () => {
     if (dirty && !(await confirm("放弃未保存的修改？"))) return;
@@ -285,7 +327,9 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
       setEditing(false);
       setIsNew(false);
       setNotice(isNew ? `已收录${LABEL[kind]}` : "已保存");
-      if (isNew || saved.id !== selectedId) navigate(pathOf(kind, saved.id));
+      if (guide.active) {
+        guide.go(isNew ? kind === "character" ? "arts" : "heroes" : "home", pathOf(kind, saved.id));
+      } else if (isNew || saved.id !== selectedId) navigate(pathOf(kind, saved.id));
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409) setInvalid("name");
       setError(cause instanceof ApiError && cause.status === 409 ? "名称已存在，请换一个名称。" : cause instanceof Error ? cause.message : "保存失败");
@@ -297,7 +341,7 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
   const remove = async () => {
     if (!current) return;
     const prompt = kind === "ability" && carriers.length
-      ? `删除「${current.name}」？\n\n它已被 ${carriers.length} 位奇人装配（${carriers.slice(0, 3).map((item) => item.name).join("、")}${carriers.length > 3 ? " 等" : ""}），删除后会从他们名帖上一并摘除。`
+      ? `删除「${current.name}」？\n\n已有 ${carriers.length} 位奇人装配了这门奇术（${carriers.slice(0, 3).map((item) => item.name).join("、")}${carriers.length > 3 ? " 等" : ""}）。删除后将一并解除装配。`
       : kind === "ability"
         ? `确认删除「${current.name}」？还没有奇人装配它。`
         : `确认删除「${current.name}」？\n\n删除后不能再拿他去刻印奇人、发起新对局；已刻下的刻印不受影响。`;
@@ -321,24 +365,6 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
   if (!ready) return <div className="skeleton" style={{ height: 360 }} role="status" aria-label="载入中" />;
   if (abilitiesQuery.isError || charactersQuery.isError) return <div className="ds-state" role="alert"><p>{abilitiesQuery.error?.message || charactersQuery.error?.message}</p><button className="btn" onClick={() => { void abilitiesQuery.refetch(); void charactersQuery.refetch(); }}>重试</button></div>;
 
-  /* ---------- 整册皆空 ---------- */
-  if (!editing && !characters.length && !abilities.length) {
-    return (
-      <section className="codex codex--virgin">
-        <div className="codex__virgin">
-          <EmptyScroll size={150} />
-          <h2 className="section-title">异闻录尚是空白</h2>
-          <p>奇人是出战的人，奇术是他的手段。先写下第一位奇人，或先记一门奇术——两者随后可在名帖上互相装配。</p>
-          <div className="codex__virgin-actions">
-            <button className="btn btn-primary" disabled={busy} onClick={() => enterCreate("character")}><PlusIcon size={15} /> 写一位奇人</button>
-            <button className="btn btn-ghost" disabled={busy} onClick={() => enterCreate("ability")}><PlusIcon size={15} /> 记一门奇术</button>
-          </div>
-          {error && <p className="err" role="alert">{error}</p>}
-        </div>
-      </section>
-    );
-  }
-
   const sealChar = (editing ? form.name : current?.name ?? "").slice(0, 1) || (kind === "character" ? "奇" : "术");
   const nameMax = LIMIT.name[kind];
   const emptySlots = Math.max(0, SLOTS - form.ability_ids.length);
@@ -348,12 +374,14 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
       width="wide"
       title="异闻录"
       icon={<BookIcon size={19} />}
-      back={level ? { onClick: () => void guarded(() => route(`/levels/${level}`)), label: "返回关卡" } : { to: "/home", label: "返回首页" }}
+      back={draftReturn ? { onClick: () => void guarded(() => route(draftReturn, { state: state.draft })), label: "返回起笔" }
+        : level && guide.step === "fighterReturn" ? { to: "/levels/" + level + "?pair=34", label: "返回起笔" }
+        : level ? { onClick: () => void guarded(() => route(`/levels/${level}`)), label: "返回篇目" } : { to: "/home", label: "返回首页" }}
     >
       <Tabs.Root value={kind} onValueChange={(value) => switchKind(value as Kind)} activationMode="manual">
       <div className="codex__body" onClickCapture={event => {
         const button = (event.target as Element).closest("button:enabled");
-        if (button && !reduceMotion()) {
+        if (button && !button.matches(".codex__carrier") && !reduceMotion()) {
           button.animate([{ filter: "brightness(.83) saturate(1.15)" }, { filter: "none" }], { duration: 115 });
         }
       }} onKeyDown={event => {
@@ -383,9 +411,7 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
             </button>
           </div>
           <Tabs.Content value={kind} className="codex__list">
-            {list.length === 0 ? (
-              <p className="codex__list-empty">这一篇还没有{LABEL[kind]}。</p>
-            ) : kind === "character" ? (
+            {kind === "character" ? (
               characters.map((entry) => (
                 <button
                   type="button"
@@ -432,12 +458,7 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
 
             {!editing && !current ? (
               <div className="codex__blank">
-                <EmptyScroll size={120} />
                 <h3>{kind === "character" ? "奇人篇尚空" : "奇术篇尚空"}</h3>
-                <p>{kind === "character" ? "写下第一位奇人，再为他装配奇术。" : "记下第一门奇术，它会成为某位奇人的手段。"}</p>
-                <button className="btn btn-primary" disabled={busy} onClick={() => enterCreate()}>
-                  <PlusIcon size={15} /> 新建{LABEL[kind]}
-                </button>
               </div>
             ) : (
               <>
@@ -627,9 +648,6 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
                           </button>
                         ))}
                       </div>
-                      {equipped.length === 0 && (
-                        <p className="codex__hint">尚未装配。点右上铅笔补上——装上的奇术就是这位奇人的手段。</p>
-                      )}
                     </div>
                   </div>
                 ) : (
@@ -661,7 +679,7 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
                           ))}
                         </div>
                       ) : (
-                        <p className="codex__hint">还没有奇人装配它。先去「奇人篇」为某位奇人装上。</p>
+                        <p className="codex__hint">暂无</p>
                       )}
                     </div>
                   </div>

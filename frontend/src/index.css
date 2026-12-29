@@ -414,12 +414,11 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 800; letter-spacing:
 }
 .home-gate__actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 18px;
+  gap: 8px;
   justify-content: center;
   width: 100%;
-  max-width: var(--width-card);
-  margin-top: 22px;
+  max-width: 960px;
+  margin-top: 36px;
 }
 /* 账号页已有 PageShell 页头，卡片不再整屏居中，否则会被推到页头下方很远 */
 .me-page {
@@ -616,14 +615,8 @@ select.input { appearance: auto; }
 
 
 
-.codex--virgin { display: grid; place-items: center; min-height: 54vh; padding: 36px 0; }
-.codex__virgin { display: grid; justify-items: center; gap: 13px; max-width: 460px; text-align: center; }
-.codex__virgin h2 { margin-top: 4px; font-size: 22px; }
-.codex__virgin p { color: var(--muted); font-size: 13.5px; line-height: 1.85; }
-.codex__virgin-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 5px; }
-.codex__blank { display: grid; justify-items: center; gap: 11px; padding: 26px 0 14px; text-align: center; }
-.codex__blank h3 { font-family: var(--font-display); font-size: 19px; font-weight: 700; }
-.codex__blank p { max-width: 34ch; color: var(--muted); font-size: 13.5px; line-height: 1.8; }
+.codex__blank { display: grid; place-items: center; flex: 1; min-height: 180px; text-align: center; }
+.codex__blank h3 { margin: 0; font: 500 23px/1.6 var(--font-seal); letter-spacing: .12em; color: var(--muted); }
 
 .composer-empty { max-width: var(--width-empty); margin: 8vh auto 0; }
 .review-list { display: grid; gap: 14px; }

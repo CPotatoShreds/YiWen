@@ -120,7 +120,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/auth/me/onboarding": {
+    "/api/auth/me/guide": {
         parameters: {
             query?: never;
             header?: never;
@@ -128,9 +128,9 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
-        /** Update Onboarding */
-        post: operations["update_onboarding_api_auth_me_onboarding_post"];
+        /** Save Guide */
+        put: operations["save_guide_api_auth_me_guide_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -464,6 +464,23 @@ export interface paths {
         };
         /** Public Rosters */
         get: operations["public_rosters_api_scenarios__scenario_ref__rosters_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/me/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Records */
+        get: operations["my_records_api_auth_me_records_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -856,6 +873,21 @@ export interface components {
             /** Avg Ms */
             avg_ms: number;
         };
+        /** GuideProgress */
+        GuideProgress: {
+            /**
+             * Step
+             * @default done
+             */
+            step: string;
+            /**
+             * Path
+             * @default /home
+             */
+            path: string;
+            /** Pair */
+            pair?: number | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -949,14 +981,6 @@ export interface components {
             fail_total: number;
             /** By Operation */
             by_operation: components["schemas"]["LlmTraceOpStat"][];
-        };
-        /** OnboardingUpdate */
-        OnboardingUpdate: {
-            /**
-             * Action
-             * @enum {string}
-             */
-            action: "start" | "finish";
         };
         /** PublicRosterOut */
         PublicRosterOut: {
@@ -1289,11 +1313,12 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            guide: components["schemas"]["GuideProgress"];
             /**
-             * Onboarding Status
-             * @enum {string}
+             * Volumes Unlocked
+             * @default false
              */
-            onboarding_status: "pending" | "started" | "done";
+            volumes_unlocked: boolean;
         };
         /** UserRegister */
         UserRegister: {
@@ -1545,7 +1570,7 @@ export interface operations {
             };
         };
     };
-    update_onboarding_api_auth_me_onboarding_post: {
+    save_guide_api_auth_me_guide_put: {
         parameters: {
             query?: never;
             header?: never;
@@ -1554,7 +1579,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OnboardingUpdate"];
+                "application/json": components["schemas"]["GuideProgress"];
             };
         };
         responses: {
@@ -1564,7 +1589,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserOut"];
+                    "application/json": components["schemas"]["GuideProgress"];
                 };
             };
             /** @description Validation Error */
@@ -2415,6 +2440,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_records_api_auth_me_records_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };

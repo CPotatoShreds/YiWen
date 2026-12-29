@@ -1,0 +1,43 @@
+.guide-boat { position: fixed; z-index: 12; padding: 0; border: 0; background: transparent; cursor: pointer }
+.guide-layer { position: fixed; inset: 0; z-index: 3000; pointer-events: none; color: var(--ink); font-family: var(--font-body, serif) }
+.guide-layer :is(button, .guide-speech, .guide-hint, .guide-veil) { pointer-events: auto }
+.guide-layer button { cursor: pointer }
+.guide-layer button:disabled { cursor: default; opacity: .55 }
+.guide-ring { visibility: hidden; position: absolute; left: 0; top: 0; border-radius: 50%; box-shadow: 0 0 10px #aa321f33; border: 1px solid #ac3526 }
+.guide-ring::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; border: 2px solid #ae3624; animation: vermilion 1.85s ease-out infinite }
+@keyframes vermilion { 0% { opacity: .12 } 32% { opacity: .9 } 100% { opacity: 0; inset: -13px } }
+.guide-veil { position: absolute; inset: 0; background: #efe6d894; display: grid; place-items: center }
+.guide-speech, .guide-invite, .guide-hint, .guide-tools button {
+  background: #fcf3e6; border: 1px solid #cdb997; box-shadow: 0 7px 32px #39230e21;
+}
+.guide-invite { padding: 34px; width: min(420px, 92vw); text-align: center }
+.guide-invite h2, .guide-line strong { font: 700 26px/1.4 var(--font-seal); color: var(--accent) }
+.guide-invite p { line-height: 1.9; margin: 18px 0 24px }
+.guide-speech { position: absolute; bottom: max(5vh, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(840px, 92vw); padding: 22px 32px 24px min(25vw, 225px); isolation: isolate }
+.guide-portrait { position: absolute; z-index: -1; bottom: 0; left: -4%; width: min(29vw, 255px); max-height: 53vh; height: 53vh; background: #343d32; mask: url("/ferryman.png") center bottom / contain no-repeat }
+.guide-line { width: 100%; min-height: 132px; text-align: left; display: block; background: transparent; color: inherit; padding: 0; border: 0; text-wrap: pretty; font: 18px/1.85 var(--font-seal) }
+.guide-line strong { display: block; margin-bottom: 5px; font-size: 21px }
+.guide-line small { display: block; font-size: 21px; line-height: 1; text-align: right; color: var(--accent); margin-top: 4px }
+.guide-choices, .guide-hint { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 8px 14px }
+.guide-speech .guide-choices { justify-content: flex-start; margin-top: 12px }
+.guide-hint { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(660px, 94vw); border-radius: 4px; padding: 10px 17px; font-size: 15px; line-height: 1.6 }
+.guide-hint.is-anchored { visibility: hidden }
+.guide-tools { position: absolute; right: 16px; top: max(10px, env(safe-area-inset-top)) }
+.guide-tools button, .guide-hint button { color: var(--accent-strong); font-weight: 700; padding: 7px 12px; border-radius: 3px }
+.guide-hint button { background: transparent; border: 0; padding: 4px 7px }
+.guide-hint button:last-child { background: var(--accent); color: #fff6e8 }
+.home-gate__actions .concealed { display: none }
+.home-gate .concealed { visibility: hidden; pointer-events: none }
+.home-gate .sealed { color: var(--muted); cursor: default }
+.home-gate .revealed { animation: guide-reveal 1.15s ease-out both }
+@keyframes guide-reveal { from { opacity: 0; filter: blur(6px) } }
+.settings-guide .btn { margin: 3px }
+@media (max-width: 640px) {
+  .guide-speech { padding: 16px 20px; bottom: 16px }
+  .guide-portrait { bottom: 100%; left: 0; width: 128px; height: 26vh }
+  .guide-line { font-size: 16px }
+  .guide-hint { font-size: 14px; padding: 6px 10px; gap: 4px 10px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .guide-ring::after, .home-gate .revealed { animation: none }
+}

@@ -8,7 +8,7 @@ const cards = [
   ".home-gate__choice", ".ink-catalog", ".volume-cover", ".volume-spread > section",
   ".codex__body > :is(.codex__rail, .codex__main, .codex__sheet):not([inert])",
   ".settings-workspace > *", ".admin-desk > *", ".me-card", ".auth__card",
-  ".scenario-book", ".onboarding-sheet", ".codex__virgin",
+  ".scenario-book",
 ].join(",");
 
 type Variation = {

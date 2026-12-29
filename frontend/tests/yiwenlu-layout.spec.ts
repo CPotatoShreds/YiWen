@@ -59,11 +59,23 @@ for (const [width, height] of [[1440, 900], [1024, 600], [390, 844]]) {
 test("奇人与奇术互跳不再生成来处返回控件", async ({ page }) => {
   await populatedCodex(page);
   await page.goto("/yiwenlu");
+  const selected = page.locator(".codex__rail .codex__item.is-active");
+  const mask = () => selected.evaluate(el => getComputedStyle(el, "::before").maskImage);
+  await expect.poll(mask).toBe("none");
   await page.locator(".codex__slot").first().click();
   await expect(page).toHaveURL(/\/yiwenlu\/abilities\/art-1$/);
   await expect(page.getByRole("button", { name: "新建奇术", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^回到 / })).toHaveCount(0);
-  await page.locator(".codex__carrier").first().click();
+  await expect.poll(mask).toBe("none");
+  const carrier = page.locator(".codex__carrier").first();
+  const createMask = await page.getByRole("button", { name: "新建奇术" }).evaluate(el => getComputedStyle(el, "::before").maskImage);
+  expect(await carrier.evaluate(el => getComputedStyle(el, "::before").maskImage)).toBe(createMask);
+  await carrier.hover();
+  await expect.poll(() => carrier.evaluate(el => getComputedStyle(el, "::before").backgroundColor)).toBe("rgba(181, 58, 37, 0.16)");
+  await page.mouse.down();
+  await expect.poll(() => carrier.evaluate(el => getComputedStyle(el, "::before").backgroundColor)).toBe("rgb(157, 52, 37)");
+  await expect(page).toHaveURL(/\/yiwenlu\/abilities\/art-1$/);
+  await page.mouse.up();
   await expect(page).toHaveURL(/\/yiwenlu\/characters\/person-1$/);
   await expect(page.getByRole("button", { name: /^回到 / })).toHaveCount(0);
 });

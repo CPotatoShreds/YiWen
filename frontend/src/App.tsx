@@ -1,11 +1,12 @@
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { BrowserRouter, MemoryRouter, Routes, Route, Navigate, Outlet, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth";
 import AppFrame from "./components/AppFrame";
 import { ConfirmProvider } from "./components/ConfirmProvider";
 import AdminLayout from "./components/AdminLayout";
 import "./levels.css";
 
+const GuideDemo = import.meta.env.DEV ? lazy(() => import("./guide/DemoPage")) : null;
 const Login = lazy(() => import("./pages/Login"));
 const Register = lazy(() => import("./pages/Register"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
@@ -14,7 +15,8 @@ const Privacy = lazy(() => import("./pages/Privacy"));
 const Home = lazy(() => import("./pages/Home"));
 const Me = lazy(() => import("./pages/Me"));
 const Yiwenlu = lazy(() => import("./pages/Yiwenlu"));
-import Onboarding, { OnboardingLayout } from "./pages/Onboarding";
+import { demo } from "./guide/demo";
+import { GuideProvider } from "./guide/Guide";
 const Settings = lazy(() => import("./pages/Settings"));
 const Levels = lazy(() => import("./pages/Levels").then((module) => ({ default: module.Levels })));
 const Scenarios = lazy(() => import("./pages/Scenarios"));
@@ -69,10 +71,10 @@ function SessionRoutes() {
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/terms" element={<Terms />} />
       <Route path="/privacy" element={<Privacy />} />
-      <Route element={<RequireAuth><OnboardingLayout /></RequireAuth>}>
+      <Route element={<RequireAuth><Outlet /></RequireAuth>}>
         <Route path="/" element={<Navigate to="/home" replace />} />
         <Route path="/home" element={<Home />} />
-        <Route path="/onboarding" element={<Onboarding />} />
+        <Route path="/me/records" element={<ScenarioRecords />} />
         <Route path="/me" element={<Me />} />
         <Route path="/yiwenlu" element={<Yiwenlu />} />
         <Route path="/yiwenlu/characters/:id" element={<Yiwenlu kind="character" />} />
@@ -84,6 +86,7 @@ function SessionRoutes() {
         <Route path="/levels/:levelId" element={<ChallengeDeck />} />
         <Route path="/levels/:levelId/battle" element={<ScenarioBattle />} />
         <Route path="/levels/:levelId/records" element={<ScenarioRecords />} />
+        <Route element={user?.volumes_unlocked ? <Outlet /> : <Navigate to="/home" replace />}>
         <Route path="/scenarios" element={<Scenarios />} />
         <Route path="/scenarios/:slug" element={<ScenarioDetail />} />
         {/* 刻印奇人：与 /rosters/:rosterId 同枝。v7 静态段优先于动态段，故 new 不会被当成 rosterId */}
@@ -91,6 +94,7 @@ function SessionRoutes() {
         <Route path="/scenarios/:scenarioSlug/rosters/:rosterId" element={<ChallengeDeck />} />
         <Route path="/scenarios/:scenarioSlug/rosters/:rosterId/battle" element={<ScenarioBattle />} />
         <Route path="/scenarios/:scenarioSlug/rosters/:rosterId/records" element={<ScenarioRecords />} />
+        </Route>
         {/* 旧单局归档路由已废弃：兼容跳转到记录阅读页 */}
         <Route path="/scenario-challenges/:id" element={<ChallengeRedirect />} />
         <Route path="/settings" element={<Settings />} />
@@ -113,17 +117,21 @@ function SessionRoutes() {
 }
 
 export default function App() {
+  if (GuideDemo && location.pathname === "/guide-preview") {
+    return <Suspense fallback={<AppLoading />}><GuideDemo /></Suspense>;
+  }
+  const Router = demo ? MemoryRouter : BrowserRouter;
   return (
     <AuthProvider>
-      <BrowserRouter>
+      <Router initialEntries={demo ? [demo.path] : undefined}>
         <ConfirmProvider>
-          <AppFrame>
+          <GuideProvider><AppFrame>
             <Suspense fallback={<AppLoading />}>
               <SessionRoutes />
             </Suspense>
-          </AppFrame>
+          </AppFrame></GuideProvider>
         </ConfirmProvider>
-      </BrowserRouter>
+      </Router>
     </AuthProvider>
   );
 }

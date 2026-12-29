@@ -23,6 +23,7 @@ export default function Me() {
             </div>
           </dl>
           <div className="me-card__actions">
+            <Link className="btn btn-ghost" to="/me/records">小天下集往期记录</Link>
             <Link className="btn btn-primary" to="/settings">
               <GearIcon size={15} /> 前往设置
             </Link>

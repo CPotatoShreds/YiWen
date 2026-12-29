@@ -2,9 +2,13 @@ import PageShell from "../components/PageShell";
 import ModelProfiles from "../components/ModelProfiles";
 import ChangePassword from "../components/ChangePassword";
 import DangerZone from "../components/DangerZone";
-import { Link } from "react-router-dom";
+import { useAuth } from "../auth";
+import { useGuide } from "../guide/context";
+import { chapters } from "../guide/script";
 
 export default function Settings() {
+  const { user } = useAuth();
+  const { start } = useGuide();
   return (
     <PageShell title="设置" back={{ to: "/home", label: "返回首页" }}>
       <div className="settings-workspace">
@@ -16,7 +20,13 @@ export default function Settings() {
           <ChangePassword />
           <section className="panel settings-guide">
             <h2 className="panel-title">新手引导</h2>
-            <Link className="btn btn-ghost" to="/onboarding?replay=1">重玩新手引导</Link>
+            <p className="muted">分节重温使用示例，不消耗墨迹，也不改动你的记录。</p>
+            {chapters.map(([title, id]) => {
+              const locked = id === "volumes" && !user?.volumes_unlocked;
+              return <button key={id} className="btn btn-ghost" disabled={locked} onClick={() => start(id)}>
+                {title}{locked && " · 通过入世集前三篇解锁"}
+              </button>;
+            })}
           </section>
           <DangerZone />
         </div>

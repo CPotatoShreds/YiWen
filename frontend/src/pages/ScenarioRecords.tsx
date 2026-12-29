@@ -27,7 +27,8 @@ const verdictOf = (item: ScenarioHistoryItem): { text: string; tone: string } =>
 
 export default function ScenarioRecords() {
   const { scenarioSlug, rosterId, levelId } = useParams();
-  const path = levelId ? `/levels/${levelId}` : `/scenarios/${scenarioSlug}/rosters/${rosterId}`;
+  const archive = !levelId && !rosterId;
+  const path = archive ? "/auth/me/records" : levelId ? `/levels/${levelId}` : `/scenarios/${scenarioSlug}/rosters/${rosterId}`;
   const [params, setParams] = useSearchParams();
   const { data: context, error: contextError } = useQuery(scenarioQuery<ChallengeContext>(path));
   const selected = params.get("run");
@@ -61,13 +62,13 @@ export default function ScenarioRecords() {
 
   const back: BackButtonProps = selected && mobile
     ? { onClick: () => setParams({}, { replace: true }), label: "返回记录名册" }
-    : { to: backHref, label: "返回线索与记录" };
+    : archive ? { to: "/me", label: "返回个人页" } : { to: backHref, label: "返回线索与记录" };
 
-  return <PageShell width="wide" title={`${context.scenario.name} · 往期记录`} back={back}>
+  return <PageShell width="wide" title={`${archive ? "小天下集" : context.scenario.name} · 往期记录`} back={back}>
     {!items.length ? <p className="empty">暂无记录</p> : (
       <div className="codex__body run-reader" data-reading={!!selected}>
         <nav className="codex__rail" aria-label="对局名册">
-          <h2>{context.roster.character_name}<small>共 {items.length} 局</small></h2>
+          <h2>{archive ? "我的对局" : context.roster.character_name}<small>共 {items.length} 局</small></h2>
           <div className="codex__list" ref={rail}>
             {items.map(item => {
               const open = item.id === activeId;
@@ -96,9 +97,9 @@ export default function ScenarioRecords() {
               <time>{formatShortDateTime(current?.created_at)}</time>
               {detail.won != null && <SealStamp char={detail.won ? "胜" : "负"} size={34} />}
             </header>
-            {inProgress && <Link className="btn btn-primary" to={`${path}/battle?run=${detail.id}`}>继续对局</Link>}
+            {!archive && inProgress && <Link className="btn btn-primary" to={`${path}/battle?run=${detail.id}`}>继续对局</Link>}
             {detail.status === "failed" && <p className="err">本局推演未能完成。</p>}
-            <RetryChallenge run={detail} />
+            {!archive && <RetryChallenge run={detail} />}
             <ScenarioManuscript messages={detail.messages} own={own} ownLabel={ownLabel}
               guardianLabel={detail.roster.character_name} narrationStatus={detail.narration_status}
               title="本场推演" emptyText={inProgress ? "推演中" : "暂无正文"} />

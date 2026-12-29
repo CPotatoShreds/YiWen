@@ -32,29 +32,30 @@ export const guessState = {
   guess_rounds: [], guess_cards: [{ index: 1, cracked: false }, { index: 2, cracked: false }],
   guess_credits: 1, guess_in_flight: false, verify_in_flight: false,
 };
-export const level = { id: "level-1", number: 1, name: "山道遇匪", subtitle: "第一关 · 试场", introduction: "山道蜿蜒，商旅在此遇匪。", status: "published", available: true, passed: false };
+export const level = { id: "level-1", number: 1, name: "山道遇匪", subtitle: "第一篇 · 试场", introduction: "山道蜿蜒，商旅在此遇匪。", status: "published", available: true, passed: false };
 export const levelContext = {
-  scenario: { ...scenario, id: "vol-level", slug: "shan-dao-yu-fei", name: "山道遇匪", subtitle: "第一关 · 试场", level_number: 1 },
+  scenario: { ...scenario, id: "vol-level", slug: "shan-dao-yu-fei", name: "山道遇匪", subtitle: "第一篇 · 试场", level_number: 1 },
   roster: { character_name: "撑伞客", character_bio: roster.character_bio, owner_name: "江户", ability_count: 2, challenger_win_rate: null },
   viewer_role: "challenger", passed: false,
   my_progress: context.my_progress,
   my_challenges: [history],
 };
 
-export async function mockGame(page: Page, options: { empty?: boolean; failedVolumes?: boolean; reading?: boolean; onboarded?: boolean; admin?: boolean } = {}) {
+export async function mockGame(page: Page, options: { empty?: boolean; failedVolumes?: boolean; reading?: boolean; onboarded?: boolean; locked?: boolean; admin?: boolean } = {}) {
   let characters = options.empty ? [] : [character];
   let abilities = options.empty ? [] : [ability, ability2];
+  let guide = { step: options.onboarded === false ? "sail" : "done", path: "/home" };
   let profiles: unknown[] = [];
   await page.route("**/api/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     const path = url.pathname.replace(/^\/api/, "");
     const json = (body: unknown, status = 200) => route.fulfill({ status, json: body });
-    if (path === "/auth/me") return json({ id: 1, username: "枕溪", is_admin: !!options.admin, onboarding_status: options.onboarded === false ? "pending" : "done" });
+    if (path === "/auth/me") return json({ id: 1, username: "枕溪", is_admin: !!options.admin, guide, volumes_unlocked: !options.locked });
     if (path === "/auth/login" && req.method() === "POST") return json({ ok: true });
-    if (path === "/auth/me/onboarding" && req.method() === "POST") {
-      const action = (req.postDataJSON() as { action?: string })?.action;
-      return json({ id: 1, username: "枕溪", is_admin: false, onboarding_status: action === "finish" ? "done" : "started" });
+    if (path === "/auth/me/guide" && req.method() === "PUT") {
+      guide = req.postDataJSON();
+      return json(guide);
     }
     if (path === "/scenarios" && options.failedVolumes) return json({ detail: "卷架暂不可用" }, 503);
     if (path === "/creator/characters" && req.method() === "POST") {
