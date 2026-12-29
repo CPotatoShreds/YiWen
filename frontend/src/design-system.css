@@ -295,6 +295,7 @@ body { background-image: none; font-size: 15px; }
   transition:background-color var(--dur-fast);
 }
 :is(.ink-catalog, .records, .admin-subnav) a:is(:hover,:focus-visible)::before { background-color:var(--bloom) }
+.ink-catalog a.level-row::before { mask:none }
 .ink-catalog a:is(:hover,:focus-visible) { text-decoration:none; color:var(--accent-strong) }
 .ink-catalog a:active::before { background:var(--accent-soft) }
 

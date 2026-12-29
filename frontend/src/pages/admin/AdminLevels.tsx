@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../../api";
 import type { ScenarioDraft } from "../../types";
-import type { Level } from "../Levels";
+import { levelHeading, type Level } from "../Levels";
 
 type Art = { name: string; effect: string; detail: string };
 type Draft = ScenarioDraft & { character_name: string; character_bio: string; guidance: string; abilities: Art[] };
@@ -23,10 +23,10 @@ export function AdminLevels() {
     } catch (e) { setError((e as Error).message); }
   }
   return <section className="admin-page">
-    <div className="admin-toolbar"><div><h2>关卡管理</h2><p>草稿仅管理员可见。</p></div>
-      <Link className="btn btn-primary" to="/admin/levels/new">编写关卡</Link></div>
+    <div className="admin-toolbar"><div><h2>入世集管理</h2><p>草稿仅管理员可见。</p></div>
+      <Link className="btn btn-primary" to="/admin/levels/new">编写篇目</Link></div>
     {error && <p className="err">{error}</p>}
-    {rows.map(r => <div className="level-row" key={r.id}><span>{r.number ? `第 ${r.number} 关` : "待排序"}</span>
+    {rows.map(r => <div className="level-row" key={r.id}><span>{r.number ? levelHeading(r.number) : "待排序"}</span>
       <strong>{r.name}</strong><div className="level-actions">
         <Link className="btn btn-ghost" to={`/admin/levels/${r.id}`}>编辑</Link>
         {r.status === "draft" ? <button className="btn btn-primary" onClick={() => publish(r.id)}>发布草稿</button> : "已发布"}
@@ -74,7 +74,7 @@ export function EditLevel() {
       navigate("/admin/levels", { replace: true });
     } catch (cause) { setError((cause as Error).message); setBusy(false); }
   }}>
-    <h2>{id ? "编辑关卡" : "编写关卡"}</h2>
+    <h2>{id ? "编辑篇目" : "编写篇目"}</h2>
     {live && <p>保存后立即生效。变更对手奇术将提示已询问的玩家刷新。</p>}
     <fieldset disabled={busy}>
       {field("name","关名",30,true)}{field("subtitle","副名",60)}{field("introduction","列表介绍",120)}
@@ -102,7 +102,7 @@ export function EditLevel() {
       <button type="button" className="btn btn-ghost" disabled={draft.abilities.length >= 4} onClick={() => set({...draft,abilities:[...draft.abilities,art()]})}>添加奇术</button>
     </fieldset>
     {error && <p className="err">{error}</p>}
-    <div className="level-actions"><Link className="btn btn-ghost" to="/admin/levels">返回关卡管理</Link>
+    <div className="level-actions"><Link className="btn btn-ghost" to="/admin/levels">返回入世集管理</Link>
       <button className="btn btn-primary" disabled={busy}>{live ? "保存并生效" : "保存草稿"}</button></div>
   </form>;
 }

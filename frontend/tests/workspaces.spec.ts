@@ -30,7 +30,7 @@ for (const width of [1440, 768, 390]) {
     const nav = page.getByRole("navigation", { name: "后台导航" });
     for (const [label, body, name] of [
       ["异闻师", "江上月", "users"], ["奇术", "夜渡", "abilities"], ["流量", "接口排行", "traffic"],
-      ["关卡管理", "山道遇匪", "levels"], ["小天下集", scenario.name, "scenarios"],
+      ["入世集管理", "山道遇匪", "levels"], ["小天下集", scenario.name, "scenarios"],
     ]) {
       const link = nav.getByRole("link", { name: label, exact: true });
       await link.click();

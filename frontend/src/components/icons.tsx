@@ -1,5 +1,5 @@
 // 内联 SVG 图标集（stroke 线性，统一 1.75 粗细）。禁止 emoji，一律用图标。
-import type { SVGProps } from "react";
+import { useId, type SVGProps } from "react";
 
 export interface IconProps extends SVGProps<SVGSVGElement> {
   size?: number;
@@ -18,6 +18,47 @@ function base({ size = 18, ...rest }: IconProps) {
     "aria-hidden": true,
     ...rest,
   };
+}
+
+export function LockIcon(props: IconProps) {
+  return <svg {...base(props)}>
+    <rect x="5" y="10" width="14" height="11" rx="2" />
+    <path d="M8 10V7a4 4 0 0 1 8 0v3M12 15v2" />
+  </svg>;
+}
+
+// 朱笔记胜，白笔记看破。两笔隔空回旋，淡墨托出纸上的白。
+const foam = "M2.2 13.2Q4.9 15.3 9.6 14.2C14.4 12.9 15.7 16.1 12.7 18.3C9.6 20.3 4.7 18.3 2.2 13.2ZM6.2 19.4Q10.2 21.2 14.4 19Q11.3 22.2 6.2 19.4ZM16.5 15.6Q18.7 12.8 19.7 13.9Q20 15.1 16.5 15.6Z";
+
+export function ChapterMarkIcon({ victory, insight, brush = foam, ...props }: IconProps & {
+  victory: boolean; insight: boolean; brush?: string;
+}) {
+  const id = useId();
+  return <svg {...base(props)} stroke="none" overflow="visible">
+    <defs>
+      <linearGradient id={id + "-red"} gradientUnits="userSpaceOnUse" x1="5" x2="11" y1="2" y2="20">
+        <stop stopColor="#c9654d" stopOpacity=".12" />
+        <stop offset=".55" stopColor="#c24b32" stopOpacity=".7" />
+        <stop offset="1" stopColor="#9d3020" />
+      </linearGradient>
+      <linearGradient id={id + "-white"} gradientUnits="userSpaceOnUse" x1="5" x2="11" y1="2" y2="20">
+        <stop stopColor="#fffefa" stopOpacity=".15" />
+        <stop offset=".56" stopColor="#fff" />
+      </linearGradient>
+      <filter id={id + "-ink"} x="-55%" y="-55%" width="210%" height="210%">
+        <feGaussianBlur stdDeviation="1.65" result="wash" />
+        <feTurbulence type="fractalNoise" baseFrequency=".26" seed="4" numOctaves="3" result="grain" />
+        <feDisplacementMap in="wash" in2="grain" scale="3.2" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </defs>
+    {insight && <g transform="rotate(180 12 12)">
+      <path d={brush} fill="#463c32" opacity=".76" filter={"url(#" + id + "-ink)"} />
+      <path d={brush} fill={"url(#" + id + "-white)"} />
+    </g>}
+    {victory && <g>
+      <path d={brush} fill={"url(#" + id + "-red)"} />
+    </g>}
+  </svg>;
 }
 
 export function PlusIcon(props: IconProps) {
