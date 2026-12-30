@@ -1,0 +1,113 @@
+/* 半锋。实笔衬白字，纸面留给收尾的「集」与「录」。 */
+.app-redesign .container:has(> .home-entrance) { padding:0 }
+.home-entrance {
+  display:block;
+  padding:clamp(38px,9.5svh,116px) 0 0;
+  color:var(--ink);
+}
+.home-entrance .home-gate__seal { display:inline-flex; align-items:center; gap:16px; margin-bottom:10px }
+.home-entrance .home-gate__seal::before, .home-entrance .home-gate__seal::after {
+  content:""; width:62px; height:1px; background:linear-gradient(90deg,transparent,#aa725d80);
+}
+.home-entrance .home-gate__seal::after { transform:rotate(180deg) }
+.home-entrance .section-title { font-size:clamp(22px,2.1vw,28px); font-weight:500; letter-spacing:.09em }
+.home-entrance .home-gate__actions {
+  --gap:8%;
+  width:min(76vw,112svh,950px); max-width:none; margin:clamp(46px,12svh,126px) auto 0;
+  flex-direction:row; align-items:center; gap:var(--gap);
+}
+.home-entry {
+  position:relative; isolation:isolate; container-type:size;
+  width:calc((100% - 2 * var(--gap)) / 3); aspect-ratio:1;
+  color:#982d28; touch-action:manipulation;
+}
+.home-entry:nth-child(2) { color:#363638 }
+.home-entry__drawing, .home-entry__script, .home-entry__ink { position:absolute; inset:0; pointer-events:none }
+.home-entry__ink { width:100%; height:100%; overflow:visible }
+.home-entry__shadow {
+  position:absolute; left:9%; bottom:12%; width:53%; transform-origin:left bottom;
+  color:#fffaf1; opacity:.16; clip-path:polygon(0 0,81% 0,39% 100%,0 100%);
+}
+.home-entry:nth-child(2) .home-entry__shadow { width:51%; opacity:.2 }
+.home-entry:last-child .home-entry__shadow { left:10%; width:58% }
+.home-entry__script::before {
+  content:""; position:absolute; left:50%; top:8%; height:84%; width:1.25px;
+  background:currentColor; opacity:.8; rotate:23deg;
+}
+.home-entry h2, .home-entry p {
+  position:absolute; inset:0;
+  margin:0; font:400 23cqw/1 "STXingkai","华文行楷",var(--font-seal);
+  writing-mode:vertical-rl; white-space:nowrap;
+}
+.home-entry h2 { letter-spacing:-.035em }
+.home-entry p { font-size:max(13px,6.6cqw); letter-spacing:.025em }
+.home-entry span { position:absolute; transform:translateX(-50%) }
+.home-entry span:first-child { color:#fffaf1 }
+.home-entry h2 span:first-child { left:31%; top:14% }
+.home-entry:nth-child(2) h2 span:first-child { font-size:18cqw }
+.home-entry h2 span:last-child { left:61%; top:52%; font-size:1.06em }
+.home-entry p span:first-child { left:50%; top:18% }
+.home-entry p span:last-child { left:78%; top:40% }
+.home-entry__lock {
+  position:absolute; top:100%; left:50%; transform:translateX(-50%); white-space:nowrap;
+  display:flex; align-items:center; gap:5px; color:var(--ink); font:clamp(12px,7cqw,16px)/1.4 var(--font-seal);
+}
+.home-entry:focus-visible { outline-offset:7px }
+/* 引导对白占据屏幕下方，给逐次出现的入口让出上半屏。 */
+.home-entrance[data-guided] { padding-top:clamp(46px,20svh,220px) }
+.home-entrance[data-guided] .home-gate__actions { margin-top:0 }
+@media(prefers-reduced-motion:no-preference) {
+  a.home-entry, .home-entry__shadow, .home-entry__ink {
+    transition:transform .6s var(--ease),scale .16s;
+  }
+  a.home-entry:is(:hover,:focus-visible) { transform:translateY(-5px) }
+  a.home-entry:is(:hover,:focus-visible) .home-entry__ink { transform:scale(1.04) }
+  a.home-entry:is(:hover,:focus-visible) .home-entry__shadow { transform:scale(1.05) }
+  a.home-entry:active { scale:.98 }
+}
+@media(max-width:900px) {
+  .home-entrance .home-gate__actions { width:min(89vw,150svh); --gap:7% }
+}
+@media(max-height:740px), (max-width:850px) {
+  .home-entrance { padding-top:5svh }
+  .home-entrance .home-gate__seal { margin-bottom:4px }
+  .home-entrance .home-gate__seal svg { width:34px; height:34px }
+  .home-entrance .section-title { font-size:20px }
+}
+@media(max-width:680px) and (orientation:portrait) {
+  .home-entrance { padding-top:clamp(12px,3svh,28px) }
+  .home-entrance .home-gate__actions {
+    width:min(74vw,clamp(120px,19.5svh,205px)); flex-direction:column; gap:3.4svh; margin-top:3svh;
+  }
+  .home-entry { width:100% }
+  .home-entry p { font-size:clamp(12px,7.6cqw,16px) }
+  .home-entry__script::before { width:1px }
+  .home-entry.sealed { margin-bottom:8px }
+  .home-entrance[data-guided] { padding-top:max(34px,10svh) }
+  .home-entrance[data-guided] .home-gate__actions {
+    width:min(100%,50svh); flex-flow:row wrap; gap:2svh 5vw;
+  }
+  .home-entrance[data-guided] .home-entry { width:min(43vw,clamp(120px,20svh,205px)) }
+  .home-entrance[data-guided] .sealed { order:1 }
+}
+@media(max-height:700px) and (max-width:680px) and (orientation:portrait) {
+  .home-entrance .home-gate__seal { display:none }
+  .home-entrance { padding-top:32px }
+  .home-entrance .home-gate__actions { margin-top:2svh; gap:2.2svh }
+  .home-entrance[data-guided] .sealed { margin-left:32vw }
+  .home-entrance[data-guided] .home-entry__lock { display:none }
+}
+@container (max-width:155px) {
+  .home-entry p { font-size:12px }
+  .home-entry p span:first-child { top:11%; left:46% }
+  .home-entry p span:last-child { top:31% }
+  .home-entry h2 span:first-child { left:30% }
+}
+@media(max-height:500px) and (orientation:landscape) {
+  .home-entrance .home-gate__seal { display:none }
+  .home-entrance .home-gate__actions { margin-top:6svh }
+  .home-entrance[data-guided] { padding-top:3svh }
+  .home-entrance[data-guided] .home-gate__actions { width:min(86vw,122svh) }
+  .home-entrance[data-guided] .home-entry__lock { display:none }
+  body:has(.home-entrance[data-guided]) .guide-portrait { display:none }
+}

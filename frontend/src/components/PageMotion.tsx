@@ -5,7 +5,7 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const pending = ".skeleton, .roster-skeleton, [role=status][aria-busy=true]";
 const scrollAreas = ".scroll, .codex__list, .codex__sheet, textarea";
 const cards = [
-  ".home-gate__choice", ".ink-catalog", ".volume-cover", ".volume-spread > section",
+  ".home-entry", ".ink-catalog", ".volume-cover", ".volume-spread > section",
   ".codex__body > :is(.codex__rail, .codex__main, .codex__sheet):not([inert])",
   ".settings-workspace > *", ".admin-desk > *", ".me-card", ".auth__card",
   ".scenario-book",

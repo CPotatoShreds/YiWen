@@ -134,15 +134,17 @@ test("旧篇目链接打开对应对局的记录", async ({ page }) => {
   await expect(page.getByLabel("对局正文")).toContainText("我踏过湿漉漉的石阶");
 });
 
-test("首页三个入口透字，保留底景，切到窄屏仍可开卷", async ({ page }) => {
+test("首页三个入口采用半锋直排，保留底景，切到窄屏仍可开卷", async ({ page }) => {
   await mockGame(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/home");
-  const gates = page.locator(".home-gate__choice");
+  const gates = page.locator(".home-entry");
   await expect(gates).toHaveCount(3);
   await expect(gates.locator(".ink-picture")).toHaveCount(0);
   await expect(page.locator(".site-ink")).toBeVisible();
-  expect(await gates.evaluateAll(nodes => nodes.map(node => node.getAttribute("data-initial")))).toEqual(["入", "小", "异"]);
+  await expect(gates.getByRole("heading")).toHaveText(["入世集", "小天下集", "异闻录"]);
+  await expect(gates.locator(".home-entry__ink")).toHaveCount(3);
+  await expect(gates.first().locator("h2")).toHaveCSS("writing-mode", "vertical-rl");
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 });
     const rows = await gates.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top));
