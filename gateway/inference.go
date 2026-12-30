@@ -196,6 +196,8 @@ var (
 
 func failureReason(err error) string {
 	switch {
+	case errors.Is(err, errNoPoints):
+		return errNoPoints.Error()
 	case errors.Is(err, errBudget):
 		return errBudget.Error()
 	case errors.Is(err, errBudgetPending):
@@ -207,6 +209,8 @@ func failureReason(err error) string {
 
 func failureMessage(reason, fallback string) string {
 	switch reason {
+	case "insufficient_points":
+		return "墨迹不足，请签到领取墨迹。"
 	case "budget_exhausted":
 		return "平台日额度已耗尽"
 	case "budget_pending":
@@ -474,7 +478,7 @@ func (s *server) admission(ctx context.Context, c call, r route, tokens usage) (
 		done()
 		switch {
 		case errors.Is(err, errLimited), errors.Is(err, errBudgetPending):
-		case errors.Is(err, errNoPoints), errors.Is(err, errBudget), errors.Is(err, errRunning), errors.Is(err, errUnknown),
+		case errors.Is(err, errNoPoints), errors.Is(err, errWalletPending), errors.Is(err, errBudget), errors.Is(err, errRunning), errors.Is(err, errUnknown),
 			errors.Is(err, errDuplicate), errors.Is(err, errIdentity), errors.Is(err, context.Canceled):
 			return nil, err
 		default:

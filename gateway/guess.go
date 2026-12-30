@@ -409,7 +409,10 @@ func (s *server) inquiry(ctx context.Context, j job) error {
 	abort := func(cause error) error {
 		j.FailureReason = failureReason(cause)
 		return s.checkpoint(ctx, j, nil, "failed", func(tx pgx.Tx) error {
-			_, e := tx.Exec(ctx, `UPDATE scenario_roster_progress SET inquiry_job=$3 WHERE roster_id=$1 AND challenger_id=$2 AND inquiry_job->>'token'=$4`, j.Target, j.User, object{"error": failureMessage(j.FailureReason, "询问未完成，原结果和次数已保留，请重试。")}, j.ID)
+			_, e := tx.Exec(ctx, `UPDATE scenario_roster_progress SET inquiry_job=$3 WHERE roster_id=$1 AND challenger_id=$2 AND inquiry_job->>'token'=$4`, j.Target, j.User, object{
+				"error":          failureMessage(j.FailureReason, "询问未完成，原结果和次数已保留，请重试。"),
+				"failure_reason": j.FailureReason,
+			}, j.ID)
 			return e
 		})
 	}

@@ -12,6 +12,7 @@ export type GuessRound = {
   text?: string;
   attempt?: number;
   status?: string;
+  failure_reason?: string;
   created_at?: string;
   atoms?: { index: number; text: string; status: string }[];
   matches?: GuessMatch[];
@@ -36,6 +37,7 @@ export type Panel = {
   needs_refresh?: boolean;
   job?: { kind: InquiryKind; challenge_id?: string; done?: number; total?: number } | null;
   error?: string;
+  failure_reason?: string;
 };
 
 export type GuessState = {
@@ -47,6 +49,7 @@ export type GuessState = {
   guess_credits?: number;
   guess_in_flight?: boolean;
   verify_in_flight?: boolean;
+  verify_failure_reason?: string;
 };
 
 export function verdictClass(verdict?: string) {

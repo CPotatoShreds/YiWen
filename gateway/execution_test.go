@@ -135,8 +135,8 @@ func TestFencingReplayAndUnknownCost(t *testing.T) {
 		t.Fatal(err)
 	}
 	w, err := s.store.wallet(ctx, uid, false)
-	if err != nil || w.Available != checkinPoints-1 {
-		t.Fatalf("stale hold: %+v %v", w, err)
+	if err != nil || w.Available != checkinPoints {
+		t.Fatalf("unsettled attempt changed the wallet: %+v %v", w, err)
 	}
 	c.Number = 1
 	if err = s.store.reserve(ctx, c, route{Source: "personal"}, usage{}); !errors.Is(err, errUnknown) {
@@ -187,7 +187,7 @@ func TestSettlementRoundsOnce(t *testing.T) {
 		accepted = append(accepted, acceptedAttempt{Node: c.Node, Step: c.Step})
 	}
 	w, err := s.store.wallet(ctx, uid, false)
-	if err != nil || w.Available != checkinPoints-1 {
+	if err != nil || w.Available != checkinPoints {
 		t.Fatal(w, err)
 	}
 	if n, err := s.store.settle(ctx, settlement{Action: id, User: uid, Accepted: accepted, Finish: true}); err != nil || n != 1 {
@@ -226,7 +226,7 @@ func TestAdmissionRollsBackLimitsAndReleasesUnsent(t *testing.T) {
 	released := c
 	c.Unsent, c.Authorization = false, uuid.NewString()
 	if err := s.store.reserve(ctx, c, r, bound); err != nil {
-		t.Fatalf("proven unsent should release both holds and the original attempt: %v", err)
+		t.Fatalf("proven unsent should release the authorization and allow a replacement attempt: %v", err)
 	}
 	if err := s.store.complete(ctx, released, usage{}, usage{}, false, true); err != nil {
 		t.Fatal(err)
@@ -250,10 +250,78 @@ func TestAdmissionRollsBackLimitsAndReleasesUnsent(t *testing.T) {
 	if err != nil || points != 1 {
 		t.Fatalf("accepted points=%d err=%v", points, err)
 	}
-	var charged, held int64
-	if err := s.store.db.QueryRow(ctx, `SELECT t.budget_charge_tokens,a.held FROM llm_gateway.attempts t
-		JOIN llm_gateway.actions a ON a.id=t.action_id WHERE a.id=$1`, c.Action).Scan(&charged, &held); err != nil || charged != 300 || held != 0 {
-		t.Fatalf("platform usage=%d hold=%d err=%v", charged, held, err)
+	var charged int64
+	if err := s.store.db.QueryRow(ctx, `SELECT budget_charge_tokens FROM llm_gateway.attempts WHERE action_id=$1`, c.Action).Scan(&charged); err != nil || charged != 300 {
+		t.Fatalf("platform usage=%d err=%v", charged, err)
+	}
+}
+
+func TestInkSettlementAllowsOneActionToOverdraw(t *testing.T) {
+	s := testServer(t).store
+	ctx := t.Context()
+	user := time.Now().UnixNano()
+	if _, err := s.db.Exec(ctx, `INSERT INTO llm_gateway.wallets (user_id,points) VALUES ($1,1)`, user); err != nil {
+		t.Fatal(err)
+	}
+	r := route{Source: "platform", Multiplier: multiplierScale}
+	bound := usage{Input: 2_000}
+	type admissionResult struct {
+		call call
+		err  error
+	}
+	results := make(chan admissionResult, 2)
+	for range 2 {
+		go func() {
+			c := call{Action: "overdraw:" + uuid.NewString(), User: user, Node: "test", Step: "first"}
+			results <- admissionResult{c, s.reserve(ctx, c, r, bound)}
+		}()
+	}
+	first, next := <-results, <-results
+	if first.err != nil {
+		first, next = next, first
+	}
+	if first.err != nil || !errors.Is(next.err, errWalletPending) {
+		t.Fatalf("concurrent admissions: first=%v next=%v", first.err, next.err)
+	}
+	if err := s.complete(ctx, first.call, usage{Input: 3_100, Known: true}, usage{}, true, false); err != nil {
+		t.Fatal(err)
+	}
+	later := first.call
+	later.Step = "last"
+	if err := s.reserve(ctx, later, r, bound); err != nil {
+		t.Fatalf("in-flight action must finish: %v", err)
+	}
+	if err := s.complete(ctx, later, usage{}, usage{Input: 400}, true, false); err != nil {
+		t.Fatal(err)
+	}
+	req := settlement{Action: later.Action, User: user, Finish: true, Accepted: []acceptedAttempt{
+		{Node: later.Node, Step: "first"}, {Node: later.Node, Step: later.Step},
+	}}
+	for range 2 {
+		if points, err := s.settle(ctx, req); err != nil || points != 4 {
+			t.Fatalf("settlement=%d err=%v", points, err)
+		}
+	}
+	if w, err := s.wallet(ctx, user, false); err != nil || w.Points != -3 || w.Available != -3 {
+		t.Fatalf("overdrawn wallet: %+v %v", w, err)
+	}
+	if err := s.reserve(ctx, next.call, r, bound); !errors.Is(err, errNoPoints) {
+		t.Fatalf("new paid action should be blocked: %v", err)
+	}
+	free := next.call
+	free.Action += ":free"
+	if err := s.reserve(ctx, free, route{Source: "platform"}, bound); err != nil {
+		t.Fatalf("zero-rate action should be admitted: %v", err)
+	}
+	if w, err := s.wallet(ctx, user, true); err != nil || w.Points != checkinPoints-3 {
+		t.Fatalf("check-in should first cover debt: %+v %v", w, err)
+	}
+	if err := s.reserve(ctx, next.call, r, bound); err != nil {
+		t.Fatalf("paid action should resume with positive balance: %v", err)
+	}
+	next.call.Unsent = true
+	if err := s.complete(ctx, next.call, usage{}, usage{}, false, true); err != nil {
+		t.Fatal(err)
 	}
 }
 

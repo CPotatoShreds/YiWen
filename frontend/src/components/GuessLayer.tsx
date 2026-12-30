@@ -11,6 +11,7 @@ import { guessAtoms, verificationRows, type GuessCard, type GuessRound, type Gue
 import type { ScenarioHistoryItem } from "../scenarioModel";
 import { scenarioQuery } from "../scenarioQueries";
 import { useFloatingBall } from "../useFloatingBall";
+import { useInkFailure } from "../useInkFailure";
 import { PaperDialog } from "./Guide";
 import GuessAnswers from "./GuessAnswers";
 import { XIcon } from "./icons";
@@ -132,7 +133,10 @@ function GuessWindow({ path, level, data, reload, readError }: {
     }
     if (guide.step === "verify") setOpen(false);
   }, [guide, draft, canVerify, busy]);
-  const problem = error || readError || (!busy && panel?.error);
+  const inkFailure = useInkFailure(!busy && (panel?.failure_reason === "insufficient_points"
+    || (verification ? stateData?.verify_failure_reason === "insufficient_points"
+      : rounds.at(-1)?.failure_reason === "insufficient_points")));
+  const problem = error || readError || inkFailure || (!busy && panel?.error);
   const unavailable = level
     ? allCracked ? "已全部看破" : ""
     : !run ? "尚无可用对局" : allCracked ? "已全部看破" : credits <= 0 ? "当前没有可用的提问次数" : "";
@@ -200,6 +204,7 @@ function GuessWindow({ path, level, data, reload, readError }: {
           method: "POST", body: JSON.stringify({ text }),
         });
         if (result.round_id) {
+          setVerification(undefined);
           setSelectedRound(result.round_id);
           setSubmittedText(text);
         }

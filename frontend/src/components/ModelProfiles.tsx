@@ -6,7 +6,7 @@ import { useConfirm } from "../useConfirm";
 import type { LlmProfile } from "../types";
 
 type Provider = { id: string; name: string; models: { id: string }[] };
-type Wallet = { points: number; available: number; checked_in: boolean };
+type Wallet = { points: number; checked_in: boolean };
 type Usage = { id: string; points: number; date: string; attempts: {
   node: string; source: string; model: string; input: number | null; output: number | null;
   estimated: boolean; accepted: boolean;
@@ -191,14 +191,14 @@ export default function ModelProfiles() {
       {wallet && (
         <div className="field" style={{ marginBlock: 16 }}>
           <div className="panel__head">
-            <span>可用墨迹 <b className="wallet-balance">{wallet.available.toLocaleString("zh-CN")}</b></span>
+            <span>墨迹余额 <b className="wallet-balance">{wallet.points.toLocaleString("zh-CN")}</b></span>
             <button type="button" className="btn btn-sm btn-ghost"
               disabled={wallet.checked_in || savingWallet}
               onClick={() => void checkIn()}>
               {wallet.checked_in ? "今日已签到" : "签到领取 30 墨迹"}
             </button>
           </div>
-          {wallet.available < wallet.points && <small className="muted">有 {wallet.points - wallet.available} 墨迹正在结算。</small>}
+          {wallet.points <= 0 && <small className="muted">墨迹余额恢复为正数后可继续使用扣墨的模型。</small>}
           <small className="muted">签到余额最多累计 300 墨迹。平台模型按倍率汇总 Token，每 1,000 Token 折 1 墨迹，向上取整。</small>
         </div>
       )}

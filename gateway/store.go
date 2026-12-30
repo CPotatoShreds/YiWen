@@ -19,6 +19,7 @@ var (
 	errIdentity      = errors.New("invalid_action_owner")
 	errRunning       = errors.New("attempt_running")
 	errBudgetPending = errors.New("budget_pending")
+	errWalletPending = fmt.Errorf("waiting for wallet settlement: %w", errExecutionPending)
 )
 
 type call struct {
@@ -83,27 +84,6 @@ func (s store) day() string { return time.Now().In(s.cfg.Location).Format(time.D
 
 func ensureWallet(ctx context.Context, tx pgx.Tx, user int64) error {
 	_, err := tx.Exec(ctx, "INSERT INTO llm_gateway.wallets (user_id) VALUES ($1) ON CONFLICT DO NOTHING", user)
-	return err
-}
-
-// The caller holds the action row lock. Unrounded totals keep point holds
-// consistent when one action contains multiple attempts.
-func adjustHold(ctx context.Context, tx pgx.Tx, action string, user int64, deltaUnits int64) error {
-	var previous, units int64
-	if err := tx.QueryRow(ctx, "SELECT held,held_point_units FROM llm_gateway.actions WHERE id=$1", action).Scan(&previous, &units); err != nil {
-		return err
-	}
-	units += deltaUnits
-	held := pointsForUnits(units)
-	tag, err := tx.Exec(ctx, `UPDATE llm_gateway.wallets SET held=held+$2
-		WHERE user_id=$1 AND points-held >= $2`, user, held-previous)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() != 1 {
-		return errNoPoints
-	}
-	_, err = tx.Exec(ctx, "UPDATE llm_gateway.actions SET held=$2,held_point_units=$3 WHERE id=$1", action, held, units)
 	return err
 }
 
@@ -173,21 +153,33 @@ func (s store) reserve(ctx context.Context, c call, r route, upper usage) error 
 		if duplicate {
 			return errDuplicate
 		}
-		if multiplier > 0 {
+		if multiplier > 0 && !budgetStarted {
 			if err = ensureWallet(ctx, tx, c.User); err != nil {
 				return err
 			}
-			if err = adjustHold(ctx, tx, c.Action, c.User, bound*multiplier); err != nil {
-				if !budgetStarted && errors.Is(err, errNoPoints) {
-					consumed, _, _, readErr := budgetTotals(ctx, tx, day)
-					if readErr != nil {
-						return readErr
-					}
-					if consumed >= s.cfg.DailyTokenBudget {
-						return errBudget
-					}
-				}
+			var points int64
+			if err = tx.QueryRow(ctx, `SELECT points FROM llm_gateway.wallets WHERE user_id=$1 FOR UPDATE`, c.User).Scan(&points); err != nil {
 				return err
+			}
+			if points <= 0 {
+				consumed, _, _, err := budgetTotals(ctx, tx, day)
+				if err != nil {
+					return err
+				}
+				if consumed >= s.cfg.DailyTokenBudget {
+					return errBudget
+				}
+				return errNoPoints
+			}
+			// Read in a separate statement so grants committed while waiting for
+			// the wallet lock are visible. The grant lasts through action settlement.
+			var inProgress bool
+			if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM llm_gateway.actions
+				WHERE user_id=$1 AND NOT finished AND budget_started)`, c.User).Scan(&inProgress); err != nil {
+				return err
+			}
+			if inProgress {
+				return errWalletPending
 			}
 		}
 		if bucket != "" {
@@ -253,8 +245,8 @@ func (s store) checkBudget(ctx context.Context, tx pgx.Tx, day string, bound int
 
 func (s store) complete(ctx context.Context, c call, u usage, billEstimate usage, succeeded, rejected bool) error {
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		var user *int64
-		if err := tx.QueryRow(ctx, "SELECT user_id FROM llm_gateway.actions WHERE id=$1 FOR UPDATE", c.Action).Scan(&user); err != nil {
+		var action string
+		if err := tx.QueryRow(ctx, "SELECT id FROM llm_gateway.actions WHERE id=$1 FOR UPDATE", c.Action).Scan(&action); err != nil {
 			return err
 		}
 		var day, bucket string
@@ -296,17 +288,6 @@ func (s store) complete(ctx context.Context, c call, u usage, billEstimate usage
 				in, out = &billEstimate.Input, &billEstimate.Output
 			} else {
 				in, out = &reservedTokens, new(int64)
-			}
-		}
-		if multiplier > 0 {
-			delta := -reservedTokens
-			if succeeded && in != nil && out != nil {
-				// The provider may exceed the estimate. Bill up to the
-				// amount authorized by the wallet, and meter the full usage.
-				delta += min(*in+*out, reservedTokens)
-			}
-			if err = adjustHold(ctx, tx, c.Action, *user, delta*multiplier); err != nil {
-				return err
 			}
 		}
 		if bucket != "" {
@@ -378,14 +359,13 @@ func (s store) settle(ctx context.Context, request settlement) (int64, error) {
 func settleTx(ctx context.Context, tx pgx.Tx, request settlement, total *int64) error {
 	var points int64
 	defer func() { *total = points }()
-	var held int64
 	var finished, same bool
 	var user *int64
 	if request.User != 0 {
 		user = &request.User
 	}
-	err := tx.QueryRow(ctx, `SELECT held,finished,points,user_id IS NOT DISTINCT FROM $2
-			FROM llm_gateway.actions WHERE id=$1 FOR UPDATE`, request.Action, user).Scan(&held, &finished, &points, &same)
+	err := tx.QueryRow(ctx, `SELECT finished,points,user_id IS NOT DISTINCT FROM $2
+			FROM llm_gateway.actions WHERE id=$1 FOR UPDATE`, request.Action, user).Scan(&finished, &points, &same)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -418,7 +398,7 @@ func settleTx(ctx context.Context, tx pgx.Tx, request settlement, total *int64) 
 	var running bool
 	var units int64
 	err = tx.QueryRow(ctx, `SELECT COALESCE(bool_or(state='running'),false),
-			COALESCE(sum(least(reserved_tokens,coalesce(tokens_input,0)+coalesce(tokens_output,0))*point_multiplier)
+			COALESCE(sum((coalesce(tokens_input,0)+coalesce(tokens_output,0))*point_multiplier)
 				FILTER (WHERE accepted AND billable),0)::bigint
 			FROM llm_gateway.attempts WHERE action_id=$1`, request.Action).Scan(&running, &units)
 	if err != nil {
@@ -427,18 +407,17 @@ func settleTx(ctx context.Context, tx pgx.Tx, request settlement, total *int64) 
 	if running {
 		return errRunning
 	}
-	points = min(held, pointsForUnits(units))
+	points = pointsForUnits(units)
 	if request.Waive {
 		points = 0
 	}
-	if held > 0 {
-		_, err = tx.Exec(ctx, "UPDATE llm_gateway.wallets SET held=held-$2,points=points-$3 WHERE user_id=$1",
-			request.User, held, points)
+	if points > 0 {
+		_, err = tx.Exec(ctx, "UPDATE llm_gateway.wallets SET points=points-$2 WHERE user_id=$1", request.User, points)
 		if err != nil {
 			return err
 		}
 	}
-	_, err = tx.Exec(ctx, "UPDATE llm_gateway.actions SET held=0,held_point_units=0,budget_forecast=0,finished=true,points=$2,touched_at=now() WHERE id=$1",
+	_, err = tx.Exec(ctx, "UPDATE llm_gateway.actions SET budget_forecast=0,finished=true,points=$2,touched_at=now() WHERE id=$1",
 		request.Action, points)
 	return err
 }

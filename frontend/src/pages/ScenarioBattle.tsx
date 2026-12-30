@@ -11,6 +11,7 @@ import { BookIcon, ChevronLeftIcon, RefreshIcon } from "../components/icons";
 import { ScenarioManuscript } from "../components/ScenarioNarrative";
 import { InkWriting } from "../components/InkWriting";
 import { BackButton } from "../components/PageShell";
+import { useInkFailure } from "../useInkFailure";
 import {
   STAGE_TEXT,
   isInProgress,
@@ -53,7 +54,8 @@ export default function ScenarioBattle() {
   const [liveOwn, setLiveOwn] = useState("");
   const [liveGuardian, setLiveGuardian] = useState(""); // 自己打自己的刻印时，刻印正文同步落墨
   const [streamRetry, setStreamRetry] = useState(0);
-  const error = readError?.message || (runStatus === "failed" ? deductionFailure(challenge?.failure_reason) : "");
+  const inkFailure = useInkFailure(challenge?.failure_reason === "insufficient_points");
+  const error = readError?.message || inkFailure || (runStatus === "failed" ? deductionFailure(challenge?.failure_reason) : "");
 
   useEffect(() => {
     setLiveDeduction("");

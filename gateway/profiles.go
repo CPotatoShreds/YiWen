@@ -91,9 +91,10 @@ func (s store) wallet(ctx context.Context, user int64, checkin bool) (wallet, er
 				return err
 			}
 		}
-		return tx.QueryRow(ctx, `SELECT points,points-held,COALESCE(checkin_day=$2::text::date,false)
-			FROM llm_gateway.wallets WHERE user_id=$1`, user, today).Scan(&w.Points, &w.Available, &w.CheckedIn)
+		return tx.QueryRow(ctx, `SELECT points,COALESCE(checkin_day=$2::text::date,false)
+			FROM llm_gateway.wallets WHERE user_id=$1`, user, today).Scan(&w.Points, &w.CheckedIn)
 	})
+	w.Available = w.Points
 	return w, err
 }
 

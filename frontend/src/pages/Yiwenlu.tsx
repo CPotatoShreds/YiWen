@@ -7,6 +7,7 @@ import { useLocation, useNavigate, useParams, useSearchParams } from "react-rout
 import { ApiError, api, request } from "../api";
 import { useApiQuery } from "../useApiQuery";
 import { useConfirm } from "../useConfirm";
+import { useInkFailure } from "../useInkFailure";
 import { BookIcon, ChevronRightIcon, PencilIcon, PlusIcon, TrashIcon, XIcon } from "../components/icons";
 import { SealStamp } from "../components/Ornaments";
 import PageShell from "../components/PageShell";
@@ -98,6 +99,7 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
   }, [currentCharacter, detail, abilities]);
 
   /** 删除奇术会同时解除装配，确认前列出受影响的奇人。 */
+  const inkFailure = useInkFailure(currentAbility?.understanding_failure_reason === "insufficient_points");
   const carriers = currentAbility
     ? characters.filter((item) => item.ability_ids.includes(currentAbility.id))
     : [];
@@ -500,9 +502,9 @@ export default function Yiwenlu({ kind: routeKind }: { kind?: Kind }) {
 
                 {currentAbility?.understanding_failure_reason && !editing && (
                   <p className="err" role="status">
-                    {currentAbility.understanding_failure_reason === "budget_exhausted"
-                      ? "奇术理解未完成。平台日额度已耗尽"
-                      : "奇术理解未完成。平台额度正在核销，请稍后再试。"}
+                    奇术理解未完成。{inkFailure || (currentAbility.understanding_failure_reason === "budget_exhausted"
+                      ? "平台日额度已耗尽"
+                      : "平台额度正在核销，请稍后再试。")}
                   </p>
                 )}
                 {editing ? (

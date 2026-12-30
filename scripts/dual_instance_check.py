@@ -112,9 +112,9 @@ def main():
                 assert fake.counts["PreDeductionQuestionSet"] == 1
                 assert sum(fake.counts.values()) == (5 if args.kill_during_provider else 6)
                 assert first.db.execute(
-                    "SELECT finished, held, points FROM llm_gateway.actions WHERE id=%s",
+                    "SELECT finished, points FROM llm_gateway.actions WHERE id=%s",
                     ("battle:" + challenge,),
-                ).fetchone() == (True, 0, 1)
+                ).fetchone() == (True, 1)
                 shared_budget = not args.kill_during_provider
                 if shared_budget:
                     verify_shared_budget(first, client, f"http://{public}", character, fake)

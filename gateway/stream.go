@@ -196,6 +196,9 @@ func (s *server) stream(w http.ResponseWriter, r *http.Request, u identity) {
 		switch latest["status"] {
 		case "failed":
 			reason := str(obj(latest, "derived"), "failure_reason")
+			if side == "guardian" && reason == "insufficient_points" {
+				reason = ""
+			}
 			event := object{"type": "error", "status": "failed",
 				"message": failureMessage(reason, "本次推演未能完成，请重新开始挑战。")}
 			if reason != "" {

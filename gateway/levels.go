@@ -215,6 +215,9 @@ func (s *server) level(w http.ResponseWriter, r *http.Request, u identity) {
 		out["roster"] = object{"character_name": foe["character_name"], "character_bio": foe["character_bio"], "ability_count": len(arts), "challenger_win_rate": nil}
 		marker := obj(p, "inquiry_job")
 		panel := object{"attempts": num(p, "attempts"), "guess_credits": num(p, "guess_credits"), "cracked_cards": publicCards(aligned(list(p, "cracked_cards"), arts, false), true), "guess_rounds": publicRounds(list(p, "guess_rounds")), "needs_refresh": len(list(p, "operations")) > 0 && p["synced_revision"] != scene["ability_revision"], "job": nil, "error": str(marker, "error")}
+		if reason := str(marker, "failure_reason"); reason != "" {
+			panel["failure_reason"] = reason
+		}
 		if marker["token"] != nil {
 			if num(marker, "expires") > int(time.Now().Unix()) {
 				panel["job"] = object{"kind": obj(marker, "operation")["kind"], "done": marker["done"], "total": marker["total"]}

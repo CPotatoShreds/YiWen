@@ -203,7 +203,7 @@ func (s *server) detail(w http.ResponseWriter, r *http.Request, u identity) {
 	}
 	unlocked := c["unlocked"] == true && side != "guardian"
 	result := pick(c, "id", "roster_id", "status", "is_trial", "created_at", "won")
-	if reason := str(obj(c, "derived"), "failure_reason"); reason != "" {
+	if reason := str(obj(c, "derived"), "failure_reason"); reason != "" && (side != "guardian" || reason != "insufficient_points") {
 		result["failure_reason"] = reason
 	}
 	result["viewer_role"] = side
@@ -287,7 +287,7 @@ func (s *server) detail(w http.ResponseWriter, r *http.Request, u identity) {
 				fail(w, err)
 				return
 			}
-			if reason == "budget_exhausted" || reason == "budget_pending" {
+			if reason == "budget_exhausted" || reason == "budget_pending" || reason == "insufficient_points" {
 				result["verify_failure_reason"] = reason
 			}
 		}

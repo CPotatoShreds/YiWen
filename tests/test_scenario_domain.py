@@ -356,10 +356,10 @@ def test_go_battle_privacy_and_atomic_settlement(ai_service, trial, repair):
             wait_for(lambda: db.execute("SELECT finished FROM llm_gateway.actions WHERE id=%s", (key,)).fetchone(), lambda row: row and row[0])
             repaired = db.execute("SELECT step FROM llm_gateway.attempts WHERE action_id=%s AND step LIKE 'repair:%%'", (key,)).fetchall()
             assert repaired == []
-            row = db.execute("""SELECT adjudication_json, a.finished, a.held, a.points FROM scenario_challenge_runs c
+            row = db.execute("""SELECT adjudication_json, a.finished, a.points FROM scenario_challenge_runs c
                 JOIN llm_gateway.actions a ON a.id='battle:' || c.id WHERE c.id=%s""", (body["request_id"],)).fetchone()
             assert row[0]["strategy"] == "翻墙" and row[0]["source"] == "jev"
-            assert row[1:] == (True, 0, 0 if repair == "no_visible_text" else 1)
+            assert row[1:] == (True, 0 if repair == "no_visible_text" else 1)
         if repair == "no_visible_text":
             ai_service.fail_lanes.clear()
             assert not get()["messages"][-1]["challenger_text"]

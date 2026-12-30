@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { scenarioQuery } from "../scenarioQueries";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useChallenge } from "../useChallenge";
+import { useInkFailure } from "../useInkFailure";
 import { RetryChallenge } from "../components/RetryChallenge";
 import type { ChallengeContext } from "./ScenarioRosterDetail";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -40,6 +41,7 @@ export default function ScenarioRecords() {
   const current = items.find(item => item.id === selected) ?? (mobile && !selected ? undefined : items[0]);
   const activeId = current?.id;
   const { data: detail, isLoading: loadingDetail, error: detailError } = useChallenge(activeId);
+  const inkFailure = useInkFailure(detail?.failure_reason === "insufficient_points");
   const rail = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLElement>(null);
   const scroll = useRef(0);
@@ -98,7 +100,8 @@ export default function ScenarioRecords() {
               {detail.won != null && <SealStamp char={detail.won ? "胜" : "负"} size={34} />}
             </header>
             {!archive && inProgress && <Link className="btn btn-primary" to={`${path}/battle?run=${detail.id}`}>继续对局</Link>}
-            {detail.status === "failed" && <p className="err">本局推演未能完成。</p>}
+            {inkFailure ? <p className="err">{inkFailure}</p>
+              : detail.status === "failed" && <p className="err">本局推演未能完成。</p>}
             {!archive && <RetryChallenge run={detail} />}
             <ScenarioManuscript messages={detail.messages} own={own} ownLabel={ownLabel}
               guardianLabel={detail.roster.character_name} narrationStatus={detail.narration_status}

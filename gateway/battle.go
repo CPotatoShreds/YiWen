@@ -740,11 +740,15 @@ func (s *server) retryNarration(ctx context.Context, j job, c object) error {
 	wg.Wait()
 	close(ch)
 	accepted := []acceptedAttempt{}
+	derived := obj(c, "derived")
 	for v := range ch {
 		if errors.Is(v.err, errExecutionPending) || errors.Is(v.err, context.Canceled) || ctx.Err() != nil {
 			return v.err
 		}
 		if v.err != nil {
+			if errors.Is(v.err, errNoPoints) {
+				derived["failure_reason"] = errNoPoints.Error()
+			}
 			states[v.side] = "unavailable"
 			turn[laneField[v.side]] = ""
 			continue
@@ -753,7 +757,6 @@ func (s *server) retryNarration(ctx context.Context, j job, c object) error {
 		turn[laneField[v.side]] = v.text
 		accepted = append(accepted, v.a)
 	}
-	derived := obj(c, "derived")
 	derived["narration_status"] = states
 	return s.checkpoint(ctx, j, accepted, "done", func(tx pgx.Tx) error {
 		_, e := tx.Exec(ctx, "UPDATE scenario_challenge_runs SET messages=$2,derived=$3 WHERE id=$1", j.Target, messages, derived)

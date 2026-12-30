@@ -10,7 +10,7 @@ async def understanding_statuses(db: AsyncSession, user_id: int) -> dict[str, tu
     result = await db.execute(
         text("""
             SELECT DISTINCT ON (target) target, state IN ('ready','running') AS pending,
-                CASE WHEN last_error IN ('budget_exhausted','budget_pending') THEN last_error END
+                CASE WHEN last_error IN ('budget_exhausted','budget_pending','insufficient_points') THEN last_error END
             FROM llm_gateway.jobs
             WHERE user_id = :user_id AND kind = 'ability'
             ORDER BY target, created_at DESC, id DESC

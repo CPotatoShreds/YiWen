@@ -180,9 +180,6 @@ func TestLedgerConcurrentCheckInAndSettlement(t *testing.T) {
 	group.Wait()
 	r := route{Source: "platform", Multiplier: multiplierScale / 2}
 	upper := usage{Input: 4_000, Output: 2_000}
-	if err := s.reserve(t.Context(), call{User: user, Action: id, Node: "guess_pair", Step: "over-limit"}, r, usage{Input: 60_001}); !errors.Is(err, errNoPoints) {
-		t.Fatalf("reserve above balance: %v", err)
-	}
 	for i := range 3 {
 		c := call{User: user, Action: id, Node: "guess_pair", Step: fmt.Sprintf("pair:%d", i)}
 		if err := s.reserve(t.Context(), c, r, upper); err != nil {
@@ -217,7 +214,10 @@ func TestLedgerConcurrentCheckInAndSettlement(t *testing.T) {
 	}
 	s.cfg.DailyTokenBudget = used() + 101
 	decision := call{Action: id + ":decision", Node: "scenario_jev_decision", Step: "primary", User: user}
-	fallback := call{Action: id + ":fallback", Node: "scenario_liquid_decision", Step: "challenger", User: user}
+	fallback := call{Action: id + ":fallback", Node: "scenario_liquid_decision", Step: "challenger", User: user + 1}
+	if _, err := s.wallet(t.Context(), fallback.User, true); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.reserve(t.Context(), decision, r, usage{Input: 120}); err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +252,7 @@ func TestLedgerConcurrentCheckInAndSettlement(t *testing.T) {
 		t.Fatal(err)
 	}
 	if w, err := s.wallet(t.Context(), user, false); err != nil || w.Available != 25 || w.Points != 25 {
-		t.Fatalf("decisions must not hold or spend user points: %+v %v", w, err)
+		t.Fatalf("waived action changed the wallet: %+v %v", w, err)
 	}
 	personal := call{Action: id + ":personal", Node: "understanding", User: user}
 	if err := s.reserve(t.Context(), personal, route{Source: "personal"}, usage{Input: 80}); err != nil {

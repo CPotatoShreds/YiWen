@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { mockGame, scenario, roster, history, level } from "./fixtures";
+import { challenge, mockGame, scenario, roster, history, level } from "./fixtures";
 
 for (const width of [1440, 768, 390]) {
   test(`纸墨游戏主流程在 ${width}px 下可读`, async ({ page }, testInfo) => {
@@ -212,6 +212,18 @@ test("设置页模型方案弹窗保存后关闭并回显", async ({ page }) => 
   await dialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("方案已创建并激活")).toBeVisible();
+});
+
+test("推演墨迹不足时显示负余额", async ({ page }) => {
+  await mockGame(page);
+  await page.route("**/api/llm/credits", route => route.fulfill({ json: { points: -3, available: -3, checked_in: false } }));
+  await page.route(`**/api/scenario-challenges/${history.id}`, route => route.fulfill({
+    json: { ...challenge, status: "failed", won: null, failure_reason: "insufficient_points" },
+  }));
+  await page.goto(`/scenarios/${scenario.slug}/rosters/${roster.id}/battle?run=${history.id}`);
+  await expect(page.getByText("墨迹不足，当前余额 -3 墨迹。请签到领取墨迹。")).toBeVisible();
+  await page.goto("/settings");
+  await expect(page.getByText("墨迹余额 -3", { exact: true })).toBeVisible();
 });
 
 test("管理员可进入入世集管理并打开编写篇目", async ({ page }) => {

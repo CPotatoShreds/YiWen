@@ -169,6 +169,13 @@ func (s *server) runOne(parent context.Context, j job) {
 	if err == nil || ctx.Err() != nil {
 		return
 	}
+	if errors.Is(err, errWalletPending) {
+		_, err = s.store.db.Exec(ctx, `UPDATE llm_gateway.jobs SET state='ready',available_at=now()+interval '2 seconds'
+			WHERE id=$1 AND version=$2 AND state='running'`, j.ID, j.Version)
+		if err == nil {
+			return
+		}
+	}
 	slog.Warn("workflow checkpoint failed", "kind", j.Kind, "id", j.ID, "error", err)
 	_, _ = s.store.db.Exec(ctx, `UPDATE llm_gateway.jobs SET available_at=now()+interval '10 seconds',last_error='checkpoint_failed'
  WHERE id=$1 AND version=$2 AND state='running'`, j.ID, j.Version)

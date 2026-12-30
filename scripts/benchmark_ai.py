@@ -320,7 +320,7 @@ def counts(db):
              AND messages->-1->>'guardian_text'='guardian-end'
              AND messages->-1->>'omniscient'='global-end'),
           (SELECT count(*) FROM llm_gateway.actions
-           WHERE id LIKE 'battle:%' AND finished AND held=0 AND points=1),
+           WHERE id LIKE 'battle:%' AND finished AND points=1),
           (SELECT count(*) FROM llm_gateway.jobs WHERE kind='battle' AND state IN ('ready','running'))
     """).fetchone()
 

@@ -342,6 +342,7 @@ func (s *server) retryChallenge(w http.ResponseWriter, r *http.Request, u identi
 				states[lane] = "retrying"
 			}
 			derived["narration_status"] = states
+			delete(derived, "failure_reason")
 			if _, err := tx.Exec(ctx, "UPDATE scenario_challenge_runs SET derived=$2 WHERE id=$1", id, derived); err != nil {
 				return err
 			}
