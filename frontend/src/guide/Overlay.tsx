@@ -89,7 +89,9 @@ export function Overlay({ cue, offline, retry }: { cue: Cue; offline: boolean; r
         const r = el.getBoundingClientRect();
         const height = window.visualViewport?.height ?? innerHeight;
         const top = window.visualViewport?.offsetTop ?? 0;
-        const diameter = Math.max(44, Math.min(124, Math.hypot(r.width, r.height) + 8));
+        const diameter = el.matches(".home-entry")
+          ? r.width * 1.16
+          : Math.max(44, Math.min(124, Math.hypot(r.width, r.height) + 8));
         const x = r.left + (r.width - diameter) / 2;
         const y = r.top + (r.height - diameter) / 2;
         Object.assign(ring.current.style, {

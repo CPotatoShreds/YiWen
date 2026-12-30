@@ -8,8 +8,14 @@ async function speak(page: Page, lines: number) {
   for (let i = 0; i < lines; i++) await page.locator(".guide-line").click();
 }
 async function intro(page: Page) {
+  await expect(page.locator(".guide-ring")).toBeVisible();
   await page.locator(".guide-boat").click();
   await speak(page, 6);
+  const gift = page.locator(".home-entry:visible");
+  await expect(gift).toHaveCount(1);
+  await expect(gift.getByRole("heading", { name: "异闻录" })).toBeVisible();
+  const rect = await gift.boundingBox();
+  expect(Math.abs(rect!.x + rect!.width / 2 - page.viewportSize()!.width / 2)).toBeLessThan(1);
   await page.locator('a[href="/yiwenlu"]').click();
 }
 async function openFirstPiece(page: Page) {

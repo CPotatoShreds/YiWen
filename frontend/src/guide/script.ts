@@ -47,7 +47,7 @@ const create = ".codex__create button";
 const entryInputs = ".codex__name-input, .codex__edit textarea";
 export const script: Record<string, Cue> = {
   sail: {},
-  boat: { target: ".guide-boat", next: "meet" },
+  boat: { readyOn: ".home-gate", target: ".guide-boat", next: "meet" },
   meet: { lines: [
     "小友，方才那阵雾里，你可看见了什么？",
     "这世间，有人能借一池月色渡河，也有人能把一场雨收进袖里。凡人只当是传说，我却亲眼见过。",
